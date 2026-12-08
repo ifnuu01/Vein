@@ -1,0 +1,17 @@
+[package]
+name = "vein-store"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+rusqlite.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+vein-core.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

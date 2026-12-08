@@ -1,0 +1,19 @@
+//! Vein daemon, workspace discovery, local CA generation, settlement loop, and
+//! CLI status/control routines.
+
+pub mod ca;
+pub mod daemon;
+pub mod ports;
+pub mod settlement;
+pub mod status;
+pub mod workspace;
+
+/// Returns the linked workspace component crate versions.
+#[must_use]
+pub const fn linked_crate_versions() -> [(&'static str, &'static str); 3] {
+    [
+        ("vein-http", vein_http::crate_version()),
+        ("vein-pg", vein_pg::crate_version()),
+        ("vein-mcp", vein_mcp::crate_version()),
+    ]
+}

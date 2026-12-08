@@ -1,39 +1,49 @@
 # Vein
 
-**See the live flow inside your AI-built app.**
+**Catch AI-introduced runtime bugs before they hit production.**
 
-Vein is a lightweight, **cross-platform** runtime flow inspector, automated anti-pattern auditor, and visual QA reporter for local development — shipped as a **single Rust binary (`vein`) with an embedded Svelte 5 Web UI** that runs natively on **Windows, macOS, and Linux** (including WSL2) with zero OS lock-in.
+Vein is a lightweight, **cross-platform** local wire proxy, runtime rule engine, and MCP audit bridge shipped as a **single Rust binary (`vein`) with an embedded Web UI** that runs natively on **Windows, macOS, and Linux** (including WSL2).
 
 ---
 
 ## Why Vein?
 
-AI coding assistants can generate dozens of files in minutes, making applications look functional on screen while hiding serious runtime issues underneath: N+1 SQL queries, duplicate `useEffect` fetch storms, missing auth guards, sensitive payload leaks, and slow endpoints — none of which show up in basic terminal logs.
+AI coding agents can generate dozens of files in minutes, making applications look functional while hiding serious runtime bugs underneath: mass writes without `WHERE`, committed side-effects before 5xx responses, swallowed database errors, sensitive/client-facing field leaks, missing tenant filters, N+1 SQL storms, and duplicate fetches.
 
-Vein sits transparently on your local HTTP and database wire (zero code changes, zero SDK lock-in) to reveal what your application actually executes.
+Vein sits on your local HTTP and PostgreSQL wire (point `DATABASE_URL` and your app URL at Vein; optional `sqlcommenter` for exact route attribution) to capture runtime evidence across any language or framework and expose it to both developers and AI agents via MCP.
 
-## Core Capabilities
+## Core Capabilities (v0.1)
 
-- **Zero-Code Wire Proxy (Language-Agnostic):** Local HTTP + PostgreSQL / MySQL / MariaDB / Redis wire proxies that work with any stack (Next.js, Vite, Express, Laravel, Python, Go, Rust, Docker) without modifying application code.
-- **Action-Scoped Live Flow Canvas:** Clean, real-time visual flow maps per user action (`Browser -> HTTP API -> SQL & Redis`) with Detailed (default) and Compact views.
-- **Real-Time Runtime Audit Engine (0 Token):** Automatic detection and Flow Health Score (`0-100`) for N+1 SQL storms, duplicate fetches, slow queries/endpoints, missing auth on mutations, sensitive field leaks, payload bloat, and double-submit race conditions.
-- **Before vs After Flow Diff:** Pin baseline flows before AI edits/refactors and verify measurable improvements or catch regressions immediately.
-- **Visual QA Reports & Built-in MCP Server:** Export verified Markdown reports (`.md` with screenshots and execution-accurate Mermaid flow diagrams) and expose runtime audit context directly to Claude Code, Cursor, or Antigravity via `vein mcp`.
+- **HTTP & PostgreSQL Wire Proxies:** Local `127.0.0.1` HTTP reverse proxy and PostgreSQL wire proxy (TLS + SNI, extended protocol, transaction state tracking, row counts, `COPY`, `CancelRequest`, optional `sqlcommenter`).
+- **Redaction on Write:** Sensitive headers, JSON fields, secret value patterns (JWT, Stripe, AWS, Slack, GitHub), query-string tokens, and SQL bind parameters are redacted before hitting SQLite, while preserving keys and `RedactionReport` hit locations.
+- **Per-Workspace Daemon & Capture Diff:** One daemon per workspace (`.vein/vein.db` in WAL mode with incremental vacuuming and rolling-buffer retention), plus `start_capture` -> edit/test -> `stop_capture` -> `compare_captures` via `vein mcp` (7 tools).
+- **Runtime Rule Engine (`Critical` / `High` / `Performance`):** Structured findings with runtime evidence, root-cause explanation, and fix direction, configured via `vein.yml`.
+- **Embedded Web UI & Export:** Request list, waterfall, findings, capture diff, and Markdown/Mermaid export.
+
+### What Vein v0.1 Cannot Detect
+
+- Business-logic correctness (planned for v0.2 response assertions).
+- Full authorization correctness (only heuristic checks such as `unauthenticated-mutation` and `tenant-filter-missing`).
 
 ## Architecture
 
 ```text
 Vein/
 ├── crates/
-│   ├── vein-core/   # Cross-platform Rust engine: HTTP/DB Wire Proxy, Audit, Diff, SQLite, Report .md, MCP
-│   └── vein-cli/    # Single binary `vein`: proxy server + embedded Svelte 5 Web UI + `vein mcp`
-└── ui/              # Svelte 5 + Vite interactive flow canvas & detailed inspector (HTTP + WebSocket)
+│   ├── vein-core/    # Event model, EventSink, redaction + RedactionReport, route/SQL normalization, correlator, rules, compare, VeinConfig
+│   ├── vein-store/   # SQLite (WAL + incremental auto_vacuum), schema migrations, rolling-buffer pruning, captures, findings upsert
+│   ├── vein-http/    # HTTP reverse proxy + streaming JSON metadata scanner
+│   ├── vein-pg/      # PostgreSQL wire codec, session state machine, TLS + SNI listener
+│   ├── vein-mcp/     # MCP Streamable HTTP server + stdio bridge
+│   └── vein-cli/     # Single binary `vein`: workspace discovery, daemon lifecycle, settlement loop, UI server, CLI commands
+└── ui/               # Embedded Web UI (request list, waterfall, findings, capture diff)
 ```
 
 ## Roadmap
 
-- **v0.1 (MVP):** Cross-platform Rust HTTP + PostgreSQL/MySQL/Redis wire proxies, embedded Svelte 5 Action Flow Canvas, Detailed Inspector, 6-rule Runtime Audit Engine, Copy AI Fix Context, and Markdown flow report export.
-- **v0.2:** Before vs After Flow Diff, auto-screenshot timeline correlation, built-in local MCP Server (`vein mcp`), and automated cross-platform releases (Windows, macOS, Linux).
+- **v0.1:** HTTP reverse proxy, PostgreSQL wire proxy (TLS/SNI, extended protocol, tx status, row counts, `COPY`, cancel), optional `sqlcommenter`, rule engine (`Critical`, `High`, `Performance`), `vein.yml` contract, redaction on write, per-workspace daemon + `vein mcp` (7 tools), capture windows + `compare_captures`, embedded UI, and Markdown/Mermaid export.
+- **v0.2:** `vein.yml` budgets + `vein check -- <cmd>`, Neon wsproxy mode, egress proxy (`HTTP_PROXY` + SMTP sink), lost-update detection, response assertions, on-demand `explain_query`, OTLP receiver, and cross-platform releases.
+- **v0.3:** MySQL and Redis proxies, Keel integration, and optional screenshots.
 
 ## License
 
