@@ -31,6 +31,7 @@ use tokio::task::JoinHandle;
 use vein_core::config::TlsMode;
 use vein_core::event::{ConnectionStateEvent, EventSink, HttpEvent, QueryEvent, SinkError};
 use vein_core::redact::{redact_http_event, redact_query_event};
+use vein_core::sql::SqlAnalyzer;
 use vein_store::{PruningPolicy, SqliteStore, Store, StoreError};
 
 /// Pruning cadence for rolling-buffer retention (60 seconds).
@@ -108,6 +109,7 @@ pub struct DaemonOptions {
     pub http_port: Option<u16>,
     pub pg_port: Option<u16>,
     pub ui_port: Option<u16>,
+    pub insecure_upstream: bool,
 }
 
 /// Result of attempting to start the daemon in a workspace.
@@ -181,6 +183,7 @@ pub struct RunningDaemon {
     pub store: Arc<SqliteStore>,
     pub sink: Arc<DaemonEventSink>,
     pub settlement: SettlementHandle,
+    pub pg_analyzer: Arc<SqlAnalyzer>,
     shutdown_tx: watch::Sender<bool>,
     shutdown_rx: watch::Receiver<bool>,
     tasks: Vec<JoinHandle<()>>,
@@ -221,6 +224,7 @@ struct ApiState {
     workspace: Workspace,
     store: Arc<dyn Store>,
     settlement: SettlementHandle,
+    pg_analyzer: Arc<SqlAnalyzer>,
     shutdown_tx: watch::Sender<bool>,
 }
 
@@ -265,7 +269,7 @@ pub async fn start_daemon(options: DaemonOptions) -> Result<StartOutcome, Daemon
         None => default_global_vein_dir()?,
     };
     let global_dir_for_err = global_dir.clone();
-    let _ca = tokio::task::spawn_blocking(move || ensure_global_ca(&global_dir))
+    let ca = tokio::task::spawn_blocking(move || ensure_global_ca(&global_dir))
         .await
         .map_err(|err| DaemonError::Io {
             path: global_dir_for_err,
@@ -321,16 +325,7 @@ pub async fn start_daemon(options: DaemonOptions) -> Result<StartOutcome, Daemon
         spawn_settlement_loop(Arc::clone(&store_dyn), shutdown_rx.clone());
     let prune_task = spawn_pruning_loop(Arc::clone(&store_dyn), shutdown_rx.clone());
 
-    let api_state = ApiState {
-        info: info.clone(),
-        workspace: workspace.clone(),
-        store: Arc::clone(&store_dyn),
-        settlement: settlement.clone(),
-        shutdown_tx: shutdown_tx.clone(),
-    };
-    let ui_task = spawn_api_server(ui_listener, api_state, shutdown_rx.clone());
-
-    // Wire HTTP reverse proxy (TKT-VEIN-02); keep PG placeholder until TKT-VEIN-03b plugs in.
+    // Wire HTTP reverse proxy (TKT-VEIN-02) and PostgreSQL TLS/wire proxy (TKT-VEIN-03b).
     let http_proxy_config = vein_http::ProxyConfig {
         upstream_app: workspace.config.upstream.app.clone(),
         route_rules: workspace.config.routes.normalize.clone(),
@@ -351,7 +346,47 @@ pub async fn start_daemon(options: DaemonOptions) -> Result<StartOutcome, Daemon
         source: std::io::Error::other(err.to_string()),
     })?;
     let http_task = http_handle.task;
-    let pg_task = spawn_placeholder_listener(pg_listener, shutdown_rx.clone());
+
+    let upstream_verify = if options.insecure_upstream {
+        tracing::warn!(
+            "WARNING: --insecure-upstream is enabled; upstream PostgreSQL TLS certificate verification is disabled"
+        );
+        vein_pg::UpstreamTlsVerification::InsecureSkipVerify
+    } else {
+        vein_pg::UpstreamTlsVerification::WebpkiRoots
+    };
+    let pg_proxy_config = vein_pg::PgProxyConfig {
+        upstream_postgres: workspace.config.upstream.postgres.clone(),
+        tls_mode: workspace.config.upstream.tls,
+        upstream_verify,
+        client_tls: vein_pg::ClientTlsConfig::CaFiles {
+            cert_path: ca.cert_path,
+            key_path: ca.key_path,
+        },
+        event_channel_capacity: vein_pg::DEFAULT_EVENT_CHANNEL_CAPACITY,
+        redaction_mode: vein_pg::RedactionMode::DelegatedToSink,
+        capture_id: None,
+    };
+    let pg_sink: Arc<dyn EventSink> = Arc::clone(&sink) as Arc<dyn EventSink>;
+    let pg_handle =
+        vein_pg::spawn_proxy(pg_listener, pg_proxy_config, pg_sink, shutdown_rx.clone())
+            .await
+            .map_err(|err| DaemonError::Io {
+                path: workspace.vein_dir.clone(),
+                source: std::io::Error::other(err.to_string()),
+            })?;
+    let pg_analyzer = Arc::clone(&pg_handle.analyzer);
+    let pg_task = pg_handle.task;
+
+    let api_state = ApiState {
+        info: info.clone(),
+        workspace: workspace.clone(),
+        store: Arc::clone(&store_dyn),
+        settlement: settlement.clone(),
+        pg_analyzer: Arc::clone(&pg_analyzer),
+        shutdown_tx: shutdown_tx.clone(),
+    };
+    let ui_task = spawn_api_server(ui_listener, api_state, shutdown_rx.clone());
 
     Ok(StartOutcome::Started {
         daemon: Box::new(RunningDaemon {
@@ -360,6 +395,7 @@ pub async fn start_daemon(options: DaemonOptions) -> Result<StartOutcome, Daemon
             store,
             sink,
             settlement,
+            pg_analyzer,
             shutdown_tx,
             shutdown_rx,
             tasks: vec![ui_task, http_task, pg_task, settlement_task, prune_task],
@@ -592,7 +628,9 @@ async fn handle_status(State(state): State<ApiState>) -> Response {
         upstream_tls: state.workspace.config.upstream.tls,
         rolling_buffer_events: stats.rolling_event_count,
         rolling_buffer_live_bytes: stats.live_bytes,
-        sql_parse_failure_count: stats.sql_parse_failure_count,
+        sql_parse_failure_count: stats
+            .sql_parse_failure_count
+            .max(state.pg_analyzer.parse_failure_count()),
     })
     .into_response()
 }
@@ -630,28 +668,6 @@ fn spawn_pruning_loop(
                     let store_clone = Arc::clone(&store);
                     let now_ms = Utc::now().timestamp_millis();
                     let _ = tokio::task::spawn_blocking(move || store_clone.prune(now_ms, &policy)).await;
-                }
-                changed = shutdown.changed() => {
-                    if changed.is_err() || *shutdown.borrow() {
-                        break;
-                    }
-                }
-            }
-        }
-    })
-}
-
-fn spawn_placeholder_listener(
-    listener: TcpListener,
-    mut shutdown: watch::Receiver<bool>,
-) -> JoinHandle<()> {
-    tokio::spawn(async move {
-        loop {
-            tokio::select! {
-                accepted = listener.accept() => {
-                    if let Ok((stream, _peer)) = accepted {
-                        drop(stream);
-                    }
                 }
                 changed = shutdown.changed() => {
                     if changed.is_err() || *shutdown.borrow() {

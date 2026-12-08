@@ -2124,11 +2124,22 @@ dependencies = [
 name = "vein-pg"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
+ "chrono",
+ "pem",
  "rand 0.9.5",
+ "rcgen",
+ "rustls",
+ "rustls-pki-types",
  "serde_json",
+ "tempfile",
  "thiserror",
+ "tokio",
+ "tokio-rustls",
  "tracing",
+ "url",
  "vein-core",
+ "webpki-roots",
 ]
 
 [[package]]

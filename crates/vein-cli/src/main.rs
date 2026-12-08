@@ -30,6 +30,9 @@ enum Command {
         /// Preferred local UI/API port (127.0.0.1).
         #[arg(long)]
         ui_port: Option<u16>,
+        /// Disable TLS certificate verification for upstream PostgreSQL (unsafe; emits a warning).
+        #[arg(long)]
+        insecure_upstream: bool,
     },
     /// Stop the running Vein daemon for the current workspace.
     Stop,
@@ -63,7 +66,13 @@ async fn run(cli: Cli) -> Result<(), String> {
             http_port,
             pg_port,
             ui_port,
+            insecure_upstream,
         } => {
+            if insecure_upstream {
+                eprintln!(
+                    "WARNING: --insecure-upstream disables PostgreSQL upstream TLS certificate verification."
+                );
+            }
             let outcome = start_daemon(DaemonOptions {
                 start_dir: cwd,
                 global_vein_dir: None,
@@ -71,6 +80,7 @@ async fn run(cli: Cli) -> Result<(), String> {
                 http_port,
                 pg_port,
                 ui_port,
+                insecure_upstream,
             })
             .await
             .map_err(|e| e.to_string())?;
