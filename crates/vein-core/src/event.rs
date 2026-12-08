@@ -259,6 +259,32 @@ pub struct Finding {
     pub last_seen_ts_ms: i64,
 }
 
+/// Lifecycle status of a capture window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum CaptureStatus {
+    Active,
+    Stopped,
+    AutoStopped,
+}
+
+impl CaptureStatus {
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Active => "active",
+            Self::Stopped => "stopped",
+            Self::AutoStopped => "auto-stopped",
+        }
+    }
+}
+
+impl fmt::Display for CaptureStatus {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
 /// Named capture window that can optionally be pinned to prevent pruning.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Capture {
@@ -266,6 +292,8 @@ pub struct Capture {
     pub label: String,
     pub started_ts_ms: i64,
     pub stopped_ts_ms: Option<i64>,
+    pub status: CaptureStatus,
+    pub timeout_s: u64,
     pub pinned: bool,
 }
 

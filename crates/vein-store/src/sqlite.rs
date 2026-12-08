@@ -1,14 +1,18 @@
 //! SQLite-backed implementation of [`crate::Store`].
 
+use crate::captures;
 use crate::migrations;
 use crate::{
-    PruneReport, PruningPolicy, ROLLING_CAPTURE_SENTINEL, SettledQueryUpdate, SettledRequestUpdate,
-    SettlementWindowData, Store, StoreError, StoreStats,
+    CaptureSummary, PruneReport, PruningPolicy, ROLLING_CAPTURE_SENTINEL, SettledQueryUpdate,
+    SettledRequestUpdate, SettlementWindowData, Store, StoreError, StoreStats, StoredRequestDetail,
 };
 use rusqlite::{Connection, OptionalExtension, params};
 use std::path::Path;
 use std::sync::Mutex;
-use vein_core::event::{Attribution, Capture, ConnectionStateEvent, Finding, HttpEvent, RuleClass};
+use vein_core::compare::CaptureSnapshot;
+use vein_core::event::{
+    Attribution, Capture, CaptureStatus, ConnectionStateEvent, Finding, HttpEvent, RuleClass,
+};
 use vein_core::redact::{RedactedHttpEvent, RedactedQueryEvent};
 use vein_core::view::{RequestAggregates, TwinMetadata};
 
@@ -186,114 +190,55 @@ impl Store for SqliteStore {
 
     fn create_capture(&self, capture: &Capture) -> Result<(), StoreError> {
         let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
-        conn.execute(
-            "INSERT INTO captures (id, label, started_ts_ms, stopped_ts_ms, pinned)
-             VALUES (?1, ?2, ?3, ?4, ?5)",
-            params![
-                capture.id,
-                capture.label,
-                capture.started_ts_ms,
-                capture.stopped_ts_ms,
-                i64::from(capture.pinned),
-            ],
-        )?;
-        Ok(())
+        captures::create_capture(&conn, capture)
     }
 
-    fn stop_capture(&self, capture_id: &str, stopped_ts_ms: i64) -> Result<(), StoreError> {
+    fn stop_capture(
+        &self,
+        capture_id: &str,
+        stopped_ts_ms: i64,
+        status: CaptureStatus,
+    ) -> Result<bool, StoreError> {
         let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
-        conn.execute(
-            "UPDATE captures SET stopped_ts_ms = ?1 WHERE id = ?2",
-            params![stopped_ts_ms, capture_id],
-        )?;
-        Ok(())
+        captures::stop_capture(&conn, capture_id, stopped_ts_ms, status)
     }
 
-    fn set_capture_pinned(&self, capture_id: &str, pinned: bool) -> Result<(), StoreError> {
+    fn mark_stale_active_captures_stopped(&self, stopped_ts_ms: i64) -> Result<u64, StoreError> {
         let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
-        conn.execute(
-            "UPDATE captures SET pinned = ?1 WHERE id = ?2",
-            params![i64::from(pinned), capture_id],
-        )?;
-        Ok(())
+        captures::mark_stale_active_captures_stopped(&conn, stopped_ts_ms)
+    }
+
+    fn get_capture(&self, capture_id: &str) -> Result<Option<Capture>, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
+        captures::get_capture(&conn, capture_id)
+    }
+
+    fn get_active_capture(&self) -> Result<Option<Capture>, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
+        captures::get_active_capture(&conn)
+    }
+
+    fn set_capture_pinned(&self, capture_id: &str, pinned: bool) -> Result<bool, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
+        captures::set_capture_pinned(&conn, capture_id, pinned)
     }
 
     fn list_captures(&self, limit: usize) -> Result<Vec<Capture>, StoreError> {
-        let limit_i64 = i64::try_from(limit)?;
         let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
-        let mut stmt = conn.prepare(
-            "SELECT id, label, started_ts_ms, stopped_ts_ms, pinned
-             FROM captures
-             ORDER BY started_ts_ms DESC
-             LIMIT ?1",
-        )?;
-        let rows = stmt.query_map([limit_i64], |row| {
-            let pinned_int: i64 = row.get(4)?;
-            Ok(Capture {
-                id: row.get(0)?,
-                label: row.get(1)?,
-                started_ts_ms: row.get(2)?,
-                stopped_ts_ms: row.get(3)?,
-                pinned: pinned_int != 0,
-            })
-        })?;
-
-        let mut captures = Vec::new();
-        for row in rows {
-            captures.push(row?);
-        }
-        Ok(captures)
+        captures::list_captures(&conn, limit)
     }
 
     fn list_findings(&self, capture_id: Option<&str>) -> Result<Vec<Finding>, StoreError> {
-        let capture_key = capture_id.unwrap_or(ROLLING_CAPTURE_SENTINEL);
+        self.list_findings_filtered(capture_id, None)
+    }
+
+    fn list_findings_filtered(
+        &self,
+        capture_id: Option<&str>,
+        min_severity: Option<RuleClass>,
+    ) -> Result<Vec<Finding>, StoreError> {
         let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
-        let mut stmt = conn.prepare(
-            "SELECT id, capture_id, rule_id, class, route, sql_fingerprint,
-                    attribution, summary, why, fix_direction, evidence_json,
-                    occurrences, first_seen_ts_ms, last_seen_ts_ms
-             FROM findings
-             WHERE capture_id = ?1
-             ORDER BY
-                CASE class
-                    WHEN 'critical' THEN 0
-                    WHEN 'high' THEN 1
-                    ELSE 2
-                END ASC,
-                last_seen_ts_ms DESC",
-        )?;
-
-        let mut rows = stmt.query([capture_key])?;
-        let mut findings = Vec::new();
-        while let Some(row) = rows.next()? {
-            let raw_capture: String = row.get(1)?;
-            let class_str: String = row.get(3)?;
-            let attr_str: Option<String> = row.get(6)?;
-            let evidence_str: String = row.get(10)?;
-            let occurrences_i64: i64 = row.get(11)?;
-
-            findings.push(Finding {
-                id: row.get(0)?,
-                capture_id: if raw_capture == ROLLING_CAPTURE_SENTINEL {
-                    None
-                } else {
-                    Some(raw_capture)
-                },
-                rule_id: row.get(2)?,
-                class: parse_rule_class(&class_str)?,
-                route: row.get(4)?,
-                sql_fingerprint: row.get(5)?,
-                attribution: attr_str.as_deref().map(parse_attribution).transpose()?,
-                summary: row.get(7)?,
-                why: row.get(8)?,
-                fix_direction: row.get(9)?,
-                evidence: serde_json::from_str(&evidence_str)?,
-                occurrences: u64::try_from(occurrences_i64)?,
-                first_seen_ts_ms: row.get(12)?,
-                last_seen_ts_ms: row.get(13)?,
-            });
-        }
-        Ok(findings)
+        captures::list_findings_filtered(&conn, capture_id, min_severity)
     }
 
     fn get_request(&self, id: &str) -> Result<Option<HttpEvent>, StoreError> {
@@ -375,6 +320,24 @@ impl Store for SqliteStore {
             response_meta: serde_json::from_str(&resp_meta_json)?,
             traceparent,
         }))
+    }
+
+    fn get_request_detail(&self, id: &str) -> Result<Option<StoredRequestDetail>, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
+        captures::get_request_detail(&conn, id)
+    }
+
+    fn capture_summary(&self, capture_id: &str) -> Result<Option<CaptureSummary>, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
+        captures::capture_summary(&conn, capture_id)
+    }
+
+    fn load_capture_snapshot(
+        &self,
+        capture_id: &str,
+    ) -> Result<Option<CaptureSnapshot>, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
+        captures::load_capture_snapshot(&conn, capture_id)
     }
 
     fn latest_unsettled_end_ts(&self) -> Result<Option<i64>, StoreError> {
@@ -702,7 +665,7 @@ fn delete_oldest_non_pinned(conn: &mut Connection, limit: usize) -> Result<u64, 
     Ok(deleted)
 }
 
-fn parse_rule_class(raw: &str) -> Result<RuleClass, StoreError> {
+pub(crate) fn parse_rule_class(raw: &str) -> Result<RuleClass, StoreError> {
     match raw {
         "critical" => Ok(RuleClass::Critical),
         "high" => Ok(RuleClass::High),
@@ -821,6 +784,8 @@ mod tests {
                 label: "baseline".to_owned(),
                 started_ts_ms: 1_000,
                 stopped_ts_ms: Some(2_000),
+                status: CaptureStatus::Stopped,
+                timeout_s: 300,
                 pinned: true,
             })
             .unwrap();

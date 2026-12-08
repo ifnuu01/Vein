@@ -5,15 +5,19 @@
 //! [`vein_core::redact`], making unredacted disk writes impossible by
 //! construction.
 
+mod captures;
 mod migrations;
 mod settlement;
 mod sqlite;
 
 pub use sqlite::SqliteStore;
 
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
+use vein_core::compare::CaptureSnapshot;
 use vein_core::event::{
-    Attribution, Capture, ConnectionStateEvent, Finding, HttpEvent, QueryEvent,
+    Attribution, Capture, CaptureStatus, ConnectionStateEvent, Finding, HttpEvent, QueryEvent,
+    RuleClass,
 };
 use vein_core::redact::{RedactedHttpEvent, RedactedQueryEvent};
 use vein_core::view::{CandidateScore, RequestAggregates, TwinMetadata};
@@ -140,6 +144,44 @@ pub struct SettledQueryUpdate {
     pub candidates: Vec<CandidateScore>,
 }
 
+/// Summary counts of findings broken down by severity class.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FindingsByClass {
+    pub critical: u64,
+    pub high: u64,
+    pub performance: u64,
+}
+
+/// Top route load summary returned by `stop_capture`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RouteLoadSummary {
+    pub route: String,
+    pub request_count: u64,
+    pub query_count: u64,
+    pub avg_queries_per_req: f64,
+    pub total_duration_ms: u64,
+    pub max_duration_ms: u64,
+}
+
+/// Concise capture summary returned by `stop_capture`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CaptureSummary {
+    pub capture: Capture,
+    pub request_count: u64,
+    pub query_count: u64,
+    pub findings_by_class: FindingsByClass,
+    pub top_routes: Vec<RouteLoadSummary>,
+}
+
+/// Complete redacted request detail loaded for `get_request`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StoredRequestDetail {
+    pub request: HttpEvent,
+    pub aggregates: RequestAggregates,
+    pub twin: Option<TwinMetadata>,
+    pub queries: Vec<QueryEvent>,
+}
+
 /// Storage abstraction implemented by [`SqliteStore`] (disk or in-memory).
 pub trait Store: Send + Sync {
     fn insert_request(&self, event: &RedactedHttpEvent) -> Result<(), StoreError>;
@@ -148,11 +190,30 @@ pub trait Store: Send + Sync {
     fn upsert_finding(&self, finding: &Finding) -> Result<(), StoreError>;
     fn upsert_findings(&self, findings: &[Finding]) -> Result<(), StoreError>;
     fn create_capture(&self, capture: &Capture) -> Result<(), StoreError>;
-    fn stop_capture(&self, capture_id: &str, stopped_ts_ms: i64) -> Result<(), StoreError>;
-    fn set_capture_pinned(&self, capture_id: &str, pinned: bool) -> Result<(), StoreError>;
+    fn stop_capture(
+        &self,
+        capture_id: &str,
+        stopped_ts_ms: i64,
+        status: CaptureStatus,
+    ) -> Result<bool, StoreError>;
+    fn mark_stale_active_captures_stopped(&self, stopped_ts_ms: i64) -> Result<u64, StoreError>;
+    fn get_capture(&self, capture_id: &str) -> Result<Option<Capture>, StoreError>;
+    fn get_active_capture(&self) -> Result<Option<Capture>, StoreError>;
+    fn set_capture_pinned(&self, capture_id: &str, pinned: bool) -> Result<bool, StoreError>;
     fn list_captures(&self, limit: usize) -> Result<Vec<Capture>, StoreError>;
     fn list_findings(&self, capture_id: Option<&str>) -> Result<Vec<Finding>, StoreError>;
+    fn list_findings_filtered(
+        &self,
+        capture_id: Option<&str>,
+        min_severity: Option<RuleClass>,
+    ) -> Result<Vec<Finding>, StoreError>;
     fn get_request(&self, id: &str) -> Result<Option<HttpEvent>, StoreError>;
+    fn get_request_detail(&self, id: &str) -> Result<Option<StoredRequestDetail>, StoreError>;
+    fn capture_summary(&self, capture_id: &str) -> Result<Option<CaptureSummary>, StoreError>;
+    fn load_capture_snapshot(
+        &self,
+        capture_id: &str,
+    ) -> Result<Option<CaptureSnapshot>, StoreError>;
     fn latest_unsettled_end_ts(&self) -> Result<Option<i64>, StoreError>;
     fn unsettled_window_bounds(
         &self,

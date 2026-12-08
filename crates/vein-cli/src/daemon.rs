@@ -2,6 +2,8 @@
 //! and redacted [`EventSink`] implementation.
 
 use crate::ca::{CaError, ensure_global_ca};
+use crate::capture::{CaptureManager, spawn_capture_watchdog};
+use crate::mcp::mcp_and_query_routes;
 use crate::ports::{BoundListeners, PortError, bind_all};
 use crate::settlement::{
     RuleEngineObserver, SettlementError, SettlementHandle, SettlementOptions, SettlementReport,
@@ -11,7 +13,7 @@ use crate::workspace::{
     Workspace, WorkspaceError, atomic_write, default_global_vein_dir, random_hex,
 };
 use async_trait::async_trait;
-use axum::extract::{Query, Request, State};
+use axum::extract::{DefaultBodyLimit, Query, Request, State};
 use axum::http::header::{AUTHORIZATION, COOKIE, SET_COOKIE};
 use axum::http::{HeaderValue, StatusCode};
 use axum::middleware::{self, Next};
@@ -31,10 +33,14 @@ use tokio::sync::watch;
 use tokio::task::JoinHandle;
 use vein_core::config::TlsMode;
 use vein_core::correlate::CorrelationConfig;
-use vein_core::event::{ConnectionStateEvent, EventSink, HttpEvent, QueryEvent, SinkError};
+use vein_core::event::{
+    Capture, ConnectionStateEvent, EventSink, HttpEvent, QueryEvent, SinkError,
+};
 use vein_core::redact::{redact_http_event, redact_query_event};
 use vein_core::sql::SqlAnalyzer;
 use vein_store::{PruningPolicy, SqliteStore, Store, StoreError};
+
+const API_BODY_LIMIT_BYTES: usize = 1024 * 1024;
 
 /// Pruning cadence for rolling-buffer retention (60 seconds).
 pub const PRUNE_INTERVAL: Duration = Duration::from_secs(60);
@@ -97,6 +103,8 @@ pub struct DaemonStatusResponse {
     pub upstream_app: Option<String>,
     pub upstream_postgres: Option<String>,
     pub upstream_tls: TlsMode,
+    #[serde(default)]
+    pub active_capture: Option<Capture>,
     pub rolling_buffer_events: u64,
     pub rolling_buffer_live_bytes: u64,
     pub sql_parse_failure_count: u64,
@@ -136,14 +144,20 @@ pub enum StopOutcome {
 /// Redacting [`EventSink`] that scrubs every event before persisting to SQLite.
 pub struct DaemonEventSink {
     store: Arc<dyn Store>,
+    captures: Arc<CaptureManager>,
     max_body_bytes: usize,
 }
 
 impl DaemonEventSink {
     #[must_use]
-    pub fn new(store: Arc<dyn Store>, max_body_bytes: usize) -> Self {
+    pub fn new(
+        store: Arc<dyn Store>,
+        captures: Arc<CaptureManager>,
+        max_body_bytes: usize,
+    ) -> Self {
         Self {
             store,
+            captures,
             max_body_bytes,
         }
     }
@@ -151,30 +165,52 @@ impl DaemonEventSink {
 
 #[async_trait]
 impl EventSink for DaemonEventSink {
-    async fn record_http(&self, event: HttpEvent) -> Result<(), SinkError> {
-        let redacted = redact_http_event(event, self.max_body_bytes);
+    async fn record_http(&self, mut event: HttpEvent) -> Result<(), SinkError> {
         let store = Arc::clone(&self.store);
-        tokio::task::spawn_blocking(move || store.insert_request(&redacted))
-            .await
-            .map_err(|err| SinkError::Storage(err.to_string()))?
-            .map_err(|err| SinkError::Storage(err.to_string()))
+        let captures = Arc::clone(&self.captures);
+        let max_body_bytes = self.max_body_bytes;
+        tokio::task::spawn_blocking(move || {
+            if event.capture_id.is_none() {
+                event.capture_id = captures.resolve_for_ingest_sync(event.end_ts_ms);
+            }
+            let redacted = redact_http_event(event, max_body_bytes);
+            store.insert_request(&redacted)
+        })
+        .await
+        .map_err(|err| SinkError::Storage(err.to_string()))?
+        .map_err(|err| SinkError::Storage(err.to_string()))
     }
 
-    async fn record_query(&self, event: QueryEvent) -> Result<(), SinkError> {
-        let redacted = redact_query_event(event);
+    async fn record_query(&self, mut event: QueryEvent) -> Result<(), SinkError> {
         let store = Arc::clone(&self.store);
-        tokio::task::spawn_blocking(move || store.insert_query(&redacted))
-            .await
-            .map_err(|err| SinkError::Storage(err.to_string()))?
-            .map_err(|err| SinkError::Storage(err.to_string()))
+        let captures = Arc::clone(&self.captures);
+        tokio::task::spawn_blocking(move || {
+            if event.capture_id.is_none() {
+                event.capture_id = captures.resolve_for_ingest_sync(event.end_ts_ms);
+            }
+            let redacted = redact_query_event(event);
+            store.insert_query(&redacted)
+        })
+        .await
+        .map_err(|err| SinkError::Storage(err.to_string()))?
+        .map_err(|err| SinkError::Storage(err.to_string()))
     }
 
-    async fn record_connection_state(&self, event: ConnectionStateEvent) -> Result<(), SinkError> {
+    async fn record_connection_state(
+        &self,
+        mut event: ConnectionStateEvent,
+    ) -> Result<(), SinkError> {
         let store = Arc::clone(&self.store);
-        tokio::task::spawn_blocking(move || store.insert_connection_state(&event))
-            .await
-            .map_err(|err| SinkError::Storage(err.to_string()))?
-            .map_err(|err| SinkError::Storage(err.to_string()))
+        let captures = Arc::clone(&self.captures);
+        tokio::task::spawn_blocking(move || {
+            if event.capture_id.is_none() {
+                event.capture_id = captures.resolve_for_ingest_sync(event.ts_ms);
+            }
+            store.insert_connection_state(&event)
+        })
+        .await
+        .map_err(|err| SinkError::Storage(err.to_string()))?
+        .map_err(|err| SinkError::Storage(err.to_string()))
     }
 }
 
@@ -183,6 +219,7 @@ pub struct RunningDaemon {
     pub info: DaemonInfo,
     pub workspace: Workspace,
     pub store: Arc<SqliteStore>,
+    pub captures: Arc<CaptureManager>,
     pub sink: Arc<DaemonEventSink>,
     pub settlement: SettlementHandle,
     pub pg_analyzer: Arc<SqlAnalyzer>,
@@ -211,6 +248,7 @@ impl RunningDaemon {
 
     /// Triggers graceful shutdown, waits for background tasks, and cleans up `.vein/daemon.json`.
     pub async fn shutdown(self) {
+        self.captures.stop_active_on_shutdown().await;
         let _ = self.settlement.flush().await;
         let _ = self.shutdown_tx.send(true);
         for task in self.tasks {
@@ -221,12 +259,13 @@ impl RunningDaemon {
 }
 
 #[derive(Clone)]
-struct ApiState {
-    info: DaemonInfo,
-    workspace: Workspace,
-    store: Arc<dyn Store>,
-    settlement: SettlementHandle,
-    pg_analyzer: Arc<SqlAnalyzer>,
+pub(crate) struct ApiState {
+    pub(crate) info: DaemonInfo,
+    pub(crate) workspace: Workspace,
+    pub(crate) store: Arc<dyn Store>,
+    pub(crate) captures: Arc<CaptureManager>,
+    pub(crate) settlement: SettlementHandle,
+    pub(crate) pg_analyzer: Arc<SqlAnalyzer>,
     shutdown_tx: watch::Sender<bool>,
 }
 
@@ -280,13 +319,18 @@ pub async fn start_daemon(options: DaemonOptions) -> Result<StartOutcome, Daemon
 
     // Open SQLite store with INCREMENTAL auto_vacuum + WAL mode.
     let db_path = workspace.db_path();
+    let startup_ts_ms = Utc::now().timestamp_millis();
     let store = Arc::new(
-        tokio::task::spawn_blocking(move || SqliteStore::open(&db_path))
-            .await
-            .map_err(|err| DaemonError::Io {
-                path: workspace.db_path(),
-                source: std::io::Error::other(err.to_string()),
-            })??,
+        tokio::task::spawn_blocking(move || {
+            let s = SqliteStore::open(&db_path)?;
+            let _ = s.mark_stale_active_captures_stopped(startup_ts_ms)?;
+            Ok::<_, StoreError>(s)
+        })
+        .await
+        .map_err(|err| DaemonError::Io {
+            path: workspace.db_path(),
+            source: std::io::Error::other(err.to_string()),
+        })??,
     );
 
     let preferred_http = options.http_port.or(workspace.config.ports.http);
@@ -318,8 +362,11 @@ pub async fn start_daemon(options: DaemonOptions) -> Result<StartOutcome, Daemon
 
     let (shutdown_tx, shutdown_rx) = watch::channel(false);
     let store_dyn: Arc<dyn Store> = Arc::clone(&store) as Arc<dyn Store>;
+    let captures = Arc::new(CaptureManager::new(Arc::clone(&store_dyn)));
+    let capture_watchdog = spawn_capture_watchdog(Arc::clone(&captures), shutdown_rx.clone());
     let sink = Arc::new(DaemonEventSink::new(
         Arc::clone(&store_dyn),
+        Arc::clone(&captures),
         workspace.config.limits.max_body_bytes,
     ));
 
@@ -395,6 +442,7 @@ pub async fn start_daemon(options: DaemonOptions) -> Result<StartOutcome, Daemon
         info: info.clone(),
         workspace: workspace.clone(),
         store: Arc::clone(&store_dyn),
+        captures: Arc::clone(&captures),
         settlement: settlement.clone(),
         pg_analyzer: Arc::clone(&pg_analyzer),
         shutdown_tx: shutdown_tx.clone(),
@@ -406,12 +454,20 @@ pub async fn start_daemon(options: DaemonOptions) -> Result<StartOutcome, Daemon
             info,
             workspace,
             store,
+            captures,
             sink,
             settlement,
             pg_analyzer,
             shutdown_tx,
             shutdown_rx,
-            tasks: vec![ui_task, http_task, pg_task, settlement_task, prune_task],
+            tasks: vec![
+                ui_task,
+                http_task,
+                pg_task,
+                settlement_task,
+                prune_task,
+                capture_watchdog,
+            ],
         }),
         stale_notice,
     })
@@ -516,6 +572,8 @@ fn spawn_api_server(
         .route("/api/status", get(handle_status))
         .route("/api/stop", post(handle_stop))
         .route("/api/flush", post(handle_flush))
+        .merge(mcp_and_query_routes())
+        .layer(DefaultBodyLimit::max(API_BODY_LIMIT_BYTES))
         .layer(middleware::from_fn_with_state(
             state.clone(),
             auth_middleware,
@@ -617,6 +675,16 @@ fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
 }
 
 async fn handle_status(State(state): State<ApiState>) -> Response {
+    let active_capture = match state.captures.active_capture().await {
+        Ok(cap) => cap,
+        Err(_) => {
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(serde_json::json!({ "error": "internal server error" })),
+            )
+                .into_response();
+        }
+    };
     let store = Arc::clone(&state.store);
     let stats_res = tokio::task::spawn_blocking(move || store.stats()).await;
     let stats = match stats_res {
@@ -639,6 +707,7 @@ async fn handle_status(State(state): State<ApiState>) -> Response {
         upstream_app: state.workspace.config.upstream.app.clone(),
         upstream_postgres: state.workspace.config.upstream.postgres.clone(),
         upstream_tls: state.workspace.config.upstream.tls,
+        active_capture,
         rolling_buffer_events: stats.rolling_event_count,
         rolling_buffer_live_bytes: stats.live_bytes,
         sql_parse_failure_count: stats
