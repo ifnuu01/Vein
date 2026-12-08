@@ -330,8 +330,27 @@ pub async fn start_daemon(options: DaemonOptions) -> Result<StartOutcome, Daemon
     };
     let ui_task = spawn_api_server(ui_listener, api_state, shutdown_rx.clone());
 
-    // Hold HTTP and PG proxy listeners on 127.0.0.1 until TKT-VEIN-02 and TKT-VEIN-03b plug in.
-    let http_task = spawn_placeholder_listener(http_listener, shutdown_rx.clone());
+    // Wire HTTP reverse proxy (TKT-VEIN-02); keep PG placeholder until TKT-VEIN-03b plugs in.
+    let http_proxy_config = vein_http::ProxyConfig {
+        upstream_app: workspace.config.upstream.app.clone(),
+        route_rules: workspace.config.routes.normalize.clone(),
+        max_body_bytes: workspace.config.limits.max_body_bytes,
+        noise_filter: vein_core::route::NoiseFilter::default(),
+        event_channel_capacity: vein_http::DEFAULT_EVENT_CHANNEL_CAPACITY,
+        redaction_mode: vein_http::RedactionMode::DelegatedToSink,
+    };
+    let http_sink: Arc<dyn EventSink> = Arc::clone(&sink) as Arc<dyn EventSink>;
+    let http_handle = vein_http::spawn_proxy(
+        http_listener,
+        http_proxy_config,
+        http_sink,
+        shutdown_rx.clone(),
+    )
+    .map_err(|err| DaemonError::Io {
+        path: workspace.vein_dir.clone(),
+        source: std::io::Error::other(err.to_string()),
+    })?;
+    let http_task = http_handle.task;
     let pg_task = spawn_placeholder_listener(pg_listener, shutdown_rx.clone());
 
     Ok(StartOutcome::Started {

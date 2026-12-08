@@ -8,4 +8,24 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+brotli = { version = "7", default-features = false, features = ["std"] }
+bytes = "1"
+chrono.workspace = true
+flate2 = "1"
+http = "1"
+http-body = "1"
+http-body-util = "0.1"
+hyper = { version = "1", features = ["client", "http1", "server"] }
+hyper-util = { version = "0.1", features = ["client", "client-legacy", "http1", "tokio"] }
+pin-project-lite = "0.2"
+rand.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
 vein-core.workspace = true
+
+[dev-dependencies]
+async-trait.workspace = true
+axum.workspace = true
+reqwest.workspace = true
+serde_json.workspace = true

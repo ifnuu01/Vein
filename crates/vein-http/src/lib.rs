@@ -1,7 +1,27 @@
-//! HTTP reverse proxy and streaming JSON metadata scanner for Vein.
-//!
-//! Scaffolded in TKT-VEIN-01; proxy implementation lives in TKT-VEIN-02.
+//! HTTP/1.1 reverse proxy, streaming JSON metadata scanner, and bounded
+//! event delivery channel for Vein.
 
+pub mod body;
+pub mod capture;
+pub mod channel;
+pub mod headers;
+pub mod proxy;
+pub mod scanner;
+mod websocket;
+
+pub use capture::{BodyCapture, CapturedBody, ContentEncoding};
+pub use channel::{
+    DEFAULT_EVENT_CHANNEL_CAPACITY, EventChannelSender, ProxyMetrics, ProxyMetricsSnapshot,
+    spawn_event_channel,
+};
+pub use headers::{
+    ForwardKind, PROXY_ERROR_HEADER, ResponseUpgradeMode, UPSTREAM_UNREACHABLE_CODE,
+    UpstreamHeaderContext, UpstreamParseError, UpstreamTarget,
+};
+pub use proxy::{HttpProxyHandle, ProxyConfig, RedactionMode, spawn_proxy};
+pub use scanner::{
+    JsonStreamScanner, MAX_FIELD_SIZES, MAX_NESTING_DEPTH, MAX_SCAN_BYTES, MAX_UNIQUE_PATHS,
+};
 pub use vein_core::event::{EventSink, HttpEvent, IngestMeta};
 
 /// Returns the crate version string.
