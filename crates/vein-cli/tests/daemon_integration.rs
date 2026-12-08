@@ -5,8 +5,11 @@
 use reqwest::StatusCode;
 use reqwest::header::{AUTHORIZATION, COOKIE, SET_COOKIE};
 use std::fs;
+use std::net::SocketAddr;
 use std::process::Command;
 use tempfile::tempdir;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::{TcpListener, TcpStream};
 use vein_cli::daemon::{
     DaemonInfo, DaemonOptions, DaemonPorts, DaemonStatusResponse, StartOutcome, start_daemon,
     stop_daemon,
@@ -22,6 +25,7 @@ fn test_options(start_dir: &std::path::Path, global_dir: &std::path::Path) -> Da
         http_port: None,
         pg_port: None,
         ui_port: None,
+        insecure_upstream: false,
     }
 }
 
@@ -416,4 +420,157 @@ async fn planted_secrets_written_via_event_sink_never_appear_in_sqlite_files() {
     );
     assert!(!stored.request_meta.redaction_report.is_empty());
     assert!(!stored.response_meta.redaction_report.is_empty());
+}
+
+fn pg_frame_tagged(tag: u8, body: &[u8]) -> Vec<u8> {
+    let len = i32::try_from(4 + body.len()).unwrap_or(i32::MAX);
+    let mut out = Vec::with_capacity(5 + body.len());
+    out.push(tag);
+    out.extend_from_slice(&len.to_be_bytes());
+    out.extend_from_slice(body);
+    out
+}
+
+fn pg_frame_startup() -> Vec<u8> {
+    let mut body = Vec::new();
+    body.extend_from_slice(&196_608_u32.to_be_bytes());
+    body.extend_from_slice(b"user\0app\0database\0db\0\0");
+    let len = i32::try_from(4 + body.len()).unwrap_or(i32::MAX);
+    let mut out = Vec::with_capacity(4 + body.len());
+    out.extend_from_slice(&len.to_be_bytes());
+    out.extend_from_slice(&body);
+    out
+}
+
+#[tokio::test]
+async fn daemon_pg_proxy_records_queries_and_parse_failures_in_status() {
+    let mock_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let mock_addr: SocketAddr = mock_listener.local_addr().unwrap();
+
+    let mock_task = tokio::spawn(async move {
+        let Ok((mut stream, _)) = mock_listener.accept().await else {
+            return;
+        };
+        // Expect SSLRequest -> 'N', then StartupMessage
+        let mut ssl_pkt = [0_u8; 8];
+        stream.read_exact(&mut ssl_pkt).await.unwrap();
+        stream.write_all(b"N").await.unwrap();
+
+        let mut len_buf = [0_u8; 4];
+        stream.read_exact(&mut len_buf).await.unwrap();
+        let len = usize::try_from(i32::from_be_bytes(len_buf)).unwrap();
+        let mut startup_rest = vec![0_u8; len - 4];
+        stream.read_exact(&mut startup_rest).await.unwrap();
+
+        let mut greeting = Vec::new();
+        greeting.extend_from_slice(&pg_frame_tagged(b'R', &0_i32.to_be_bytes()));
+        greeting.extend_from_slice(&pg_frame_tagged(b'Z', b"I"));
+        stream.write_all(&greeting).await.unwrap();
+
+        for _ in 0..2 {
+            let mut hdr = [0_u8; 5];
+            if stream.read_exact(&mut hdr).await.is_err() {
+                break;
+            }
+            let qlen =
+                usize::try_from(i32::from_be_bytes([hdr[1], hdr[2], hdr[3], hdr[4]])).unwrap();
+            let mut body = vec![0_u8; qlen - 4];
+            stream.read_exact(&mut body).await.unwrap();
+
+            let mut resp = Vec::new();
+            resp.extend_from_slice(&pg_frame_tagged(b'C', b"SELECT 1\0"));
+            resp.extend_from_slice(&pg_frame_tagged(b'Z', b"I"));
+            stream.write_all(&resp).await.unwrap();
+        }
+    });
+
+    let ws = tempdir().unwrap();
+    let global_ca = tempdir().unwrap();
+    fs::write(
+        ws.path().join("vein.yml"),
+        format!(
+            "upstream:\n  postgres: postgres://app@{}/db\n  tls: auto\n",
+            mock_addr
+        ),
+    )
+    .unwrap();
+
+    let mut opts = test_options(ws.path(), global_ca.path());
+    opts.http_port = Some(0);
+    opts.pg_port = Some(0);
+    opts.ui_port = Some(0);
+
+    let StartOutcome::Started { daemon, .. } = start_daemon(opts).await.unwrap() else {
+        panic!("expected daemon to start");
+    };
+
+    let mut client = TcpStream::connect(("127.0.0.1", daemon.info.ports.pg))
+        .await
+        .unwrap();
+    // Send SSLRequest -> expect 'N'
+    let mut ssl_req = Vec::new();
+    ssl_req.extend_from_slice(&8_i32.to_be_bytes());
+    ssl_req.extend_from_slice(&80_877_103_u32.to_be_bytes());
+    client.write_all(&ssl_req).await.unwrap();
+    let mut ssl_reply = [0_u8; 1];
+    client.read_exact(&mut ssl_reply).await.unwrap();
+    assert_eq!(ssl_reply[0], b'N');
+
+    client.write_all(&pg_frame_startup()).await.unwrap();
+    // Read AuthOk + ReadyForQuery
+    let mut scratch = [0_u8; 64];
+    let _ = client.read(&mut scratch).await.unwrap();
+
+    // 1. Valid SQL query
+    client
+        .write_all(&pg_frame_tagged(b'Q', b"SELECT 1\0"))
+        .await
+        .unwrap();
+    let _ = client.read(&mut scratch).await.unwrap();
+
+    // 2. Unparseable SQL query (increments SqlAnalyzer parse_failure_count)
+    client
+        .write_all(&pg_frame_tagged(b'Q', b"SELECT FROM WHERE ???\0"))
+        .await
+        .unwrap();
+    let _ = client.read(&mut scratch).await.unwrap();
+    drop(client);
+
+    // Wait briefly for DaemonEventSink to persist into SQLite.
+    for _ in 0..40 {
+        if daemon.store.stats().unwrap().query_count >= 2 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+
+    let resp = reqwest::Client::new()
+        .get(format!(
+            "http://127.0.0.1:{}/api/status",
+            daemon.info.ports.ui
+        ))
+        .header(AUTHORIZATION, format!("Bearer {}", daemon.info.token))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let status: DaemonStatusResponse = resp.json().await.unwrap();
+    assert!(
+        status.sql_parse_failure_count >= 1,
+        "expected parse failure count >= 1, got {}",
+        status.sql_parse_failure_count
+    );
+
+    // Verify CLI `--insecure-upstream` flag is exposed on `vein start --help`.
+    let bin = env!("CARGO_BIN_EXE_vein");
+    let help = Command::new(bin)
+        .args(["start", "--help"])
+        .output()
+        .unwrap();
+    assert!(help.status.success());
+    let help_text = String::from_utf8_lossy(&help.stdout);
+    assert!(help_text.contains("--insecure-upstream"));
+
+    daemon.shutdown().await;
+    mock_task.await.unwrap();
 }
