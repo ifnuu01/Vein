@@ -1,0 +1,35 @@
+# Dependencies
+node_modules/
+
+# Frontend build & caches
+.svelte-kit/
+build/
+dist/
+.vite/
+
+# Rust / Tauri
+src-tauri/target/
+target/
+*.rs.bk
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Local SQLite & runtime artifacts
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+
+# Local orchestration tickets & scratch notes
+tickets/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.log
