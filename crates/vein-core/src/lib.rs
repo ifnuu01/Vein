@@ -4,7 +4,9 @@
 //! pure across all targets.
 
 pub mod config;
+pub mod correlate;
 pub mod event;
 pub mod redact;
 pub mod route;
 pub mod sql;
+pub mod view;

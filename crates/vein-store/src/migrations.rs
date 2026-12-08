@@ -8,9 +8,10 @@ struct Migration {
     sql: &'static str,
 }
 
-const MIGRATIONS: [Migration; 1] = [Migration {
-    version: 1,
-    sql: r#"
+const MIGRATIONS: [Migration; 2] = [
+    Migration {
+        version: 1,
+        sql: r#"
 CREATE TABLE IF NOT EXISTS captures (
     id TEXT PRIMARY KEY,
     label TEXT NOT NULL,
@@ -105,7 +106,27 @@ CREATE TABLE IF NOT EXISTS findings (
 CREATE INDEX IF NOT EXISTS idx_findings_capture ON findings (capture_id);
 CREATE INDEX IF NOT EXISTS idx_findings_last_seen ON findings (last_seen_ts_ms);
 "#,
-}];
+    },
+    Migration {
+        version: 2,
+        sql: r#"
+ALTER TABLE requests ADD COLUMN db_total_ms INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE requests ADD COLUMN query_count INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE requests ADD COLUMN rows_read INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE requests ADD COLUMN rows_written INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE requests ADD COLUMN final_tx_state TEXT NOT NULL DEFAULT 'idle';
+ALTER TABLE requests ADD COLUMN twin_group_id TEXT;
+ALTER TABLE requests ADD COLUMN twin_role TEXT;
+ALTER TABLE requests ADD COLUMN twin_peer_id TEXT;
+ALTER TABLE requests ADD COLUMN twin_delta_ms INTEGER;
+ALTER TABLE requests ADD COLUMN settled_at_ms INTEGER;
+
+ALTER TABLE queries ADD COLUMN attribution_candidates_json TEXT;
+
+CREATE INDEX IF NOT EXISTS idx_queries_settled ON queries (settled, end_ts_ms);
+"#,
+    },
+];
 
 /// Configures required PRAGMAs (`auto_vacuum = INCREMENTAL` BEFORE any table
 /// creation, and `journal_mode = WAL`) and applies pending schema migrations.
