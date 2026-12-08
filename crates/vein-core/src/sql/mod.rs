@@ -1,0 +1,209 @@
+//! SQL fingerprinting, PostgreSQL AST fact extraction, sqlcommenter parsing,
+//! and parameter HMAC computation.
+//!
+//! All functions in this module are pure and OS-independent.
+
+mod commenter;
+mod expr;
+mod facts;
+mod fingerprint;
+
+pub use commenter::{SqlCommenter, extract_insert_literals, extract_sqlcommenter};
+pub use facts::{DdlKind, SqlFacts, StatementKind, extract_sql_facts};
+pub use fingerprint::{SqlFingerprint, fingerprint_sql};
+
+use hmac::{Hmac, KeyInit, Mac};
+use sha2::{Digest, Sha256};
+use std::collections::{HashMap, VecDeque};
+use std::fmt::Write as _;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+/// Default maximum number of fingerprints cached in [`SqlAnalyzer`].
+pub const DEFAULT_CACHE_CAPACITY: usize = 4_096;
+
+type HmacSha256 = Hmac<Sha256>;
+
+/// Complete analysis output for a SQL query string.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SqlAnalysis {
+    pub sql_normalized: String,
+    pub sql_fingerprint: String,
+    pub facts: Option<SqlFacts>,
+    pub parse_failed: bool,
+    pub commenter: SqlCommenter,
+}
+
+#[derive(Debug)]
+struct FactsCache {
+    capacity: usize,
+    entries: HashMap<String, Option<SqlFacts>>,
+    order: VecDeque<String>,
+}
+
+impl FactsCache {
+    fn new(capacity: usize) -> Self {
+        Self {
+            capacity: capacity.max(1),
+            entries: HashMap::new(),
+            order: VecDeque::new(),
+        }
+    }
+
+    fn get(&self, key: &str) -> Option<&Option<SqlFacts>> {
+        self.entries.get(key)
+    }
+
+    fn insert(&mut self, key: String, value: Option<SqlFacts>) {
+        if let Some(slot) = self.entries.get_mut(&key) {
+            *slot = value;
+            return;
+        }
+        if self.entries.len() >= self.capacity
+            && let Some(oldest) = self.order.pop_front()
+        {
+            self.entries.remove(&oldest);
+        }
+        self.order.push_back(key.clone());
+        self.entries.insert(key, value);
+    }
+
+    fn len(&self) -> usize {
+        self.entries.len()
+    }
+}
+
+/// Thread-safe SQL analyzer with bounded per-fingerprint AST fact caching
+/// and an atomic parse-failure counter.
+#[derive(Debug)]
+pub struct SqlAnalyzer {
+    cache: Mutex<FactsCache>,
+    parse_failures: AtomicU64,
+}
+
+impl Default for SqlAnalyzer {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl SqlAnalyzer {
+    /// Creates an analyzer with [`DEFAULT_CACHE_CAPACITY`] cached fingerprints.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::with_capacity(DEFAULT_CACHE_CAPACITY)
+    }
+
+    /// Creates an analyzer with an explicit bounded cache capacity.
+    #[must_use]
+    pub fn with_capacity(capacity: usize) -> Self {
+        Self {
+            cache: Mutex::new(FactsCache::new(capacity)),
+            parse_failures: AtomicU64::new(0),
+        }
+    }
+
+    /// Fingerprints `sql`, extracts trailing `sqlcommenter` attributes, and looks up
+    /// (or computes and caches) [`SqlFacts`] keyed by the fingerprint.
+    ///
+    /// On AST parse failure, `facts` is `None`, `parse_failed` is `true`, and
+    /// [`Self::parse_failure_count`] is incremented.
+    #[must_use]
+    pub fn analyze(&self, sql: &str) -> SqlAnalysis {
+        let fp = fingerprint_sql(sql);
+        let commenter = extract_sqlcommenter(sql);
+
+        let cached = self
+            .cache
+            .lock()
+            .ok()
+            .and_then(|guard| guard.get(&fp.hash).cloned());
+
+        let facts = match cached {
+            Some(existing) => existing,
+            None => {
+                let parsed = extract_sql_facts(sql);
+                if let Ok(mut guard) = self.cache.lock() {
+                    guard.insert(fp.hash.clone(), parsed.clone());
+                }
+                parsed
+            }
+        };
+
+        let parse_failed = facts.is_none();
+        if parse_failed {
+            self.parse_failures.fetch_add(1, Ordering::Relaxed);
+        }
+
+        SqlAnalysis {
+            sql_normalized: fp.normalized,
+            sql_fingerprint: fp.hash,
+            facts,
+            parse_failed,
+            commenter,
+        }
+    }
+
+    /// Total number of analyzed queries whose AST parse failed.
+    #[must_use]
+    pub fn parse_failure_count(&self) -> u64 {
+        self.parse_failures.load(Ordering::Relaxed)
+    }
+
+    /// Current number of cached fingerprint entries.
+    #[must_use]
+    pub fn cached_fingerprints(&self) -> usize {
+        self.cache.lock().map_or(0, |guard| guard.len())
+    }
+}
+
+/// Computes a length-prefixed HMAC-SHA256 hex digest over SQL parameter values
+/// (either Extended `Bind` values or extracted Simple `Query` `INSERT` literals).
+///
+/// Length-prefixing and explicit NULL tagging ensure `["ab", "c"]` and `["a", "bc"]`
+/// and `[None]` vs `[Some(b"")]` never collide.
+#[must_use]
+pub fn compute_params_hmac(key: &[u8], params: &[Option<&[u8]>]) -> String {
+    let mac = match HmacSha256::new_from_slice(key) {
+        Ok(m) => m,
+        Err(_) => {
+            let derived = Sha256::digest(key);
+            return match HmacSha256::new_from_slice(&derived) {
+                Ok(m) => finalize_hmac(m, params),
+                Err(_) => sha256_hex(&derived),
+            };
+        }
+    };
+    finalize_hmac(mac, params)
+}
+
+fn finalize_hmac(mut mac: HmacSha256, params: &[Option<&[u8]>]) -> String {
+    let count = u64::try_from(params.len()).unwrap_or(u64::MAX);
+    mac.update(&count.to_be_bytes());
+    for param in params {
+        match param {
+            None => mac.update(&[0x00]),
+            Some(bytes) => {
+                mac.update(&[0x01]);
+                let len = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
+                mac.update(&len.to_be_bytes());
+                mac.update(bytes);
+            }
+        }
+    }
+    let tag = mac.finalize().into_bytes();
+    hex_encode(&tag)
+}
+
+pub(super) fn sha256_hex(bytes: &[u8]) -> String {
+    let digest = Sha256::digest(bytes);
+    hex_encode(&digest)
+}
+
+fn hex_encode(bytes: &[u8]) -> String {
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for b in bytes {
+        let _ = write!(&mut out, "{b:02x}");
+    }
+    out
+}
