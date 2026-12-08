@@ -1,18 +1,22 @@
 //! SQLite-backed implementation of [`crate::Store`].
 
 use crate::migrations;
-use crate::{PruneReport, PruningPolicy, ROLLING_CAPTURE_SENTINEL, Store, StoreError, StoreStats};
+use crate::{
+    PruneReport, PruningPolicy, ROLLING_CAPTURE_SENTINEL, SettledQueryUpdate, SettledRequestUpdate,
+    SettlementWindowData, Store, StoreError, StoreStats,
+};
 use rusqlite::{Connection, OptionalExtension, params};
 use std::path::Path;
 use std::sync::Mutex;
 use vein_core::event::{Attribution, Capture, ConnectionStateEvent, Finding, HttpEvent, RuleClass};
 use vein_core::redact::{RedactedHttpEvent, RedactedQueryEvent};
+use vein_core::view::{RequestAggregates, TwinMetadata};
 
 const MAX_SIZE_PRUNE_ITERATIONS: usize = 1_000;
 
 /// Thread-safe SQLite store supporting both disk-backed and in-memory databases.
 pub struct SqliteStore {
-    conn: Mutex<Connection>,
+    pub(crate) conn: Mutex<Connection>,
 }
 
 impl SqliteStore {
@@ -399,6 +403,53 @@ impl Store for SqliteStore {
         }))
     }
 
+    fn latest_unsettled_end_ts(&self) -> Result<Option<i64>, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
+        crate::settlement::latest_unsettled_end_ts(&conn)
+    }
+
+    fn unsettled_window_bounds(
+        &self,
+        cutoff_ms: i64,
+        limit: usize,
+    ) -> Result<Option<(i64, i64)>, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
+        crate::settlement::unsettled_window_bounds(&conn, cutoff_ms, limit)
+    }
+
+    fn load_settlement_window(
+        &self,
+        start_ts_ms: i64,
+        end_ts_ms: i64,
+        limit: usize,
+    ) -> Result<SettlementWindowData, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
+        crate::settlement::load_settlement_window(&conn, start_ts_ms, end_ts_ms, limit)
+    }
+
+    fn apply_settlement_updates(
+        &self,
+        request_updates: &[SettledRequestUpdate],
+        query_updates: &[SettledQueryUpdate],
+        settled_at_ms: i64,
+    ) -> Result<(), StoreError> {
+        let mut conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
+        crate::settlement::apply_settlement_updates(
+            &mut conn,
+            request_updates,
+            query_updates,
+            settled_at_ms,
+        )
+    }
+
+    fn get_request_settlement(
+        &self,
+        id: &str,
+    ) -> Result<Option<(RequestAggregates, Option<TwinMetadata>, bool)>, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
+        crate::settlement::get_request_settlement(&conn, id)
+    }
+
     fn stats(&self) -> Result<StoreStats, StoreError> {
         let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         compute_stats(&conn)
@@ -638,7 +689,7 @@ fn parse_rule_class(raw: &str) -> Result<RuleClass, StoreError> {
     }
 }
 
-fn parse_attribution(raw: &str) -> Result<Attribution, StoreError> {
+pub(crate) fn parse_attribution(raw: &str) -> Result<Attribution, StoreError> {
     match raw {
         "exact" => Ok(Attribution::Exact),
         "likely" => Ok(Attribution::Likely),

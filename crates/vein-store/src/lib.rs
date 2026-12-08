@@ -6,13 +6,17 @@
 //! construction.
 
 mod migrations;
+mod settlement;
 mod sqlite;
 
 pub use sqlite::SqliteStore;
 
 use thiserror::Error;
-use vein_core::event::{Capture, ConnectionStateEvent, Finding, HttpEvent};
+use vein_core::event::{
+    Attribution, Capture, ConnectionStateEvent, Finding, HttpEvent, QueryEvent,
+};
 use vein_core::redact::{RedactedHttpEvent, RedactedQueryEvent};
+use vein_core::view::{CandidateScore, RequestAggregates, TwinMetadata};
 
 /// Non-null sentinel stored in `findings.capture_id` for rolling-buffer findings.
 ///
@@ -94,6 +98,48 @@ pub struct PruneReport {
     pub vacuumed: bool,
 }
 
+/// HTTP request loaded from storage together with its persisted settlement metadata.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StoredRequest {
+    pub event: HttpEvent,
+    pub settled: bool,
+    pub aggregates: RequestAggregates,
+    pub twin: Option<TwinMetadata>,
+}
+
+/// SQL query loaded from storage together with its settlement state and candidates.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StoredQuery {
+    pub event: QueryEvent,
+    pub settled: bool,
+    pub candidates: Vec<CandidateScore>,
+}
+
+/// Bounded slice of requests, queries, and connection states loaded for settlement.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SettlementWindowData {
+    pub requests: Vec<StoredRequest>,
+    pub queries: Vec<StoredQuery>,
+    pub connection_states: Vec<ConnectionStateEvent>,
+}
+
+/// Persisted correlation update for a single HTTP request.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SettledRequestUpdate {
+    pub request_id: String,
+    pub aggregates: RequestAggregates,
+    pub twin: Option<TwinMetadata>,
+}
+
+/// Persisted correlation update for a single SQL query.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SettledQueryUpdate {
+    pub query_id: String,
+    pub request_id: Option<String>,
+    pub attribution: Attribution,
+    pub candidates: Vec<CandidateScore>,
+}
+
 /// Storage abstraction implemented by [`SqliteStore`] (disk or in-memory).
 pub trait Store: Send + Sync {
     fn insert_request(&self, event: &RedactedHttpEvent) -> Result<(), StoreError>;
@@ -106,6 +152,28 @@ pub trait Store: Send + Sync {
     fn list_captures(&self, limit: usize) -> Result<Vec<Capture>, StoreError>;
     fn list_findings(&self, capture_id: Option<&str>) -> Result<Vec<Finding>, StoreError>;
     fn get_request(&self, id: &str) -> Result<Option<HttpEvent>, StoreError>;
+    fn latest_unsettled_end_ts(&self) -> Result<Option<i64>, StoreError>;
+    fn unsettled_window_bounds(
+        &self,
+        cutoff_ms: i64,
+        limit: usize,
+    ) -> Result<Option<(i64, i64)>, StoreError>;
+    fn load_settlement_window(
+        &self,
+        start_ts_ms: i64,
+        end_ts_ms: i64,
+        limit: usize,
+    ) -> Result<SettlementWindowData, StoreError>;
+    fn apply_settlement_updates(
+        &self,
+        request_updates: &[SettledRequestUpdate],
+        query_updates: &[SettledQueryUpdate],
+        settled_at_ms: i64,
+    ) -> Result<(), StoreError>;
+    fn get_request_settlement(
+        &self,
+        id: &str,
+    ) -> Result<Option<(RequestAggregates, Option<TwinMetadata>, bool)>, StoreError>;
     fn stats(&self) -> Result<StoreStats, StoreError>;
     fn prune(&self, now_ms: i64, policy: &PruningPolicy) -> Result<PruneReport, StoreError>;
 }
