@@ -1,52 +1,49 @@
 # Vein
 
-**Catch the AI-written bugs that corrupt data, leak data, or hide failures, with proof from runtime, before they reach production.**
+**Catch AI-introduced runtime bugs before they hit production.**
 
-Vein is a local runtime inspector and auditor for development, shipped as a **single Rust binary (`vein`) with an embedded Svelte 5 UI** for Windows, macOS and Linux (including WSL2). It sits on your app's HTTP and PostgreSQL wire, checks what actually executes against deterministic rules, and hands the evidence to your AI agent over MCP.
+Vein is a lightweight, **cross-platform** local wire proxy, runtime rule engine, and MCP audit bridge shipped as a **single Rust binary (`vein`) with an embedded Web UI** that runs natively on **Windows, macOS, and Linux** (including WSL2).
 
 ---
 
 ## Why Vein?
 
-AI coding assistants make an app look finished while it quietly does the wrong thing underneath: a `DELETE` without `WHERE`, a two-table write with no transaction, a SQL error swallowed behind a 200 response, a vendor cost leaking into a client-facing API, a transaction left open, an N+1 storm on the dashboard. None of it shows on screen, and the agent cannot see it either, so it guesses.
+AI coding agents can generate dozens of files in minutes, making applications look functional while hiding serious runtime bugs underneath: mass writes without `WHERE`, committed side-effects before 5xx responses, swallowed database errors, sensitive/client-facing field leaks, missing tenant filters, N+1 SQL storms, and duplicate fetches.
 
-Vein shows what really ran, flags what is dangerous, and proves whether the next edit fixed it.
+Vein sits on your local HTTP and PostgreSQL wire (point `DATABASE_URL` and your app URL at Vein; optional `sqlcommenter` for exact route attribution) to capture runtime evidence across any language or framework and expose it to both developers and AI agents via MCP.
 
-## Core Capabilities
+## Core Capabilities (v0.1)
 
-- **One env change, any stack:** point the app's URL and `DATABASE_URL` at Vein. HTTP reverse proxy plus a PostgreSQL wire proxy that handles TLS (SSL request, direct TLS, SNI for Neon and RDS), prepared statements, pipelining and transaction state. Optional `sqlcommenter` plugin for exact route attribution.
-- **Deterministic rules, no LLM, three classes:**
-  - **Critical:** mass write, side effect then failure, swallowed error, forbidden field on a client-facing route.
-  - **High:** multi-table write without a transaction, missing tenant filter, double submit, transaction left open, runtime DDL, unauthenticated mutation, sensitive data leak.
-  - **Performance:** N+1 (pool-aware), duplicate fetch (StrictMode-aware), slow DB vs app overhead, unbounded select, payload bloat.
-- **Contract in `vein.yml`:** mark client-facing routes, forbidden fields, tenant columns and allowed exceptions.
-- **Built for AI agents:** `vein mcp` gives Claude Code, Cursor or Antigravity seven small tools: capture, findings, request detail, and `compare_captures` to prove an edit removed a finding or did not regress.
-- **Private by default:** secrets, cookies and SQL values are redacted before anything is written to disk, bound to `127.0.0.1` with a token, one isolated `.vein/` per workspace.
-- **Human view and reports:** findings, request list, query waterfall, capture diff, and a Markdown report with a Mermaid diagram from real events.
+- **HTTP & PostgreSQL Wire Proxies:** Local `127.0.0.1` HTTP reverse proxy and PostgreSQL wire proxy (TLS + SNI, extended protocol, transaction state tracking, row counts, `COPY`, `CancelRequest`, optional `sqlcommenter`).
+- **Redaction on Write:** Sensitive headers, JSON fields, secret value patterns (JWT, Stripe, AWS, Slack, GitHub), query-string tokens, and SQL bind parameters are redacted before hitting SQLite, while preserving keys and `RedactionReport` hit locations.
+- **Per-Workspace Daemon & Capture Diff:** One daemon per workspace (`.vein/vein.db` in WAL mode with incremental vacuuming and rolling-buffer retention), plus `start_capture` -> edit/test -> `stop_capture` -> `compare_captures` via `vein mcp` (7 tools).
+- **Runtime Rule Engine (`Critical` / `High` / `Performance`):** Structured findings with runtime evidence, root-cause explanation, and fix direction, configured via `vein.yml`.
+- **Embedded Web UI & Export:** Request list, waterfall, findings, capture diff, and Markdown/Mermaid export.
 
-**What Vein cannot know:** whether business logic computes the right number, or whether authorization checks the right role. Tenant and auth rules are heuristics and say so.
+### What Vein v0.1 Cannot Detect
+
+- Business-logic correctness (planned for v0.2 response assertions).
+- Full authorization correctness (only heuristic checks such as `unauthenticated-mutation` and `tenant-filter-missing`).
 
 ## Architecture
 
 ```text
 Vein/
 ├── crates/
-│   ├── vein-core/   # Event model, redaction, SQL/route normalizers, correlator, rules, compare
-│   ├── vein-store/  # SQLite (WAL), rolling buffer, captures
-│   ├── vein-http/   # HTTP reverse proxy + JSON stream scanner
-│   ├── vein-pg/     # PostgreSQL wire proxy
-│   ├── vein-mcp/    # MCP server (Streamable HTTP in the daemon, stdio bridge)
-│   └── vein-cli/    # Binary `vein`: daemon, HTTP proxy, embedded UI, CLI
-└── ui/              # Svelte 5: findings, request list, waterfall, diff
+│   ├── vein-core/    # Event model, EventSink, redaction + RedactionReport, route/SQL normalization, correlator, rules, compare, VeinConfig
+│   ├── vein-store/   # SQLite (WAL + incremental auto_vacuum), schema migrations, rolling-buffer pruning, captures, findings upsert
+│   ├── vein-http/    # HTTP reverse proxy + streaming JSON metadata scanner
+│   ├── vein-pg/      # PostgreSQL wire codec, session state machine, TLS + SNI listener
+│   ├── vein-mcp/     # MCP Streamable HTTP server + stdio bridge
+│   └── vein-cli/     # Single binary `vein`: workspace discovery, daemon lifecycle, settlement loop, UI server, CLI commands
+└── ui/               # Embedded Web UI (request list, waterfall, findings, capture diff)
 ```
-
-The full v0.1 design is kept with the local planning notes.
 
 ## Roadmap
 
-- **v0.1:** HTTP + PostgreSQL wire proxies, Critical/High/Performance rules, `vein.yml` contract, redaction on write, `vein mcp` with capture and compare, UI and Markdown report.
-- **v0.2:** Budgets and `vein check -- <test command>` for CI, Neon WebSocket (wsproxy) mode, egress proxy for outbound sends and external side effects, response assertions, on-demand `EXPLAIN`, OTLP receiver, cross-platform releases.
-- **v0.3:** MySQL and Redis, Keel integration.
+- **v0.1:** HTTP reverse proxy, PostgreSQL wire proxy (TLS/SNI, extended protocol, tx status, row counts, `COPY`, cancel), optional `sqlcommenter`, rule engine (`Critical`, `High`, `Performance`), `vein.yml` contract, redaction on write, per-workspace daemon + `vein mcp` (7 tools), capture windows + `compare_captures`, embedded UI, and Markdown/Mermaid export.
+- **v0.2:** `vein.yml` budgets + `vein check -- <cmd>`, Neon wsproxy mode, egress proxy (`HTTP_PROXY` + SMTP sink), lost-update detection, response assertions, on-demand `explain_query`, OTLP receiver, and cross-platform releases.
+- **v0.3:** MySQL and Redis proxies, Keel integration, and optional screenshots.
 
 ## License
 

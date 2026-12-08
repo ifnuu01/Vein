@@ -1,0 +1,12 @@
+[package]
+name = "vein-mcp"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+vein-core.workspace = true
+vein-store.workspace = true

@@ -1,0 +1,448 @@
+//! `vein.yml` configuration schema, strict YAML deserialization, and validation.
+
+use serde::{Deserialize, Serialize};
+use thiserror::Error;
+
+/// Default tables excluded from write-safety rules (`write-without-tx`, `side-effect-then-fail`).
+pub const DEFAULT_IGNORE_TABLES: [&str; 5] = [
+    "session",
+    "sessions",
+    "_prisma_migrations",
+    "__drizzle_migrations",
+    "drizzle.__drizzle_migrations",
+];
+
+/// Default maximum body bytes stored per direction (64 KB).
+pub const DEFAULT_MAX_BODY_BYTES: usize = 64 * 1024;
+
+/// Default maximum rows allowed before `mass-write` triggers.
+pub const DEFAULT_MASS_WRITE_MAX_ROWS: u64 = 50;
+
+/// Errors produced when parsing or validating `vein.yml`.
+#[derive(Debug, Error)]
+pub enum ConfigError {
+    #[error("invalid config at line {line} (key `{key}`): {message}")]
+    Parse {
+        key: String,
+        line: usize,
+        column: usize,
+        message: String,
+    },
+    #[error("invalid config value at line {line} (key `{key}`): {message}")]
+    Validation {
+        key: String,
+        line: usize,
+        message: String,
+    },
+}
+
+/// Full `vein.yml` configuration (architecture v0.1 section 8).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct VeinConfig {
+    #[serde(default)]
+    pub ports: PortsConfig,
+    #[serde(default)]
+    pub upstream: UpstreamConfig,
+    #[serde(default)]
+    pub routes: RoutesConfig,
+    #[serde(default)]
+    pub client_facing: ClientFacingConfig,
+    #[serde(default = "default_ignore_tables")]
+    pub ignore_tables: Vec<String>,
+    #[serde(default)]
+    pub tenancy: TenancyConfig,
+    #[serde(default)]
+    pub mass_write: MassWriteConfig,
+    #[serde(default)]
+    pub allow: AllowConfig,
+    #[serde(default)]
+    pub rules: RulesConfig,
+    #[serde(default)]
+    pub limits: LimitsConfig,
+}
+
+impl Default for VeinConfig {
+    fn default() -> Self {
+        Self {
+            ports: PortsConfig::default(),
+            upstream: UpstreamConfig::default(),
+            routes: RoutesConfig::default(),
+            client_facing: ClientFacingConfig::default(),
+            ignore_tables: default_ignore_tables(),
+            tenancy: TenancyConfig::default(),
+            mass_write: MassWriteConfig::default(),
+            allow: AllowConfig::default(),
+            rules: RulesConfig::default(),
+            limits: LimitsConfig::default(),
+        }
+    }
+}
+
+/// Optional preferred local listener ports (bound strictly to `127.0.0.1`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PortsConfig {
+    pub http: Option<u16>,
+    pub pg: Option<u16>,
+    pub ui: Option<u16>,
+}
+
+/// Upstream targets forwarded by the Vein proxies.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UpstreamConfig {
+    pub app: Option<String>,
+    pub postgres: Option<String>,
+    #[serde(default)]
+    pub tls: TlsMode,
+}
+
+/// Upstream TLS negotiation policy for PostgreSQL connections.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TlsMode {
+    #[default]
+    Auto,
+    Require,
+    Disable,
+}
+
+impl TlsMode {
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::Require => "require",
+            Self::Disable => "disable",
+        }
+    }
+}
+
+/// Route normalization overrides.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RoutesConfig {
+    #[serde(default)]
+    pub normalize: Vec<String>,
+}
+
+/// Matching mode for `client_facing.forbidden_fields`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum FieldMatchMode {
+    #[default]
+    Normalized,
+    Exact,
+}
+
+/// Client-facing route and forbidden-field policy (`client-field-leak`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ClientFacingConfig {
+    #[serde(default)]
+    pub routes: Vec<String>,
+    #[serde(default)]
+    pub forbidden_fields: Vec<String>,
+    #[serde(default, rename = "match")]
+    pub match_mode: FieldMatchMode,
+}
+
+/// Multi-tenant scoping policy (`tenant-filter-missing`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TenancyConfig {
+    pub column: Option<String>,
+    #[serde(default)]
+    pub tables: Vec<String>,
+}
+
+/// Thresholds for the `mass-write` rule.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MassWriteConfig {
+    #[serde(default = "default_mass_write_max_rows")]
+    pub max_rows: u64,
+}
+
+impl Default for MassWriteConfig {
+    fn default() -> Self {
+        Self {
+            max_rows: DEFAULT_MASS_WRITE_MAX_ROWS,
+        }
+    }
+}
+
+/// Explicit allow-lists for heuristic rules.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AllowConfig {
+    #[serde(default)]
+    pub unauthenticated_mutation: Vec<String>,
+}
+
+/// Per-rule toggles and options.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RulesConfig {
+    #[serde(default)]
+    pub disable: Vec<String>,
+    #[serde(default)]
+    pub duplicate_fetch: DuplicateFetchConfig,
+}
+
+/// Configuration for the `duplicate-fetch` rule.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DuplicateFetchConfig {
+    #[serde(default)]
+    pub ignore_strict_mode_pairs: bool,
+}
+
+/// Capture/storage size limits.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LimitsConfig {
+    #[serde(default = "default_max_body_bytes")]
+    pub max_body_bytes: usize,
+}
+
+impl Default for LimitsConfig {
+    fn default() -> Self {
+        Self {
+            max_body_bytes: DEFAULT_MAX_BODY_BYTES,
+        }
+    }
+}
+
+fn default_ignore_tables() -> Vec<String> {
+    DEFAULT_IGNORE_TABLES
+        .iter()
+        .map(|s| (*s).to_owned())
+        .collect()
+}
+
+const fn default_mass_write_max_rows() -> u64 {
+    DEFAULT_MASS_WRITE_MAX_ROWS
+}
+
+const fn default_max_body_bytes() -> usize {
+    DEFAULT_MAX_BODY_BYTES
+}
+
+impl VeinConfig {
+    /// Parses and validates a `vein.yml` document via `serde_norway`.
+    ///
+    /// Empty or whitespace-only YAML yields [`VeinConfig::default()`].
+    /// Parse and validation errors always report the offending key and line number.
+    pub fn from_yaml_str(yaml: &str) -> Result<Self, ConfigError> {
+        let trimmed = yaml.trim();
+        if trimmed.is_empty() {
+            return Ok(Self::default());
+        }
+
+        let config: Self = serde_norway::from_str(yaml).map_err(|err| {
+            let (line, column) = err
+                .location()
+                .map_or((1, 1), |loc| (loc.line(), loc.column()));
+            let raw_msg = err.to_string();
+            let key = extract_error_key(&raw_msg, yaml, line);
+            ConfigError::Parse {
+                key,
+                line,
+                column,
+                message: raw_msg,
+            }
+        })?;
+
+        config.validate(Some(yaml))?;
+        Ok(config)
+    }
+
+    /// Validates semantic constraints after deserialization.
+    pub fn validate(&self, raw_yaml: Option<&str>) -> Result<(), ConfigError> {
+        if self.mass_write.max_rows == 0 {
+            return Err(ConfigError::Validation {
+                key: "mass_write.max_rows".to_owned(),
+                line: find_key_line(raw_yaml, "max_rows"),
+                message: "must be greater than 0".to_owned(),
+            });
+        }
+
+        if self.limits.max_body_bytes == 0 {
+            return Err(ConfigError::Validation {
+                key: "limits.max_body_bytes".to_owned(),
+                line: find_key_line(raw_yaml, "max_body_bytes"),
+                message: "must be greater than 0".to_owned(),
+            });
+        }
+
+        if !self.tenancy.tables.is_empty()
+            && self
+                .tenancy
+                .column
+                .as_deref()
+                .is_none_or(|c| c.trim().is_empty())
+        {
+            return Err(ConfigError::Validation {
+                key: "tenancy.column".to_owned(),
+                line: find_key_line(raw_yaml, "tenancy"),
+                message: "must be set when tenancy.tables is non-empty".to_owned(),
+            });
+        }
+
+        if let Some(app) = &self.upstream.app
+            && !app.starts_with("http://")
+            && !app.starts_with("https://")
+        {
+            return Err(ConfigError::Validation {
+                key: "upstream.app".to_owned(),
+                line: find_key_line(raw_yaml, "app"),
+                message: "must start with `http://` or `https://`".to_owned(),
+            });
+        }
+
+        if let Some(pg) = &self.upstream.postgres
+            && !pg.starts_with("postgres://")
+            && !pg.starts_with("postgresql://")
+        {
+            return Err(ConfigError::Validation {
+                key: "upstream.postgres".to_owned(),
+                line: find_key_line(raw_yaml, "postgres"),
+                message: "must start with `postgres://` or `postgresql://`".to_owned(),
+            });
+        }
+
+        Ok(())
+    }
+}
+
+fn extract_error_key(err_msg: &str, yaml: &str, line: usize) -> String {
+    if let Some(after) = err_msg.split("unknown field `").nth(1)
+        && let Some(key) = after.split('`').next()
+        && !key.is_empty()
+    {
+        return key.to_owned();
+    }
+
+    if let Some(after) = err_msg.split("missing field `").nth(1)
+        && let Some(key) = after.split('`').next()
+        && !key.is_empty()
+    {
+        return key.to_owned();
+    }
+
+    // Fall back to inspecting the YAML line indicated by serde_norway.
+    if let Some(src_line) = yaml.lines().nth(line.saturating_sub(1))
+        && let Some((lhs, _)) = src_line.split_once(':')
+    {
+        let candidate = lhs.trim().trim_start_matches('-').trim();
+        if !candidate.is_empty() {
+            return candidate.to_owned();
+        }
+    }
+
+    "<root>".to_owned()
+}
+
+fn find_key_line(raw_yaml: Option<&str>, key_fragment: &str) -> usize {
+    let Some(yaml) = raw_yaml else {
+        return 1;
+    };
+    let needle = format!("{key_fragment}:");
+    for (idx, line) in yaml.lines().enumerate() {
+        let trimmed = line.trim();
+        if !trimmed.starts_with('#') && trimmed.starts_with(&needle) {
+            return idx + 1;
+        }
+    }
+    1
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn loads_full_architecture_section_8_config() {
+        let yaml = r#"
+upstream:
+  app: http://127.0.0.1:3000
+  postgres: postgres://user@ep-xxx.neon.tech:5432/db
+  tls: auto
+routes:
+  normalize: ["/api/orders/:id"]
+client_facing:
+  routes: ["/api/portal/**"]
+  forbidden_fields: [vendorCost, margin, buyPrice, privateNotes, supplierId]
+  match: normalized
+ignore_tables: [session, sessions, _prisma_migrations, __drizzle_migrations]
+tenancy:
+  column: company_id
+  tables: [orders, invoices, contacts]
+mass_write:
+  max_rows: 50
+allow:
+  unauthenticated_mutation: ["POST /api/login", "POST /api/webhooks/**"]
+rules:
+  disable: []
+  duplicate_fetch: { ignore_strict_mode_pairs: false }
+"#;
+
+        let cfg = VeinConfig::from_yaml_str(yaml).unwrap();
+        assert_eq!(cfg.upstream.app.as_deref(), Some("http://127.0.0.1:3000"));
+        assert_eq!(cfg.upstream.tls, TlsMode::Auto);
+        assert_eq!(cfg.client_facing.match_mode, FieldMatchMode::Normalized);
+        assert_eq!(cfg.client_facing.forbidden_fields.len(), 5);
+        assert_eq!(cfg.tenancy.column.as_deref(), Some("company_id"));
+        assert_eq!(cfg.mass_write.max_rows, 50);
+        assert!(!cfg.rules.duplicate_fetch.ignore_strict_mode_pairs);
+    }
+
+    #[test]
+    fn applies_default_ignore_tables_and_defaults() {
+        let cfg = VeinConfig::from_yaml_str("").unwrap();
+        assert_eq!(
+            cfg.ignore_tables,
+            vec![
+                "session",
+                "sessions",
+                "_prisma_migrations",
+                "__drizzle_migrations",
+                "drizzle.__drizzle_migrations",
+            ]
+        );
+        assert_eq!(cfg.mass_write.max_rows, 50);
+        assert_eq!(cfg.limits.max_body_bytes, 64 * 1024);
+        assert_eq!(cfg.upstream.tls, TlsMode::Auto);
+        assert_eq!(cfg.client_facing.match_mode, FieldMatchMode::Normalized);
+    }
+
+    #[test]
+    fn rejects_unknown_top_level_and_nested_keys_with_key_and_line() {
+        let yaml = "upstream:\n  app: http://127.0.0.1:3000\n  unknown_knob: true\n";
+        let err = VeinConfig::from_yaml_str(yaml).unwrap_err();
+        let msg = err.to_string();
+        assert!(msg.contains("unknown_knob"), "expected key name in: {msg}");
+        assert!(msg.contains("line 3"), "expected line number in: {msg}");
+    }
+
+    #[test]
+    fn rejects_invalid_semantic_values_with_key_and_line() {
+        let yaml = "mass_write:\n  max_rows: 0\n";
+        let err = VeinConfig::from_yaml_str(yaml).unwrap_err();
+        let msg = err.to_string();
+        assert!(
+            msg.contains("mass_write.max_rows"),
+            "expected key name in: {msg}"
+        );
+        assert!(msg.contains("line 2"), "expected line number in: {msg}");
+    }
+
+    #[test]
+    fn supports_exact_client_facing_match_mode() {
+        let yaml = "client_facing:\n  match: exact\n";
+        let cfg = VeinConfig::from_yaml_str(yaml).unwrap();
+        assert_eq!(cfg.client_facing.match_mode, FieldMatchMode::Exact);
+    }
+}

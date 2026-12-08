@@ -1,0 +1,8 @@
+//! Core domain types, configuration, and redaction engine for Vein.
+//!
+//! This crate is strictly free of OS-specific APIs so it remains portable and
+//! pure across all targets.
+
+pub mod config;
+pub mod event;
+pub mod redact;

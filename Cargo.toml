@@ -1,0 +1,46 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/vein-core",
+    "crates/vein-store",
+    "crates/vein-http",
+    "crates/vein-pg",
+    "crates/vein-mcp",
+    "crates/vein-cli",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+
+[workspace.dependencies]
+vein-core = { path = "crates/vein-core" }
+vein-store = { path = "crates/vein-store" }
+vein-http = { path = "crates/vein-http" }
+vein-pg = { path = "crates/vein-pg" }
+vein-mcp = { path = "crates/vein-mcp" }
+
+async-trait = "0.1"
+axum = "0.8"
+chrono = { version = "0.4", features = ["serde"] }
+clap = { version = "4", features = ["derive"] }
+dirs = "6"
+rand = "0.9"
+rcgen = "0.13"
+regex = "1"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+rusqlite = { version = "0.34", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_norway = "0.9"
+sysinfo = { version = "0.33", default-features = false, features = ["system"] }
+tempfile = "3"
+thiserror = "2"
+tokio = { version = "1", features = ["full"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
