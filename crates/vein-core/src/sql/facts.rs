@@ -40,6 +40,9 @@ pub struct SqlFacts {
     /// (e.g. `"public"."orders"` -> `"orders"`, `"drizzle"."__drizzle_migrations"` -> `"drizzle.__drizzle_migrations"`).
     /// CTE aliases are excluded while CTE bodies are walked.
     pub tables: Vec<String>,
+    /// Target physical tables written to by `INSERT`, `UPDATE`, `DELETE`, or DDL statements.
+    /// Excludes tables only read in `SELECT` / `FROM` / `USING` sub-clauses.
+    pub write_tables: Vec<String>,
     pub has_where: bool,
     pub has_limit: bool,
     pub insert_columns: Vec<String>,
@@ -79,6 +82,8 @@ pub(super) struct FactAccumulator {
     ddl_kind: Option<DdlKind>,
     tables: Vec<String>,
     seen_tables: HashSet<String>,
+    write_tables: Vec<String>,
+    seen_write_tables: HashSet<String>,
     cte_names: HashSet<String>,
     has_where: bool,
     has_limit: bool,
@@ -102,6 +107,19 @@ impl FactAccumulator {
             && self.seen_tables.insert(resolved.clone())
         {
             self.tables.push(resolved);
+        }
+    }
+
+    pub(super) fn record_write_table(&mut self, obj: &ObjectName) {
+        if let Some(resolved) = resolve_object_name(obj)
+            && !self.cte_names.contains(&resolved.to_ascii_lowercase())
+        {
+            if self.seen_tables.insert(resolved.clone()) {
+                self.tables.push(resolved.clone());
+            }
+            if self.seen_write_tables.insert(resolved.clone()) {
+                self.write_tables.push(resolved);
+            }
         }
     }
 
@@ -144,13 +162,13 @@ impl FactAccumulator {
                 self.set_kind(StatementKind::Ddl);
                 self.ddl_kind = Some(DdlKind::Truncate);
                 for target in &trunc.table_names {
-                    self.record_table(&target.name);
+                    self.record_write_table(&target.name);
                 }
             }
             Statement::CreateTable(ct) => {
                 self.set_kind(StatementKind::Ddl);
                 self.ddl_kind = Some(DdlKind::Create);
-                self.record_table(&ct.name);
+                self.record_write_table(&ct.name);
                 if let Some(query) = &ct.query {
                     self.walk_query(query, false);
                 }
@@ -158,12 +176,12 @@ impl FactAccumulator {
             Statement::CreateIndex(ci) => {
                 self.set_kind(StatementKind::Ddl);
                 self.ddl_kind = Some(DdlKind::Create);
-                self.record_table(&ci.table_name);
+                self.record_write_table(&ci.table_name);
             }
             Statement::CreateView(cv) => {
                 self.set_kind(StatementKind::Ddl);
                 self.ddl_kind = Some(DdlKind::Create);
-                self.record_table(&cv.name);
+                self.record_write_table(&cv.name);
                 self.walk_query(&cv.query, false);
             }
             Statement::CreateSchema { .. }
@@ -185,17 +203,17 @@ impl FactAccumulator {
             Statement::AlterTable(at) => {
                 self.set_kind(StatementKind::Ddl);
                 self.ddl_kind = Some(DdlKind::Alter);
-                self.record_table(&at.name);
+                self.record_write_table(&at.name);
             }
             Statement::AlterView(av) => {
                 self.set_kind(StatementKind::Ddl);
                 self.ddl_kind = Some(DdlKind::Alter);
-                self.record_table(&av.name);
+                self.record_write_table(&av.name);
             }
             Statement::AlterIndex { name, .. } => {
                 self.set_kind(StatementKind::Ddl);
                 self.ddl_kind = Some(DdlKind::Alter);
-                self.record_table(name);
+                self.record_write_table(name);
             }
             Statement::AlterSchema(_)
             | Statement::AlterFunction(_)
@@ -210,7 +228,7 @@ impl FactAccumulator {
                 self.set_kind(StatementKind::Ddl);
                 self.ddl_kind = Some(DdlKind::Drop);
                 for name in names {
-                    self.record_table(name);
+                    self.record_write_table(name);
                 }
             }
             Statement::DropFunction(_)
@@ -321,7 +339,7 @@ impl FactAccumulator {
 
     fn walk_insert(&mut self, ins: &Insert) {
         if let TableObject::TableName(name) = &ins.table {
-            self.record_table(name);
+            self.record_write_table(name);
         }
         for col in &ins.columns {
             if let Some(col_name) = last_ident_name(col) {
@@ -334,6 +352,7 @@ impl FactAccumulator {
     }
 
     fn walk_update(&mut self, upd: &Update) {
+        self.record_write_table_factor(&upd.table.relation);
         self.walk_table_with_joins(&upd.table);
         if let Some(from) = &upd.from {
             let tables = match from {
@@ -357,11 +376,16 @@ impl FactAccumulator {
 
     fn walk_delete(&mut self, del: &Delete) {
         for tbl in &del.tables {
-            self.record_table(tbl);
+            self.record_write_table(tbl);
         }
         let from_tables = match &del.from {
             FromTable::WithFromKeyword(t) | FromTable::WithoutKeyword(t) => t,
         };
+        if del.tables.is_empty()
+            && let Some(first) = from_tables.first()
+        {
+            self.record_write_table_factor(&first.relation);
+        }
         for twj in from_tables {
             self.walk_table_with_joins(twj);
         }
@@ -383,6 +407,7 @@ impl FactAccumulator {
         SqlFacts {
             kind: self.kind.unwrap_or(StatementKind::Other),
             tables: self.tables,
+            write_tables: self.write_tables,
             has_where: self.has_where,
             has_limit: self.has_limit,
             insert_columns: self.insert_columns,
@@ -443,6 +468,12 @@ fn merge_facts(mut a: SqlFacts, b: SqlFacts) -> SqlFacts {
             a.tables.push(tbl);
         }
     }
+    let mut seen_writes: HashSet<String> = a.write_tables.iter().cloned().collect();
+    for tbl in b.write_tables {
+        if seen_writes.insert(tbl.clone()) {
+            a.write_tables.push(tbl);
+        }
+    }
     let mut seen_cols: HashSet<String> = a.where_columns.iter().cloned().collect();
     for col in b.where_columns {
         if seen_cols.insert(col.clone()) {
@@ -456,6 +487,7 @@ fn merge_facts(mut a: SqlFacts, b: SqlFacts) -> SqlFacts {
     SqlFacts {
         kind,
         tables: a.tables,
+        write_tables: a.write_tables,
         has_where,
         has_limit: a.has_limit || b.has_limit,
         insert_columns: a.insert_columns,

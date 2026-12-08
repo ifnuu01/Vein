@@ -4,7 +4,8 @@
 use crate::ca::{CaError, ensure_global_ca};
 use crate::ports::{BoundListeners, PortError, bind_all};
 use crate::settlement::{
-    SettlementError, SettlementHandle, SettlementReport, spawn_settlement_loop,
+    RuleEngineObserver, SettlementError, SettlementHandle, SettlementOptions, SettlementReport,
+    spawn_settlement_loop_with_options,
 };
 use crate::workspace::{
     Workspace, WorkspaceError, atomic_write, default_global_vein_dir, random_hex,
@@ -29,6 +30,7 @@ use tokio::net::TcpListener;
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
 use vein_core::config::TlsMode;
+use vein_core::correlate::CorrelationConfig;
 use vein_core::event::{ConnectionStateEvent, EventSink, HttpEvent, QueryEvent, SinkError};
 use vein_core::redact::{redact_http_event, redact_query_event};
 use vein_core::sql::SqlAnalyzer;
@@ -321,8 +323,19 @@ pub async fn start_daemon(options: DaemonOptions) -> Result<StartOutcome, Daemon
         workspace.config.limits.max_body_bytes,
     ));
 
-    let (settlement, settlement_task) =
-        spawn_settlement_loop(Arc::clone(&store_dyn), shutdown_rx.clone());
+    let observer = Arc::new(RuleEngineObserver::new(
+        Arc::clone(&store_dyn),
+        workspace.config.clone(),
+    ));
+    let settlement_options = SettlementOptions {
+        correlation: CorrelationConfig::from_vein_config(&workspace.config),
+        observer: Some(observer),
+    };
+    let (settlement, settlement_task) = spawn_settlement_loop_with_options(
+        Arc::clone(&store_dyn),
+        settlement_options,
+        shutdown_rx.clone(),
+    );
     let prune_task = spawn_pruning_loop(Arc::clone(&store_dyn), shutdown_rx.clone());
 
     // Wire HTTP reverse proxy (TKT-VEIN-02) and PostgreSQL TLS/wire proxy (TKT-VEIN-03b).

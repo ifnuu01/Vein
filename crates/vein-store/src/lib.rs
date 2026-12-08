@@ -146,6 +146,7 @@ pub trait Store: Send + Sync {
     fn insert_query(&self, event: &RedactedQueryEvent) -> Result<(), StoreError>;
     fn insert_connection_state(&self, event: &ConnectionStateEvent) -> Result<(), StoreError>;
     fn upsert_finding(&self, finding: &Finding) -> Result<(), StoreError>;
+    fn upsert_findings(&self, findings: &[Finding]) -> Result<(), StoreError>;
     fn create_capture(&self, capture: &Capture) -> Result<(), StoreError>;
     fn stop_capture(&self, capture_id: &str, stopped_ts_ms: i64) -> Result<(), StoreError>;
     fn set_capture_pinned(&self, capture_id: &str, pinned: bool) -> Result<(), StoreError>;

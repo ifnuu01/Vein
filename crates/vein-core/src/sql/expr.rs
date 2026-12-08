@@ -4,6 +4,12 @@ use super::facts::FactAccumulator;
 use sqlparser::ast::{Expr, InTarget, TableFactor, TableWithJoins};
 
 impl FactAccumulator {
+    pub(super) fn record_write_table_factor(&mut self, factor: &TableFactor) {
+        if let TableFactor::Table { name, .. } = factor {
+            self.record_write_table(name);
+        }
+    }
+
     pub(super) fn walk_table_with_joins(&mut self, twj: &TableWithJoins) {
         self.walk_table_factor(&twj.relation);
         for join in &twj.joins {
