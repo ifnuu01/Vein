@@ -3,6 +3,7 @@
 //! This crate is strictly free of OS-specific APIs so it remains portable and
 //! pure across all targets.
 
+pub mod compare;
 pub mod config;
 pub mod correlate;
 pub mod event;

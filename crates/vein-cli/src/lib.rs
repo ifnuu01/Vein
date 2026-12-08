@@ -2,7 +2,11 @@
 //! CLI status/control routines.
 
 pub mod ca;
+pub mod capture;
+pub mod compare;
 pub mod daemon;
+pub mod findings;
+pub mod mcp;
 pub mod ports;
 pub mod settlement;
 pub mod status;

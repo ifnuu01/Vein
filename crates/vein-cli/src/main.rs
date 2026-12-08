@@ -3,7 +3,11 @@
 use clap::{Parser, Subcommand};
 use std::process::ExitCode;
 use tracing_subscriber::EnvFilter;
+use vein_cli::capture::{CaptureCommand, run_capture_command};
+use vein_cli::compare::run_compare_command;
 use vein_cli::daemon::{DaemonOptions, StartOutcome, StopOutcome, start_daemon, stop_daemon};
+use vein_cli::findings::{SeverityArg, run_findings_command};
+use vein_cli::mcp::run_mcp_command;
 use vein_cli::status::{collect_status, format_status};
 
 #[derive(Debug, Parser)]
@@ -38,6 +42,39 @@ enum Command {
     Stop,
     /// Print daemon state, ports, upstreams, rolling-buffer size, and SQL parse-failure count.
     Status,
+    /// Manage capture windows (start, stop, list, pin).
+    Capture {
+        #[command(subcommand)]
+        command: CaptureCommand,
+    },
+    /// Compare two capture windows (`before` vs `after`) with per-route metrics and finding diffs.
+    Compare {
+        /// Baseline capture ID.
+        before: String,
+        /// New capture ID.
+        after: String,
+        /// Emit machine-readable JSON.
+        #[arg(long)]
+        json: bool,
+    },
+    /// List runtime findings ordered Critical -> High -> Performance.
+    Findings {
+        /// Optional capture ID (defaults to rolling buffer).
+        #[arg(long)]
+        capture: Option<String>,
+        /// Minimum severity class to include.
+        #[arg(long, value_enum)]
+        min_severity: Option<SeverityArg>,
+        /// Emit machine-readable JSON.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Run the thin stdio MCP bridge or print agent setup snippets (`--print-config`).
+    Mcp {
+        /// Print copy-pasteable MCP setup snippets for Claude Code, Cursor, and Antigravity.
+        #[arg(long)]
+        print_config: bool,
+    },
 }
 
 #[tokio::main]
@@ -132,5 +169,29 @@ async fn run(cli: Cli) -> Result<(), String> {
             println!("{}", format_status(&snapshot));
             Ok(())
         }
+        Command::Capture { command } => {
+            let out = run_capture_command(&cwd, command).await?;
+            println!("{out}");
+            Ok(())
+        }
+        Command::Compare {
+            before,
+            after,
+            json,
+        } => {
+            let out = run_compare_command(&cwd, &before, &after, json).await?;
+            println!("{out}");
+            Ok(())
+        }
+        Command::Findings {
+            capture,
+            min_severity,
+            json,
+        } => {
+            let out = run_findings_command(&cwd, capture.as_deref(), min_severity, json).await?;
+            println!("{out}");
+            Ok(())
+        }
+        Command::Mcp { print_config } => run_mcp_command(&cwd, print_config).await,
     }
 }

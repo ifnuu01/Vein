@@ -9,6 +9,7 @@ use reqwest::header::AUTHORIZATION;
 use std::path::{Path, PathBuf};
 use thiserror::Error;
 use vein_core::config::TlsMode;
+use vein_core::event::Capture;
 use vein_store::{SqliteStore, Store, StoreError};
 
 /// Errors produced when inspecting daemon status.
@@ -40,6 +41,7 @@ pub struct StatusSnapshot {
     pub upstream_app: Option<String>,
     pub upstream_postgres: Option<String>,
     pub upstream_tls: TlsMode,
+    pub active_capture: Option<Capture>,
     pub rolling_buffer_events: u64,
     pub rolling_buffer_live_bytes: u64,
     pub sql_parse_failure_count: u64,
@@ -57,6 +59,7 @@ pub async fn collect_status(start_dir: &Path) -> Result<StatusSnapshot, StatusEr
             upstream_app: cfg.upstream.app,
             upstream_postgres: cfg.upstream.postgres,
             upstream_tls: cfg.upstream.tls,
+            active_capture: None,
             rolling_buffer_events: 0,
             rolling_buffer_live_bytes: 0,
             sql_parse_failure_count: 0,
@@ -85,6 +88,7 @@ pub async fn collect_status(start_dir: &Path) -> Result<StatusSnapshot, StatusEr
                     upstream_app: live.upstream_app,
                     upstream_postgres: live.upstream_postgres,
                     upstream_tls: live.upstream_tls,
+                    active_capture: live.active_capture,
                     rolling_buffer_events: live.rolling_buffer_events,
                     rolling_buffer_live_bytes: live.rolling_buffer_live_bytes,
                     sql_parse_failure_count: live.sql_parse_failure_count,
@@ -99,6 +103,7 @@ pub async fn collect_status(start_dir: &Path) -> Result<StatusSnapshot, StatusEr
                 upstream_app: cfg.upstream.app,
                 upstream_postgres: cfg.upstream.postgres,
                 upstream_tls: cfg.upstream.tls,
+                active_capture: None,
                 rolling_buffer_events: events,
                 rolling_buffer_live_bytes: live_bytes,
                 sql_parse_failure_count: parse_failures,
@@ -114,6 +119,7 @@ pub async fn collect_status(start_dir: &Path) -> Result<StatusSnapshot, StatusEr
             upstream_app: cfg.upstream.app,
             upstream_postgres: cfg.upstream.postgres,
             upstream_tls: cfg.upstream.tls,
+            active_capture: None,
             rolling_buffer_events: events,
             rolling_buffer_live_bytes: live_bytes,
             sql_parse_failure_count: parse_failures,
@@ -129,6 +135,7 @@ pub async fn collect_status(start_dir: &Path) -> Result<StatusSnapshot, StatusEr
         upstream_app: cfg.upstream.app,
         upstream_postgres: cfg.upstream.postgres,
         upstream_tls: cfg.upstream.tls,
+        active_capture: None,
         rolling_buffer_events: events,
         rolling_buffer_live_bytes: live_bytes,
         sql_parse_failure_count: parse_failures,
@@ -159,12 +166,17 @@ pub fn format_status(snapshot: &StatusSnapshot) -> String {
         .as_deref()
         .unwrap_or("(not configured)");
     let ws_id = snapshot.workspace_id.as_deref().unwrap_or("(none)");
+    let cap_str = match snapshot.active_capture.as_ref() {
+        Some(cap) => format!("{} (`{}`)", cap.id, cap.label),
+        None => "none".to_owned(),
+    };
 
     format!(
         "daemon: {state_str}\n\
          workspace_id: {ws_id}\n\
          ports: {ports_str}\n\
          upstreams: app={app_str}, postgres={pg_str}, tls={}\n\
+         active_capture: {cap_str}\n\
          rolling_buffer: {} events ({} live bytes)\n\
          sql_parse_failures: {}",
         snapshot.upstream_tls.as_str(),

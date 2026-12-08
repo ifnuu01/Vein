@@ -8,7 +8,7 @@ struct Migration {
     sql: &'static str,
 }
 
-const MIGRATIONS: [Migration; 2] = [
+const MIGRATIONS: [Migration; 3] = [
     Migration {
         version: 1,
         sql: r#"
@@ -124,6 +124,14 @@ ALTER TABLE requests ADD COLUMN settled_at_ms INTEGER;
 ALTER TABLE queries ADD COLUMN attribution_candidates_json TEXT;
 
 CREATE INDEX IF NOT EXISTS idx_queries_settled ON queries (settled, end_ts_ms);
+"#,
+    },
+    Migration {
+        version: 3,
+        sql: r#"
+ALTER TABLE captures ADD COLUMN status TEXT NOT NULL DEFAULT 'active';
+ALTER TABLE captures ADD COLUMN timeout_s INTEGER NOT NULL DEFAULT 300;
+UPDATE captures SET status = 'stopped' WHERE stopped_ts_ms IS NOT NULL;
 "#,
     },
 ];

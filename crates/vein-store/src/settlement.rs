@@ -273,7 +273,7 @@ fn load_window_requests(
     Ok(out)
 }
 
-fn decode_stored_request(row: &Row<'_>) -> Result<StoredRequest, StoreError> {
+pub(crate) fn decode_stored_request(row: &Row<'_>) -> Result<StoredRequest, StoreError> {
     let req_headers_json: String = row.get(10)?;
     let resp_headers_json: String = row.get(11)?;
     let req_meta_json: String = row.get(14)?;
@@ -357,7 +357,7 @@ fn load_window_queries(
     Ok(out)
 }
 
-fn decode_stored_query(row: &Row<'_>) -> Result<StoredQuery, StoreError> {
+pub(crate) fn decode_stored_query(row: &Row<'_>) -> Result<StoredQuery, StoreError> {
     let attr_str: String = row.get(4)?;
     let param_count_i64: i64 = row.get(7)?;
     let param_types_json: Option<String> = row.get(8)?;
