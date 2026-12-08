@@ -8,5 +8,6 @@ pub mod correlate;
 pub mod event;
 pub mod redact;
 pub mod route;
+pub mod rules;
 pub mod sql;
 pub mod view;

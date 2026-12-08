@@ -311,3 +311,111 @@ async fn settlement_persists_twins_and_delivers_window_view_with_background_and_
     let _ = shutdown_tx.send(true);
     join.await.unwrap();
 }
+
+#[tokio::test]
+async fn rule_engine_observer_persists_findings_without_double_counting_and_respects_tx_left_open_window()
+ {
+    let store = Arc::new(SqliteStore::open_in_memory().unwrap());
+    let store_dyn: Arc<dyn Store> = Arc::clone(&store) as Arc<dyn Store>;
+    let cfg = VeinConfig::default();
+    let observer = Arc::new(RuleEngineObserver::new(Arc::clone(&store_dyn), cfg));
+    let opts = SettlementOptions {
+        correlation: CorrelationConfig::default(),
+        observer: Some(observer),
+    };
+
+    let base = 500_000_i64;
+    // Request 1: leaves connection `conn-open` in `T`, plus a `mass-write` query.
+    let mut req1 = mk_http("req-1", "/api/orders", base, base + 50);
+    req1.request_headers = vec![("authorization".to_owned(), "Bearer tok".to_owned())];
+    let mut q1 = mk_query(
+        "q-1",
+        "conn-open",
+        "DELETE 5",
+        5,
+        TxState::InTransaction,
+        base + 10,
+        base + 30,
+    );
+    q1.sql_normalized = "DELETE FROM orders".to_owned();
+    q1.sql_fingerprint = "fp-del-orders".to_owned();
+    store_dyn
+        .insert_request(&redact_http_event(req1, 64 * 1024))
+        .unwrap();
+    store_dyn.insert_query(&redact_query_event(q1)).unwrap();
+
+    // Pass 1 at `base + 600` (> 500 ms grace window, < 1500 ms tx-left-open window):
+    // `mass-write` fires immediately; `tx-left-open` MUST NOT fire yet.
+    let mut tx_watch = VecDeque::new();
+    let stats1 = run_settlement_pass(
+        &store_dyn,
+        &opts,
+        SettleMode::Periodic,
+        base + 600,
+        &mut tx_watch,
+    )
+    .await;
+    assert_eq!(stats1.requests_settled, 1);
+    assert_eq!(stats1.findings_emitted, 1);
+    assert_eq!(tx_watch.len(), 1);
+
+    let findings_1 = store_dyn.list_findings(None).unwrap();
+    assert_eq!(findings_1.len(), 1);
+    assert_eq!(findings_1[0].rule_id, "mass-write");
+    assert_eq!(findings_1[0].occurrences, 1);
+
+    // Pass 2 at `base + 2_100` (> 1500 ms after req1.end_ts_ms):
+    // `tx-left-open` now matures and fires, while `mass-write` MUST NOT double-count!
+    let stats2 = run_settlement_pass(
+        &store_dyn,
+        &opts,
+        SettleMode::Periodic,
+        base + 2_100,
+        &mut tx_watch,
+    )
+    .await;
+    assert_eq!(stats2.findings_emitted, 1);
+
+    let findings_2 = store_dyn.list_findings(None).unwrap();
+    assert_eq!(findings_2.len(), 2);
+    assert_eq!(findings_2[0].rule_id, "mass-write");
+    assert_eq!(findings_2[0].occurrences, 1);
+    assert_eq!(findings_2[1].rule_id, "tx-left-open");
+    assert_eq!(findings_2[1].occurrences, 1);
+
+    // Request 2 on the same route & SQL fingerprint: occurrences increments cleanly from 1 -> 2.
+    let mut req2 = mk_http("req-2", "/api/orders", base + 2_200, base + 2_240);
+    req2.request_headers = vec![("authorization".to_owned(), "Bearer tok".to_owned())];
+    let mut q2 = mk_query(
+        "q-2",
+        "conn-clean",
+        "DELETE 3",
+        3,
+        TxState::Idle,
+        base + 2_210,
+        base + 2_230,
+    );
+    q2.sql_normalized = "DELETE FROM orders".to_owned();
+    q2.sql_fingerprint = "fp-del-orders".to_owned();
+    store_dyn
+        .insert_request(&redact_http_event(req2, 64 * 1024))
+        .unwrap();
+    store_dyn.insert_query(&redact_query_event(q2)).unwrap();
+
+    let stats3 = run_settlement_pass(
+        &store_dyn,
+        &opts,
+        SettleMode::Periodic,
+        base + 3_000,
+        &mut tx_watch,
+    )
+    .await;
+    assert_eq!(stats3.findings_emitted, 1);
+
+    let findings_3 = store_dyn.list_findings(None).unwrap();
+    assert_eq!(findings_3.len(), 2);
+    assert_eq!(findings_3[0].rule_id, "mass-write");
+    assert_eq!(findings_3[0].occurrences, 2);
+    assert_eq!(findings_3[1].rule_id, "tx-left-open");
+    assert_eq!(findings_3[1].occurrences, 1);
+}

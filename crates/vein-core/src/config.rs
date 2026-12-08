@@ -313,6 +313,16 @@ impl VeinConfig {
             });
         }
 
+        for disabled in &self.rules.disable {
+            if !crate::rules::is_known_rule_id(disabled) {
+                return Err(ConfigError::Validation {
+                    key: "rules.disable".to_owned(),
+                    line: find_key_line(raw_yaml, "disable"),
+                    message: format!("unknown rule id `{disabled}`"),
+                });
+            }
+        }
+
         Ok(())
     }
 }
@@ -444,5 +454,22 @@ rules:
         let yaml = "client_facing:\n  match: exact\n";
         let cfg = VeinConfig::from_yaml_str(yaml).unwrap();
         assert_eq!(cfg.client_facing.match_mode, FieldMatchMode::Exact);
+    }
+
+    #[test]
+    fn validates_rules_disable_and_rejects_unknown_rule_ids() {
+        let valid_yaml = "rules:\n  disable: [mass-write, app-overhead, duplicate-fetch]\n";
+        let cfg = VeinConfig::from_yaml_str(valid_yaml).unwrap();
+        assert_eq!(cfg.rules.disable.len(), 3);
+
+        let invalid_yaml = "rules:\n  disable:\n    - unknown-rule-id\n";
+        let err = VeinConfig::from_yaml_str(invalid_yaml).unwrap_err();
+        let msg = err.to_string();
+        assert!(msg.contains("rules.disable"), "expected key in: {msg}");
+        assert!(
+            msg.contains("unknown-rule-id"),
+            "expected rule id in: {msg}"
+        );
+        assert!(msg.contains("line 2"), "expected line number in: {msg}");
     }
 }

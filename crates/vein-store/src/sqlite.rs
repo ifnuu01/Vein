@@ -166,47 +166,21 @@ impl Store for SqliteStore {
     }
 
     fn upsert_finding(&self, finding: &Finding) -> Result<(), StoreError> {
-        let capture_key = finding
-            .capture_id
-            .as_deref()
-            .unwrap_or(ROLLING_CAPTURE_SENTINEL);
-        let evidence_json = serde_json::to_string(&finding.evidence)?;
-        let occurrences = i64::try_from(finding.occurrences)?;
-        let attribution = finding.attribution.map(Attribution::as_str);
+        let mut conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
+        let tx = conn.transaction()?;
+        upsert_finding_in_tx(&tx, std::slice::from_ref(finding))?;
+        tx.commit()?;
+        Ok(())
+    }
 
-        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
-        conn.execute(
-            "INSERT INTO findings (
-                id, capture_id, rule_id, class, route, sql_fingerprint,
-                attribution, summary, why, fix_direction, evidence_json,
-                occurrences, first_seen_ts_ms, last_seen_ts_ms
-            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
-            ON CONFLICT(capture_id, rule_id, route, sql_fingerprint) DO UPDATE SET
-                class = excluded.class,
-                attribution = excluded.attribution,
-                summary = excluded.summary,
-                why = excluded.why,
-                fix_direction = excluded.fix_direction,
-                evidence_json = excluded.evidence_json,
-                occurrences = findings.occurrences + excluded.occurrences,
-                last_seen_ts_ms = MAX(findings.last_seen_ts_ms, excluded.last_seen_ts_ms)",
-            params![
-                finding.id,
-                capture_key,
-                finding.rule_id,
-                finding.class.as_str(),
-                finding.route,
-                finding.sql_fingerprint,
-                attribution,
-                finding.summary,
-                finding.why,
-                finding.fix_direction,
-                evidence_json,
-                occurrences,
-                finding.first_seen_ts_ms,
-                finding.last_seen_ts_ms,
-            ],
-        )?;
+    fn upsert_findings(&self, findings: &[Finding]) -> Result<(), StoreError> {
+        if findings.is_empty() {
+            return Ok(());
+        }
+        let mut conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
+        let tx = conn.transaction()?;
+        upsert_finding_in_tx(&tx, findings)?;
+        tx.commit()?;
         Ok(())
     }
 
@@ -535,6 +509,57 @@ fn query_page_metrics(conn: &Connection) -> Result<PageMetrics, StoreError> {
         page_size,
         live_bytes,
     })
+}
+
+fn upsert_finding_in_tx(
+    tx: &rusqlite::Transaction<'_>,
+    findings: &[Finding],
+) -> Result<(), StoreError> {
+    let mut stmt = tx.prepare(
+        "INSERT INTO findings (
+            id, capture_id, rule_id, class, route, sql_fingerprint,
+            attribution, summary, why, fix_direction, evidence_json,
+            occurrences, first_seen_ts_ms, last_seen_ts_ms
+        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
+        ON CONFLICT(capture_id, rule_id, route, sql_fingerprint) DO UPDATE SET
+            class = excluded.class,
+            attribution = excluded.attribution,
+            summary = excluded.summary,
+            why = excluded.why,
+            fix_direction = excluded.fix_direction,
+            evidence_json = excluded.evidence_json,
+            occurrences = findings.occurrences + excluded.occurrences,
+            first_seen_ts_ms = MIN(findings.first_seen_ts_ms, excluded.first_seen_ts_ms),
+            last_seen_ts_ms = MAX(findings.last_seen_ts_ms, excluded.last_seen_ts_ms)",
+    )?;
+
+    for finding in findings {
+        let capture_key = finding
+            .capture_id
+            .as_deref()
+            .unwrap_or(ROLLING_CAPTURE_SENTINEL);
+        let evidence_json = serde_json::to_string(&finding.evidence)?;
+        let occurrences = i64::try_from(finding.occurrences)?;
+        let attribution = finding.attribution.map(Attribution::as_str);
+
+        stmt.execute(params![
+            finding.id,
+            capture_key,
+            finding.rule_id,
+            finding.class.as_str(),
+            finding.route,
+            finding.sql_fingerprint,
+            attribution,
+            finding.summary,
+            finding.why,
+            finding.fix_direction,
+            evidence_json,
+            occurrences,
+            finding.first_seen_ts_ms,
+            finding.last_seen_ts_ms,
+        ])?;
+    }
+    Ok(())
 }
 
 fn compute_stats(conn: &Connection) -> Result<StoreStats, StoreError> {

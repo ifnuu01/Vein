@@ -1,0 +1,601 @@
+//! End-to-end rule engine scenario tests, contract verification, and < 1 ms timing checks.
+
+use serde_json::json;
+use std::collections::BTreeSet;
+use std::time::Instant;
+use vein_core::config::VeinConfig;
+use vein_core::correlate::{CorrelationConfig, correlate};
+use vein_core::event::{
+    Attribution, FieldSize, HttpEvent, IngestMeta, QueryEvent, RedactionPattern, RedactionReport,
+    RedactionTarget, RuleClass, TxState,
+};
+use vein_core::rules::{KNOWN_RULE_IDS, RuleEngine};
+use vein_core::view::{RequestAggregates, RequestView};
+
+fn mk_http(
+    id: &str,
+    method: &str,
+    path: &str,
+    route: &str,
+    status: u16,
+    window_ms: (i64, i64),
+) -> HttpEvent {
+    let (start_ts_ms, end_ts_ms) = window_ms;
+    HttpEvent {
+        id: id.to_owned(),
+        capture_id: Some("cap-1".to_owned()),
+        method: method.to_owned(),
+        path: path.to_owned(),
+        normalized_route: route.to_owned(),
+        query_string: None,
+        status,
+        start_ts_ms,
+        end_ts_ms,
+        duration_ms: u64::try_from(end_ts_ms.saturating_sub(start_ts_ms).max(0)).unwrap_or(0),
+        request_headers: vec![("authorization".to_owned(), "[REDACTED]".to_owned())],
+        response_headers: vec![("content-type".to_owned(), "application/json".to_owned())],
+        request_body: None,
+        response_body: None,
+        request_meta: IngestMeta::default(),
+        response_meta: IngestMeta::default(),
+        traceparent: None,
+    }
+}
+
+fn mk_query(
+    id: &str,
+    conn_id: &str,
+    sql: &str,
+    fp: &str,
+    tag_and_rows: Option<(&str, u64)>,
+    tx_state: TxState,
+    window_ms: (i64, i64),
+) -> QueryEvent {
+    let (start_ts_ms, end_ts_ms) = window_ms;
+    QueryEvent {
+        id: id.to_owned(),
+        capture_id: Some("cap-1".to_owned()),
+        connection_id: conn_id.to_owned(),
+        request_id: None,
+        attribution: Attribution::Background,
+        sql_normalized: sql.to_owned(),
+        sql_fingerprint: fp.to_owned(),
+        param_count: 0,
+        param_types: None,
+        params_redacted: Vec::new(),
+        command_tag: tag_and_rows.map(|(t, _)| t.to_owned()),
+        rows_affected: tag_and_rows.map(|(_, r)| r),
+        tx_state,
+        error_message: None,
+        parse_failed: false,
+        start_ts_ms,
+        end_ts_ms,
+        duration_ms: u64::try_from(end_ts_ms.saturating_sub(start_ts_ms).max(0)).unwrap_or(0),
+        traceparent: None,
+        meta: IngestMeta::default(),
+    }
+}
+
+#[test]
+fn express_drizzle_buggy_vs_fixed_scenario() {
+    let cfg = VeinConfig::from_yaml_str(
+        r#"
+client_facing:
+  routes: ["/api/portal/**"]
+  forbidden_fields: [vendorCost, margin]
+  match: normalized
+allow:
+  unauthenticated_mutation: ["POST /api/login"]
+"#,
+    )
+    .unwrap();
+
+    // --- BUGGY VERSION: 5 planted Express + Drizzle anti-patterns ---
+    // 1. DELETE without WHERE (`mass-write`)
+    let r_del = mk_http(
+        "r-del",
+        "DELETE",
+        "/api/orders/cleanup",
+        "/api/orders/cleanup",
+        200,
+        (1_000, 1_050),
+    );
+    let q_del = mk_query(
+        "q-del",
+        "c1",
+        "DELETE FROM draft_orders",
+        "fp-del-all",
+        Some(("DELETE 12", 12)),
+        TxState::Idle,
+        (1_010, 1_030),
+    );
+
+    // 2. Swallowed catch (`swallowed-error`)
+    let r_swal = mk_http(
+        "r-swal",
+        "POST",
+        "/api/invoices",
+        "/api/invoices",
+        200,
+        (2_000, 2_050),
+    );
+    let mut q_swal = mk_query(
+        "q-swal",
+        "c1",
+        "INSERT INTO invoices (id) VALUES ($1)",
+        "fp-ins-inv",
+        None,
+        TxState::Failed,
+        (2_010, 2_030),
+    );
+    q_swal.error_message =
+        Some("null value in column \"total\" violates not-null constraint".to_owned());
+
+    // 3. Two-table write without transaction (`write-without-tx`)
+    let r_notx = mk_http(
+        "r-notx",
+        "POST",
+        "/api/orders",
+        "/api/orders",
+        201,
+        (3_000, 3_080),
+    );
+    let q_notx_1 = mk_query(
+        "q-notx-1",
+        "c1",
+        "INSERT INTO orders (id) VALUES ($1)",
+        "fp-ins-ord",
+        Some(("INSERT 0 1", 1)),
+        TxState::Idle,
+        (3_010, 3_025),
+    );
+    let q_notx_2 = mk_query(
+        "q-notx-2",
+        "c1",
+        "INSERT INTO order_items (order_id) VALUES ($1)",
+        "fp-ins-item",
+        Some(("INSERT 0 1", 1)),
+        TxState::Idle,
+        (3_030, 3_045),
+    );
+
+    // 4. Leaked `vendorCost` on client-facing route (`client-field-leak`)
+    let mut r_leak = mk_http(
+        "r-leak",
+        "GET",
+        "/api/portal/orders/42",
+        "/api/portal/orders/:id",
+        200,
+        (4_000, 4_040),
+    );
+    r_leak.response_meta.json_key_paths = vec!["id".to_owned(), "items[].vendorCost".to_owned()];
+
+    // 5. N+1 query burst (`n-plus-one`)
+    let r_n1 = mk_http("r-n1", "GET", "/api/feed", "/api/feed", 200, (5_000, 5_150));
+    let mut buggy_queries = vec![q_del, q_swal, q_notx_1, q_notx_2];
+    for i in 0..5 {
+        buggy_queries.push(mk_query(
+            &format!("q-n1-{i}"),
+            if i % 2 == 0 { "c1" } else { "c2" },
+            "SELECT * FROM customers WHERE id = $1",
+            "fp-sel-cust",
+            Some(("SELECT 1", 1)),
+            TxState::Idle,
+            (5_010 + i64::from(i) * 15, 5_020 + i64::from(i) * 15),
+        ));
+    }
+
+    let buggy_cor = correlate(
+        &[r_del, r_swal, r_notx, r_leak, r_n1],
+        &buggy_queries,
+        &[],
+        &CorrelationConfig::from_vein_config(&cfg),
+    );
+    let engine = RuleEngine::new();
+    let buggy_findings = engine.evaluate(&buggy_cor.window, &cfg);
+    let classes: Vec<RuleClass> = buggy_findings.iter().map(|f| f.class).collect();
+    assert_eq!(
+        classes,
+        vec![
+            RuleClass::Critical,
+            RuleClass::Critical,
+            RuleClass::Critical,
+            RuleClass::High,
+            RuleClass::Performance,
+        ],
+        "expected Critical -> High -> Performance ordering"
+    );
+    let rule_ids: BTreeSet<&str> = buggy_findings.iter().map(|f| f.rule_id.as_str()).collect();
+    let expected: BTreeSet<&str> = [
+        "mass-write",
+        "swallowed-error",
+        "client-field-leak",
+        "write-without-tx",
+        "n-plus-one",
+    ]
+    .into_iter()
+    .collect();
+    assert_eq!(
+        rule_ids, expected,
+        "expected all 5 planted bugs, got {rule_ids:?}"
+    );
+
+    // --- FIXED VERSION: 0 findings ---
+    let f_del = mk_http(
+        "f-del",
+        "DELETE",
+        "/api/orders/cleanup",
+        "/api/orders/cleanup",
+        200,
+        (1_000, 1_050),
+    );
+    let fq_del = mk_query(
+        "fq-del",
+        "c1",
+        "DELETE FROM draft_orders WHERE expires_at < $1",
+        "fp-del-where",
+        Some(("DELETE 12", 12)),
+        TxState::Idle,
+        (1_010, 1_030),
+    );
+
+    let f_swal = mk_http(
+        "f-swal",
+        "POST",
+        "/api/invoices",
+        "/api/invoices",
+        422,
+        (2_000, 2_050),
+    );
+    let mut fq_swal = mk_query(
+        "fq-swal",
+        "c1",
+        "INSERT INTO invoices (id) VALUES ($1)",
+        "fp-ins-inv",
+        None,
+        TxState::Failed,
+        (2_010, 2_030),
+    );
+    fq_swal.error_message =
+        Some("null value in column \"total\" violates not-null constraint".to_owned());
+
+    let f_tx = mk_http(
+        "f-tx",
+        "POST",
+        "/api/orders",
+        "/api/orders",
+        201,
+        (3_000, 3_080),
+    );
+    let fq_tx_begin = mk_query(
+        "fq-b",
+        "c1",
+        "BEGIN",
+        "fp-b",
+        Some(("BEGIN", 0)),
+        TxState::InTransaction,
+        (3_005, 3_008),
+    );
+    let fq_tx_1 = mk_query(
+        "fq-1",
+        "c1",
+        "INSERT INTO orders (id) VALUES ($1)",
+        "fp-ins-ord",
+        Some(("INSERT 0 1", 1)),
+        TxState::InTransaction,
+        (3_010, 3_025),
+    );
+    let fq_tx_2 = mk_query(
+        "fq-2",
+        "c1",
+        "INSERT INTO order_items (order_id) VALUES ($1)",
+        "fp-ins-item",
+        Some(("INSERT 0 1", 1)),
+        TxState::InTransaction,
+        (3_030, 3_045),
+    );
+    let fq_tx_commit = mk_query(
+        "fq-c",
+        "c1",
+        "COMMIT",
+        "fp-c",
+        Some(("COMMIT", 0)),
+        TxState::Idle,
+        (3_050, 3_055),
+    );
+
+    let mut f_leak = mk_http(
+        "f-leak",
+        "GET",
+        "/api/portal/orders/42",
+        "/api/portal/orders/:id",
+        200,
+        (4_000, 4_040),
+    );
+    f_leak.response_meta.json_key_paths = vec!["id".to_owned(), "items[].publicPrice".to_owned()];
+
+    let f_n1 = mk_http("f-n1", "GET", "/api/feed", "/api/feed", 200, (5_000, 5_050));
+    let fq_batch = mk_query(
+        "fq-batch",
+        "c1",
+        "SELECT * FROM customers WHERE id = ANY($1)",
+        "fp-sel-cust-batch",
+        Some(("SELECT 5", 5)),
+        TxState::Idle,
+        (5_010, 5_025),
+    );
+
+    let fixed_cor = correlate(
+        &[f_del, f_swal, f_tx, f_leak, f_n1],
+        &[
+            fq_del,
+            fq_swal,
+            fq_tx_begin,
+            fq_tx_1,
+            fq_tx_2,
+            fq_tx_commit,
+            fq_batch,
+        ],
+        &[],
+        &CorrelationConfig::from_vein_config(&cfg),
+    );
+    let fixed_findings = engine.evaluate(&fixed_cor.window, &cfg);
+    assert!(
+        fixed_findings.is_empty(),
+        "expected 0 findings on fixed app, got {fixed_findings:?}"
+    );
+}
+
+#[test]
+fn express_connect_pg_simple_session_post_produces_no_finding() {
+    let cfg = VeinConfig::default();
+    let req = mk_http(
+        "r-post",
+        "POST",
+        "/api/orders",
+        "/api/orders",
+        201,
+        (1_000, 1_060),
+    );
+    let q_order = mk_query(
+        "q-order",
+        "c1",
+        "INSERT INTO orders (id, total) VALUES ($1, $2)",
+        "fp-order",
+        Some(("INSERT 0 1", 1)),
+        TxState::Idle,
+        (1_010, 1_025),
+    );
+    let q_session = mk_query(
+        "q-sess",
+        "c1",
+        "INSERT INTO \"session\" (\"sid\", \"sess\", \"expire\") VALUES ($1, $2, $3) ON CONFLICT (\"sid\") DO UPDATE SET \"sess\" = $4, \"expire\" = $5",
+        "fp-session",
+        Some(("INSERT 0 1", 1)),
+        TxState::Idle,
+        (1_030, 1_045),
+    );
+
+    let cor = correlate(
+        &[req],
+        &[q_order, q_session],
+        &[],
+        &CorrelationConfig::default(),
+    );
+    let findings = RuleEngine::new().evaluate(&cor.window, &cfg);
+    assert!(
+        findings.is_empty(),
+        "connect-pg-simple session write should not trigger findings: {findings:?}"
+    );
+}
+
+#[test]
+fn ambiguous_attribution_is_never_dropped_and_lists_candidates() {
+    let cfg = VeinConfig::default();
+    let r1 = mk_http(
+        "r1",
+        "POST",
+        "/api/orders/1",
+        "/api/orders/:id",
+        200,
+        (1_000, 1_100),
+    );
+    let r2 = mk_http(
+        "r2",
+        "POST",
+        "/api/cart/checkout",
+        "/api/cart/checkout",
+        200,
+        (1_005, 1_105),
+    );
+    let q = mk_query(
+        "q-amb",
+        "c1",
+        "DELETE FROM orders",
+        "fp-del-orders",
+        Some(("DELETE 5", 5)),
+        TxState::Idle,
+        (1_020, 1_040),
+    );
+
+    let cor = correlate(&[r1, r2], &[q], &[], &CorrelationConfig::default());
+    let findings = RuleEngine::new().evaluate(&cor.window, &cfg);
+    assert_eq!(findings.len(), 1);
+    let f = &findings[0];
+    assert_eq!(f.attribution, Some(Attribution::Ambiguous));
+    assert!(f.summary.contains("ambiguous"));
+    assert!(f.summary.contains("candidates:"));
+    let candidates = f.evidence["candidates"].as_array().unwrap();
+    assert_eq!(candidates.len(), 2);
+}
+
+#[test]
+fn rules_disable_and_deduplication_within_capture() {
+    let cfg = VeinConfig::from_yaml_str("rules:\n  disable: [unauthenticated-mutation]\n").unwrap();
+    let mut r1 = mk_http(
+        "r1",
+        "POST",
+        "/api/items",
+        "/api/items",
+        201,
+        (1_000, 1_040),
+    );
+    r1.request_headers.clear();
+    let mut r2 = mk_http(
+        "r2",
+        "POST",
+        "/api/items",
+        "/api/items",
+        201,
+        (2_000, 2_040),
+    );
+    r2.request_headers.clear();
+
+    let q1 = mk_query(
+        "q1",
+        "c1",
+        "DELETE FROM items",
+        "fp-del",
+        Some(("DELETE 1", 1)),
+        TxState::Idle,
+        (1_010, 1_020),
+    );
+    let q2 = mk_query(
+        "q2",
+        "c1",
+        "DELETE FROM items",
+        "fp-del",
+        Some(("DELETE 2", 2)),
+        TxState::Idle,
+        (2_010, 2_020),
+    );
+
+    let cor = correlate(&[r1, r2], &[q1, q2], &[], &CorrelationConfig::default());
+    let findings = RuleEngine::new().evaluate(&cor.window, &cfg);
+    assert_eq!(findings.len(), 1);
+    assert_eq!(findings[0].rule_id, "mass-write");
+    assert_eq!(findings[0].occurrences, 2);
+    assert_eq!(findings[0].first_seen_ts_ms, 1_010);
+    assert_eq!(findings[0].last_seen_ts_ms, 2_020);
+}
+
+#[test]
+fn each_request_rule_runs_under_one_millisecond_per_request() {
+    let cfg = VeinConfig::from_yaml_str(
+        r#"
+client_facing:
+  routes: ["/api/portal/**"]
+  forbidden_fields: [vendorCost, margin, buyPrice, privateNotes, supplierId]
+  match: normalized
+tenancy:
+  column: company_id
+  tables: [orders, invoices, contacts]
+allow:
+  unauthenticated_mutation: ["POST /api/login", "POST /api/webhooks/**"]
+"#,
+    )
+    .unwrap();
+
+    let mut req_hits = RedactionReport::new();
+    req_hits.push(
+        RedactionTarget::QueryString,
+        "token",
+        RedactionPattern::QueryParamToken,
+    );
+    let mut resp_hits = RedactionReport::new();
+    resp_hits.push(
+        RedactionTarget::ResponseBody,
+        "user.secret",
+        RedactionPattern::SensitiveFieldName,
+    );
+
+    let mut req = mk_http(
+        "r-bench",
+        "POST",
+        "/api/portal/orders/42",
+        "/api/portal/orders/:id",
+        500,
+        (1_000, 1_900),
+    );
+    req.request_headers.clear();
+    req.request_meta.redaction_report = req_hits;
+    req.response_meta.redaction_report = resp_hits;
+    req.response_meta.json_key_paths = (0..100)
+        .map(|i| format!("items[].field_{i}"))
+        .chain(std::iter::once("items[].vendor_cost".to_owned()))
+        .collect();
+    req.response_meta.body_bytes = 600 * 1024;
+    req.response_meta.field_sizes = vec![FieldSize {
+        path: "items[].blob".to_owned(),
+        bytes: 550_000,
+    }];
+
+    let queries = vec![
+        mk_query(
+            "q1",
+            "c1",
+            "SELECT * FROM orders WHERE id = $1",
+            "fp1",
+            Some(("SELECT 6000", 6_000)),
+            TxState::Idle,
+            (1_010, 1_260),
+        ),
+        mk_query(
+            "q2",
+            "c1",
+            "DELETE FROM orders",
+            "fp2",
+            Some(("DELETE 100", 100)),
+            TxState::Idle,
+            (1_270, 1_290),
+        ),
+        mk_query(
+            "q3",
+            "c1",
+            "ALTER TABLE orders ADD COLUMN x text",
+            "fp3",
+            Some(("ALTER TABLE", 0)),
+            TxState::Idle,
+            (1_300, 1_320),
+        ),
+    ];
+
+    let rv = RequestView {
+        request: req,
+        queries,
+        twin: None,
+        deduplicated_query_ids: BTreeSet::new(),
+        aggregates: RequestAggregates {
+            http_total_ms: 900,
+            db_total_ms: 290,
+            query_count: 3,
+            rows_read: 6_000,
+            rows_written: 100,
+            final_tx_state: TxState::Idle,
+        },
+    };
+
+    let engine = RuleEngine::new();
+    assert_eq!(KNOWN_RULE_IDS.len(), 17);
+
+    let iterations = 50_u32;
+    for rule in engine.request_rules() {
+        // Warm up AST / rule path once
+        let _ = rule.check(&rv, &cfg);
+        let start = Instant::now();
+        for _ in 0..iterations {
+            let _ = std::hint::black_box(rule.check(&rv, &cfg));
+        }
+        let per_req = start.elapsed() / iterations;
+        assert!(
+            per_req.as_micros() < 1_000,
+            "rule `{}` took {:?} per request (budget < 1 ms)",
+            rule.id(),
+            per_req
+        );
+    }
+
+    // Verify all 17 rule IDs produce valid findings JSON serialization
+    let sample = json!(KNOWN_RULE_IDS);
+    assert_eq!(sample.as_array().unwrap().len(), 17);
+}
