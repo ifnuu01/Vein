@@ -7,3 +7,4 @@ pub mod config;
 pub mod event;
 pub mod redact;
 pub mod route;
+pub mod sql;
