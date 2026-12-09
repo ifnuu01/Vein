@@ -1,6 +1,8 @@
 //! `vein findings` CLI command and human-readable formatter.
 
-use crate::capture::{build_cli_client, existing_db_path, parse_api_response, resolve_live_daemon};
+use crate::capture::{
+    build_cli_client, existing_db_path, parse_api_response, resolve_live_daemon_async,
+};
 use clap::ValueEnum;
 use reqwest::header::AUTHORIZATION;
 use std::path::Path;
@@ -35,7 +37,7 @@ pub async fn run_findings_command(
 ) -> Result<String, String> {
     let min_class = min_severity.map(SeverityArg::into_rule_class);
 
-    let findings = if let Some(info) = resolve_live_daemon(start_dir) {
+    let findings = if let Some(info) = resolve_live_daemon_async(start_dir).await {
         let client = build_cli_client()?;
         let url = format!("http://127.0.0.1:{}/api/findings", info.ports.ui);
         let mut req = client
@@ -68,10 +70,11 @@ async fn list_findings_offline(
     capture_id: Option<String>,
     min_severity: Option<RuleClass>,
 ) -> Result<Vec<Finding>, String> {
-    let Some(db_path) = existing_db_path(start_dir) else {
-        return Ok(Vec::new());
-    };
+    let start_dir_owned = start_dir.to_path_buf();
     tokio::task::spawn_blocking(move || {
+        let Some(db_path) = existing_db_path(&start_dir_owned) else {
+            return Ok(Vec::new());
+        };
         let store = SqliteStore::open(&db_path).map_err(|e| e.to_string())?;
         store
             .list_findings_filtered(capture_id.as_deref(), min_severity)

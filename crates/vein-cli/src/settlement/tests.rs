@@ -1,6 +1,9 @@
 use super::*;
 use std::sync::Mutex;
-use vein_core::event::{Attribution, ConnectionStateEvent, IngestMeta};
+use vein_core::config::VeinConfig;
+use vein_core::event::{
+    Attribution, ConnectionStateEvent, HttpEvent, IngestMeta, QueryEvent, TxState,
+};
 use vein_core::redact::{redact_http_event, redact_query_event};
 use vein_core::view::TwinRole;
 use vein_store::SqliteStore;

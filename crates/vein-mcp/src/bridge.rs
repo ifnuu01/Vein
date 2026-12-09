@@ -204,7 +204,13 @@ impl McpBridge {
         &self,
         req: &JsonRpcRequest,
     ) -> Result<JsonRpcResponse, BridgeError> {
-        let discovered = discover_workspace_root(&self.start_dir);
+        let start_dir = self.start_dir.clone();
+        let discovered = tokio::task::spawn_blocking(move || discover_workspace_root(&start_dir))
+            .await
+            .map_err(|err| BridgeError::InvalidDaemonJson {
+                path: self.start_dir.join(".vein").join("daemon.json"),
+                message: err.to_string(),
+            })?;
         let ws_display = discovered.workspace_root.display().to_string();
 
         let raw = match tokio::fs::read_to_string(&discovered.daemon_json_path).await {

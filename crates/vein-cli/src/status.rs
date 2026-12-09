@@ -1,14 +1,14 @@
 //! `vein status` collection and human-readable formatting.
 
 use crate::daemon::{
-    DAEMON_HTTP_TIMEOUT, DaemonError, DaemonPorts, DaemonStatusResponse, is_pid_alive,
+    DAEMON_HTTP_TIMEOUT, DaemonError, DaemonInfo, DaemonPorts, DaemonStatusResponse, is_pid_alive,
     read_daemon_json,
 };
 use crate::workspace::{Workspace, WorkspaceError};
 use reqwest::header::AUTHORIZATION;
 use std::path::{Path, PathBuf};
 use thiserror::Error;
-use vein_core::config::TlsMode;
+use vein_core::config::{TlsMode, VeinConfig};
 use vein_core::event::Capture;
 use vein_core::redact::redact_url_credentials;
 use vein_store::{SqliteStore, Store, StoreError};
@@ -48,38 +48,55 @@ pub struct StatusSnapshot {
     pub sql_parse_failure_count: u64,
 }
 
+enum DiskStatus {
+    NoWorkspace(VeinConfig),
+    Found {
+        vein_dir: PathBuf,
+        cfg: VeinConfig,
+        workspace_id: Option<String>,
+        daemon: Option<(DaemonInfo, bool)>,
+    },
+}
+
 /// Collects daemon state, ports, upstreams, rolling-buffer size, and SQL parse-failure count.
 pub async fn collect_status(start_dir: &Path) -> Result<StatusSnapshot, StatusError> {
-    let Some(vein_dir) = Workspace::find_existing(start_dir) else {
-        let (cfg, _) = Workspace::load_config(start_dir)?;
-        return Ok(StatusSnapshot {
-            state: DaemonRunState::Stopped,
-            workspace_id: None,
-            vein_dir: None,
-            ports: None,
-            upstream_app: cfg.upstream.app.as_deref().map(redact_url_credentials),
-            upstream_postgres: cfg.upstream.postgres.as_deref().map(redact_url_credentials),
-            upstream_tls: cfg.upstream.tls,
-            active_capture: None,
-            rolling_buffer_events: 0,
-            rolling_buffer_live_bytes: 0,
-            sql_parse_failure_count: 0,
-        });
+    let start_dir_owned = start_dir.to_path_buf();
+    let start_dir_for_err = start_dir_owned.clone();
+    let disk = tokio::task::spawn_blocking(move || inspect_workspace_sync(&start_dir_owned))
+        .await
+        .map_err(|err| {
+            StatusError::Daemon(DaemonError::Io {
+                path: start_dir_for_err,
+                source: std::io::Error::other(err.to_string()),
+            })
+        })??;
+
+    let (vein_dir, cfg, workspace_id, daemon) = match disk {
+        DiskStatus::NoWorkspace(cfg) => {
+            return Ok(StatusSnapshot {
+                state: DaemonRunState::Stopped,
+                workspace_id: None,
+                vein_dir: None,
+                ports: None,
+                upstream_app: cfg.upstream.app.as_deref().map(redact_url_credentials),
+                upstream_postgres: cfg.upstream.postgres.as_deref().map(redact_url_credentials),
+                upstream_tls: cfg.upstream.tls,
+                active_capture: None,
+                rolling_buffer_events: 0,
+                rolling_buffer_live_bytes: 0,
+                sql_parse_failure_count: 0,
+            });
+        }
+        DiskStatus::Found {
+            vein_dir,
+            cfg,
+            workspace_id,
+            daemon,
+        } => (vein_dir, cfg, workspace_id, daemon),
     };
 
-    let root_dir = vein_dir
-        .parent()
-        .map_or_else(|| start_dir.to_path_buf(), Path::to_path_buf);
-    let (cfg, _) = Workspace::load_config(&root_dir)?;
-    let workspace_id = std::fs::read_to_string(vein_dir.join("id"))
-        .ok()
-        .map(|s| s.trim().to_owned())
-        .filter(|s| !s.is_empty());
-
-    let daemon_json_path = vein_dir.join("daemon.json");
-    if daemon_json_path.is_file() {
-        let info = read_daemon_json(&daemon_json_path)?;
-        if is_pid_alive(info.pid) {
+    if let Some((info, alive)) = daemon {
+        if alive {
             if let Ok(live) = fetch_live_status(&info.token, info.ports.ui).await {
                 return Ok(StatusSnapshot {
                     state: DaemonRunState::Running { pid: live.pid },
@@ -143,6 +160,38 @@ pub async fn collect_status(start_dir: &Path) -> Result<StatusSnapshot, StatusEr
         rolling_buffer_events: events,
         rolling_buffer_live_bytes: live_bytes,
         sql_parse_failure_count: parse_failures,
+    })
+}
+
+fn inspect_workspace_sync(start_dir: &Path) -> Result<DiskStatus, StatusError> {
+    let Some(vein_dir) = Workspace::find_existing(start_dir) else {
+        let (cfg, _) = Workspace::load_config(start_dir)?;
+        return Ok(DiskStatus::NoWorkspace(cfg));
+    };
+
+    let root_dir = vein_dir
+        .parent()
+        .map_or_else(|| start_dir.to_path_buf(), Path::to_path_buf);
+    let (cfg, _) = Workspace::load_config(&root_dir)?;
+    let workspace_id = std::fs::read_to_string(vein_dir.join("id"))
+        .ok()
+        .map(|s| s.trim().to_owned())
+        .filter(|s| !s.is_empty());
+
+    let daemon_json_path = vein_dir.join("daemon.json");
+    let daemon = if daemon_json_path.is_file() {
+        let info = read_daemon_json(&daemon_json_path)?;
+        let alive = is_pid_alive(info.pid);
+        Some((info, alive))
+    } else {
+        None
+    };
+
+    Ok(DiskStatus::Found {
+        vein_dir,
+        cfg,
+        workspace_id,
+        daemon,
     })
 }
 
@@ -211,10 +260,10 @@ async fn fetch_live_status(
 
 async fn read_store_stats_offline(vein_dir: &Path) -> Result<(u64, u64, u64), StoreError> {
     let db_path = vein_dir.join("vein.db");
-    if !db_path.is_file() {
-        return Ok((0, 0, 0));
-    }
     tokio::task::spawn_blocking(move || {
+        if !db_path.is_file() {
+            return Ok((0, 0, 0));
+        }
         let store = SqliteStore::open(&db_path)?;
         let stats = store.stats()?;
         Ok((
