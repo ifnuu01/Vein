@@ -100,8 +100,14 @@ pub(super) fn attribute_query(
     external_commenter: Option<&SqlCommenter>,
     config: &CorrelationConfig,
 ) -> QueryAttributionDetail {
-    let inline_commenter = extract_sqlcommenter(&query.sql_normalized);
-    let commenter = external_commenter.unwrap_or(&inline_commenter);
+    let commenter_owned;
+    let commenter = match external_commenter.or(query.meta.sqlcommenter.as_ref()) {
+        Some(c) => c,
+        None => {
+            commenter_owned = extract_sqlcommenter(&query.sql_normalized);
+            &commenter_owned
+        }
+    };
     let q_start = query.start_ts_ms;
     let q_end = query.end_ts_ms.max(query.start_ts_ms);
 

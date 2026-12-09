@@ -1,10 +1,12 @@
 //! `double-submit` (High): two identical INSERTs (table + fingerprint + `params_hmac`) from two requests < 2 s apart.
 
 use super::WindowRule;
-use super::common::{FindingInput, TrackedFinding, build_finding, non_ignored_write_tables};
+use super::common::{
+    FindingInput, TrackedFinding, build_finding, non_ignored_write_tables, resolve_query_facts,
+};
 use crate::config::VeinConfig;
 use crate::event::{Finding, QueryEvent, RuleClass};
-use crate::sql::{StatementKind, extract_sql_facts};
+use crate::sql::StatementKind;
 use crate::view::WindowView;
 use serde_json::json;
 use std::collections::BTreeMap;
@@ -36,13 +38,13 @@ impl DoubleSubmitRule {
 
         for rv in &window.requests {
             for query in &rv.queries {
-                if query.error_message.is_some() || query.parse_failed {
+                if query.error_message.is_some() {
                     continue;
                 }
                 let Some(hmac) = query.meta.params_hmac.as_deref() else {
                     continue;
                 };
-                let Some(facts) = extract_sql_facts(&query.sql_normalized) else {
+                let Some(facts) = resolve_query_facts(query) else {
                     continue;
                 };
                 if facts.kind != StatementKind::Insert {

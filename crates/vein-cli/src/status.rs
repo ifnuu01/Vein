@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use thiserror::Error;
 use vein_core::config::TlsMode;
 use vein_core::event::Capture;
+use vein_core::redact::redact_url_credentials;
 use vein_store::{SqliteStore, Store, StoreError};
 
 /// Errors produced when inspecting daemon status.
@@ -56,8 +57,8 @@ pub async fn collect_status(start_dir: &Path) -> Result<StatusSnapshot, StatusEr
             workspace_id: None,
             vein_dir: None,
             ports: None,
-            upstream_app: cfg.upstream.app,
-            upstream_postgres: cfg.upstream.postgres,
+            upstream_app: cfg.upstream.app.as_deref().map(redact_url_credentials),
+            upstream_postgres: cfg.upstream.postgres.as_deref().map(redact_url_credentials),
             upstream_tls: cfg.upstream.tls,
             active_capture: None,
             rolling_buffer_events: 0,
@@ -85,8 +86,11 @@ pub async fn collect_status(start_dir: &Path) -> Result<StatusSnapshot, StatusEr
                     workspace_id: Some(live.workspace_id),
                     vein_dir: Some(vein_dir),
                     ports: Some(live.ports),
-                    upstream_app: live.upstream_app,
-                    upstream_postgres: live.upstream_postgres,
+                    upstream_app: live.upstream_app.as_deref().map(redact_url_credentials),
+                    upstream_postgres: live
+                        .upstream_postgres
+                        .as_deref()
+                        .map(redact_url_credentials),
                     upstream_tls: live.upstream_tls,
                     active_capture: live.active_capture,
                     rolling_buffer_events: live.rolling_buffer_events,
@@ -100,8 +104,8 @@ pub async fn collect_status(start_dir: &Path) -> Result<StatusSnapshot, StatusEr
                 workspace_id: Some(info.workspace_id),
                 vein_dir: Some(vein_dir),
                 ports: Some(info.ports),
-                upstream_app: cfg.upstream.app,
-                upstream_postgres: cfg.upstream.postgres,
+                upstream_app: cfg.upstream.app.as_deref().map(redact_url_credentials),
+                upstream_postgres: cfg.upstream.postgres.as_deref().map(redact_url_credentials),
                 upstream_tls: cfg.upstream.tls,
                 active_capture: None,
                 rolling_buffer_events: events,
@@ -116,8 +120,8 @@ pub async fn collect_status(start_dir: &Path) -> Result<StatusSnapshot, StatusEr
             workspace_id: workspace_id.or(Some(info.workspace_id)),
             vein_dir: Some(vein_dir),
             ports: Some(info.ports),
-            upstream_app: cfg.upstream.app,
-            upstream_postgres: cfg.upstream.postgres,
+            upstream_app: cfg.upstream.app.as_deref().map(redact_url_credentials),
+            upstream_postgres: cfg.upstream.postgres.as_deref().map(redact_url_credentials),
             upstream_tls: cfg.upstream.tls,
             active_capture: None,
             rolling_buffer_events: events,
@@ -132,8 +136,8 @@ pub async fn collect_status(start_dir: &Path) -> Result<StatusSnapshot, StatusEr
         workspace_id,
         vein_dir: Some(vein_dir),
         ports: None,
-        upstream_app: cfg.upstream.app,
-        upstream_postgres: cfg.upstream.postgres,
+        upstream_app: cfg.upstream.app.as_deref().map(redact_url_credentials),
+        upstream_postgres: cfg.upstream.postgres.as_deref().map(redact_url_credentials),
         upstream_tls: cfg.upstream.tls,
         active_capture: None,
         rolling_buffer_events: events,
@@ -160,11 +164,13 @@ pub fn format_status(snapshot: &StatusSnapshot) -> String {
     let app_str = snapshot
         .upstream_app
         .as_deref()
-        .unwrap_or("(not configured)");
+        .map(redact_url_credentials)
+        .unwrap_or_else(|| "(not configured)".to_owned());
     let pg_str = snapshot
         .upstream_postgres
         .as_deref()
-        .unwrap_or("(not configured)");
+        .map(redact_url_credentials)
+        .unwrap_or_else(|| "(not configured)".to_owned());
     let ws_id = snapshot.workspace_id.as_deref().unwrap_or("(none)");
     let cap_str = match snapshot.active_capture.as_ref() {
         Some(cap) => format!("{} (`{}`)", cap.id, cap.label),

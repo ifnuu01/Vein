@@ -298,6 +298,48 @@ pub fn redact_query_event(mut event: QueryEvent) -> RedactedQueryEvent {
     }
 }
 
+/// Redacts userinfo passwords and sensitive query parameters in upstream URLs
+/// (`postgres://`, `postgresql://`, `http://`, `https://`, etc.).
+///
+/// Preserves username, host, port, path, and non-sensitive query parameters,
+/// while leaving userinfo without a password (`postgres://user@host/db`) intact.
+#[must_use]
+pub fn redact_url_credentials(raw: &str) -> String {
+    let (without_frag, maybe_frag) = match raw.split_once('#') {
+        Some((b, f)) => (b, Some(f)),
+        None => (raw, None),
+    };
+    let (base, maybe_qs) = match without_frag.split_once('?') {
+        Some((b, q)) => (b, Some(query_string(q).0)),
+        None => (without_frag, None),
+    };
+
+    let redacted_base = if let Some((scheme, rest)) = base.split_once("://") {
+        let (authority, path_suffix) = match rest.find('/') {
+            Some(idx) => (&rest[..idx], &rest[idx..]),
+            None => (rest, ""),
+        };
+        if let Some((userinfo, host_part)) = authority.rsplit_once('@')
+            && let Some((user, _pass)) = userinfo.split_once(':')
+        {
+            format!("{scheme}://{user}:{REDACTED}@{host_part}{path_suffix}")
+        } else {
+            base.to_owned()
+        }
+    } else {
+        base.to_owned()
+    };
+
+    let with_qs = match maybe_qs {
+        Some(qs) => format!("{redacted_base}?{qs}"),
+        None => redacted_base,
+    };
+    match maybe_frag {
+        Some(frag) => format!("{with_qs}#{frag}"),
+        None => with_qs,
+    }
+}
+
 fn is_sensitive_header_name(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
     if SENSITIVE_EXACT_HEADERS.contains(&lower.as_str()) {
@@ -321,7 +363,8 @@ fn is_sensitive_query_param(name: &str) -> bool {
 /// Checks if a JSON object key matches sensitive field name rules:
 /// `password|passwordHash|secret|token|apiKey|privateKey|ssn|card`
 /// (case-insensitive and normalized across `_`, `-`, and camelCase boundaries).
-fn is_sensitive_field_name(key: &str) -> bool {
+#[must_use]
+pub fn is_sensitive_field_name(key: &str) -> bool {
     let normalized: String = key
         .chars()
         .filter(|c| *c != '_' && *c != '-')
@@ -763,5 +806,31 @@ mod tests {
             assert!(!serialized.contains(s), "event still contained {s}");
         }
         assert_eq!(redacted.report().len(), 5);
+    }
+
+    #[test]
+    fn redact_url_credentials_scrubs_passwords_and_tokens_across_schemes() {
+        assert_eq!(
+            redact_url_credentials("postgres://user:secret@localhost:5432/db"),
+            "postgres://user:[REDACTED]@localhost:5432/db"
+        );
+        assert_eq!(
+            redact_url_credentials(
+                "postgresql://admin:p%40ss%3Aw%2Frd@db.internal:5432/app?sslmode=require"
+            ),
+            "postgresql://admin:[REDACTED]@db.internal:5432/app?sslmode=require"
+        );
+        assert_eq!(
+            redact_url_credentials("postgres://user@ep-xxx.neon.tech:5432/db"),
+            "postgres://user@ep-xxx.neon.tech:5432/db"
+        );
+        assert_eq!(
+            redact_url_credentials("http://svc:topsecret@127.0.0.1:3000/api?token=abc&ok=1"),
+            "http://svc:[REDACTED]@127.0.0.1:3000/api?token=[REDACTED]&ok=1"
+        );
+        assert_eq!(
+            redact_url_credentials("https://example.com:8443/@alice?secret=shh"),
+            "https://example.com:8443/@alice?secret=[REDACTED]"
+        );
     }
 }

@@ -11,10 +11,10 @@ use vein_core::event::{
     Attribution, Capture, CaptureStatus, Finding, HttpEvent, IngestMeta, QueryEvent, RuleClass,
     TxState,
 };
+use vein_core::redact::redact_url_credentials;
 use vein_core::view::RequestAggregates;
 use vein_mcp::bridge::{McpBridge, discover_workspace_root, format_print_config};
 use vein_mcp::protocol::{CallToolResult, JsonRpcRequest, McpServer};
-use vein_mcp::tools::redact_url_credentials;
 use vein_mcp::{
     CaptureSummary, MCP_RESPONSE_CAP_BYTES, McpBackend, McpBackendError, McpStatusData,
     StartCaptureOutcome, StoredRequestDetail,

@@ -32,6 +32,16 @@ impl Default for NoiseFilter {
     }
 }
 
+impl From<&crate::config::NoiseConfig> for NoiseFilter {
+    fn from(cfg: &crate::config::NoiseConfig) -> Self {
+        Self {
+            filter_hmr: cfg.hmr,
+            filter_static_assets: cfg.static_assets,
+            filter_next_static: cfg.next_static,
+        }
+    }
+}
+
 const STATIC_ASSET_EXTENSIONS: [&str; 8] = [
     ".js", ".css", ".map", ".png", ".jpg", ".svg", ".woff2", ".ico",
 ];

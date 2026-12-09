@@ -1,5 +1,6 @@
 //! Core event model, findings, captures, and `EventSink` trait.
 
+use crate::sql::{SqlCommenter, SqlFacts};
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use std::fmt;
@@ -180,6 +181,12 @@ pub struct IngestMeta {
     pub redaction_report: RedactionReport,
     /// Optional HMAC-SHA256 of SQL bind parameters using an ephemeral per-daemon key.
     pub params_hmac: Option<String>,
+    /// Cached structural SQL AST facts extracted prior to normalization (metadata only, never values).
+    #[serde(default)]
+    pub sql_facts: Option<SqlFacts>,
+    /// Trailing `sqlcommenter` attributes (`route`, `controller`, `traceparent`, etc.) extracted prior to normalization.
+    #[serde(default)]
+    pub sqlcommenter: Option<SqlCommenter>,
 }
 
 /// Recorded HTTP request/response event.

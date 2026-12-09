@@ -2,7 +2,7 @@
 
 mod budget;
 
-pub use budget::{MAX_ESCAPED_TEXT_BYTES, redact_url_credentials};
+pub use budget::MAX_ESCAPED_TEXT_BYTES;
 
 use crate::protocol::CallToolResult;
 use crate::{
@@ -16,6 +16,7 @@ use budget::{
 use serde::Deserialize;
 use serde_json::{Value, json};
 use vein_core::event::{Capture, RuleClass};
+use vein_core::redact::redact_url_credentials;
 
 const DEFAULT_LIST_CAPTURES_LIMIT: usize = 20;
 const MAX_LIST_CAPTURES_LIMIT: usize = 100;

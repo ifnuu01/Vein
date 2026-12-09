@@ -6,8 +6,11 @@ use crate::config::VeinConfig;
 use crate::event::{
     Attribution, Finding, RedactionHit, RedactionPattern, RedactionTarget, RuleClass,
 };
+use crate::redact::is_sensitive_field_name;
 use crate::view::RequestView;
 use serde_json::{Value, json};
+use std::borrow::Cow;
+use std::collections::HashSet;
 
 pub const RULE_ID: &str = "sensitive-leak";
 
@@ -22,17 +25,38 @@ impl SensitiveLeakRule {
         request: &RequestView,
         _config: &VeinConfig,
     ) -> Option<TrackedFinding> {
-        let mut leak_hits: Vec<&RedactionHit> = Vec::new();
+        let mut leak_hits: Vec<Cow<'_, RedactionHit>> = Vec::new();
 
         for hit in &request.request.response_meta.redaction_report.hits {
             if is_response_leak_hit(hit) {
-                leak_hits.push(hit);
+                leak_hits.push(Cow::Borrowed(hit));
             }
         }
 
         for hit in &request.request.request_meta.redaction_report.hits {
             if hit.target == RedactionTarget::QueryString {
-                leak_hits.push(hit);
+                leak_hits.push(Cow::Borrowed(hit));
+            }
+        }
+
+        let mut seen_extra_paths: HashSet<&str> = HashSet::new();
+        for path in &request.request.response_meta.json_key_paths {
+            let Some(matched_seg) = matching_sensitive_segment(path) else {
+                continue;
+            };
+            if is_path_covered_by_report(
+                path,
+                matched_seg,
+                &request.request.response_meta.redaction_report.hits,
+            ) {
+                continue;
+            }
+            if seen_extra_paths.insert(path.as_str()) {
+                leak_hits.push(Cow::Owned(RedactionHit {
+                    target: RedactionTarget::ResponseBody,
+                    location: path.clone(),
+                    pattern: RedactionPattern::SensitiveFieldName,
+                }));
             }
         }
 
@@ -83,6 +107,21 @@ impl SensitiveLeakRule {
             finding,
         })
     }
+}
+
+fn matching_sensitive_segment(path: &str) -> Option<&str> {
+    path.split('.')
+        .map(|seg| seg.trim_end_matches("[]"))
+        .find(|seg| !seg.is_empty() && is_sensitive_field_name(seg))
+}
+
+fn is_path_covered_by_report(path: &str, matched_seg: &str, existing: &[RedactionHit]) -> bool {
+    existing.iter().any(|hit| {
+        hit.target == RedactionTarget::ResponseBody
+            && hit.pattern == RedactionPattern::SensitiveFieldName
+            && (hit.location == path
+                || (!hit.location.contains('.') && hit.location == matched_seg))
+    })
 }
 
 fn is_response_leak_hit(hit: &RedactionHit) -> bool {
@@ -206,5 +245,47 @@ mod tests {
 
         let rv = mk_req(req_hits, resp_hits);
         assert!(SensitiveLeakRule.check(&rv, &cfg).is_empty());
+    }
+
+    #[test]
+    fn catches_sensitive_field_past_64kb_via_json_key_paths_without_duplicating_report_hits() {
+        let cfg = VeinConfig::default();
+
+        // 1. Sensitive path past 64 KB (redaction_report has no hit for passwordHash, only json_key_paths does).
+        let mut existing_hits = RedactionReport::new();
+        existing_hits.push(
+            RedactionTarget::ResponseBody,
+            "auth.token",
+            RedactionPattern::SensitiveFieldName,
+        );
+        // Raw-text fallback hit (bare key name when body was truncated at 64 KB).
+        existing_hits.push(
+            RedactionTarget::ResponseBody,
+            "apiKey",
+            RedactionPattern::SensitiveFieldName,
+        );
+
+        let mut rv = mk_req(RedactionReport::new(), existing_hits);
+        rv.request.response_meta.body_bytes = 150 * 1024;
+        rv.request.response_meta.json_key_paths = vec![
+            "auth.token".to_owned(),
+            "client.apiKey".to_owned(),
+            "payload.user.passwordHash".to_owned(),
+            "payload.user.passwordHash".to_owned(), // duplicate path in list
+            "payload.user.displayName".to_owned(),
+        ];
+
+        let findings = SensitiveLeakRule.check(&rv, &cfg);
+        assert_eq!(findings.len(), 1);
+        let finding = &findings[0];
+        assert_eq!(finding.rule_id, RULE_ID);
+        assert_eq!(finding.evidence["hit_count"], 3);
+        let hits = finding.evidence["hits"].as_array().unwrap();
+        let locations: Vec<&str> = hits.iter().filter_map(|h| h["location"].as_str()).collect();
+        assert_eq!(
+            locations,
+            vec!["auth.token", "apiKey", "payload.user.passwordHash"]
+        );
+        assert!(finding.summary.contains("payload.user.passwordHash"));
     }
 }

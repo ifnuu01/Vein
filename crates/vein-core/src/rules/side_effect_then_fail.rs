@@ -3,11 +3,10 @@
 use super::RequestRule;
 use super::common::{
     FindingInput, TrackedFinding, TxControlKind, build_finding, is_5xx, is_non_ignored_write_query,
-    is_tx_control_sql, sorted_effective_queries,
+    is_tx_control_sql, resolve_query_facts, sorted_effective_queries,
 };
 use crate::config::VeinConfig;
 use crate::event::{Finding, QueryEvent, RuleClass, TxState};
-use crate::sql::extract_sql_facts;
 use crate::view::RequestView;
 use serde_json::json;
 
@@ -95,10 +94,8 @@ fn collect_committed_writes<'a>(
                 if query.error_message.is_some() || query.tx_state == TxState::Failed {
                     continue;
                 }
-                let facts = (!query.parse_failed)
-                    .then(|| extract_sql_facts(&query.sql_normalized))
-                    .flatten();
-                if !is_non_ignored_write_query(query, facts.as_ref(), config) {
+                let facts = resolve_query_facts(query);
+                if !is_non_ignored_write_query(query, facts.as_deref(), config) {
                     continue;
                 }
                 match query.tx_state {

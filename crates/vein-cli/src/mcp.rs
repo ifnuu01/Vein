@@ -82,8 +82,22 @@ impl McpBackend for DaemonMcpBackend {
             http_port: self.state.info.ports.http,
             pg_port: self.state.info.ports.pg,
             ui_port: self.state.info.ports.ui,
-            upstream_app: self.state.workspace.config.upstream.app.clone(),
-            upstream_postgres: self.state.workspace.config.upstream.postgres.clone(),
+            upstream_app: self
+                .state
+                .workspace
+                .config
+                .upstream
+                .app
+                .as_deref()
+                .map(vein_core::redact::redact_url_credentials),
+            upstream_postgres: self
+                .state
+                .workspace
+                .config
+                .upstream
+                .postgres
+                .as_deref()
+                .map(vein_core::redact::redact_url_credentials),
             upstream_tls: self.state.workspace.config.upstream.tls,
             active_capture,
             rolling_buffer_events: stats.rolling_event_count,

@@ -1,12 +1,13 @@
 //! `unbounded-select` (Performance): `SELECT` returning > 5,000 rows without `LIMIT`.
 
 use super::common::{
-    FindingInput, TrackedFinding, build_finding, query_evidence_object, sorted_effective_queries,
+    FindingInput, TrackedFinding, build_finding, query_evidence_object, resolve_query_facts,
+    sorted_effective_queries,
 };
 use super::{RequestRule, WindowRule};
 use crate::config::VeinConfig;
 use crate::event::{Attribution, Finding, QueryEvent, RuleClass};
-use crate::sql::{StatementKind, extract_sql_facts};
+use crate::sql::StatementKind;
 use crate::view::{RequestView, WindowView, classify_query_rows};
 use serde_json::json;
 
@@ -26,10 +27,7 @@ impl UnboundedSelectRule {
         route: &str,
         _config: &VeinConfig,
     ) -> Option<TrackedFinding> {
-        if query.parse_failed {
-            return None;
-        }
-        let facts = extract_sql_facts(&query.sql_normalized)?;
+        let facts = resolve_query_facts(query)?;
         if facts.kind != StatementKind::Select || facts.has_limit {
             return None;
         }

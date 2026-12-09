@@ -7,7 +7,7 @@ mod tests;
 
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use thiserror::Error;
@@ -15,9 +15,10 @@ use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
 use tracing::{debug, warn};
 use vein_core::config::VeinConfig;
-use vein_core::correlate::{CorrelationConfig, correlate};
+use vein_core::correlate::{CorrelationConfig, correlate_with_commenters};
 use vein_core::event::{HttpEvent, QueryEvent, TxState};
 use vein_core::rules::RuleEngine;
+use vein_core::sql::SqlCommenter;
 use vein_core::view::{RequestView, WindowView};
 use vein_store::{
     SettledQueryUpdate, SettledRequestUpdate, Store, StoreError, StoredQuery, StoredRequest,
@@ -219,12 +220,22 @@ pub fn spawn_settlement_loop(
 pub fn spawn_settlement_loop_with_options(
     store: Arc<dyn Store>,
     options: SettlementOptions,
+    shutdown: watch::Receiver<bool>,
+) -> (SettlementHandle, JoinHandle<()>) {
+    spawn_settlement_loop_with_tick(store, options, SETTLEMENT_TICK, shutdown)
+}
+
+pub(crate) fn spawn_settlement_loop_with_tick(
+    store: Arc<dyn Store>,
+    options: SettlementOptions,
+    tick_interval: Duration,
     mut shutdown: watch::Receiver<bool>,
 ) -> (SettlementHandle, JoinHandle<()>) {
     let (flush_tx, mut flush_rx) = mpsc::channel::<oneshot::Sender<SettlementReport>>(16);
 
     let handle = tokio::spawn(async move {
-        let mut ticker = tokio::time::interval(SETTLEMENT_TICK);
+        let start = tokio::time::Instant::now() + tick_interval;
+        let mut ticker = tokio::time::interval_at(start, tick_interval);
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         let mut ticks_completed = 0_u64;
         let mut tx_watch: VecDeque<(i64, i64)> = VecDeque::new();
@@ -438,10 +449,22 @@ fn execute_settlement_sync(
         .map(|q| (q.event.id.as_str(), q))
         .collect();
 
-    let mut correlated = correlate(
+    let commenters: BTreeMap<String, SqlCommenter> = queries
+        .iter()
+        .filter_map(|q| {
+            q.meta
+                .sqlcommenter
+                .as_ref()
+                .filter(|c| !c.is_empty())
+                .map(|c| (q.id.clone(), c.clone()))
+        })
+        .collect();
+
+    let mut correlated = correlate_with_commenters(
         &requests,
         &queries,
         &window_data.connection_states,
+        (!commenters.is_empty()).then_some(&commenters),
         &options.correlation,
     );
 

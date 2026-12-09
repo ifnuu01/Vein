@@ -2,12 +2,12 @@
 
 use super::common::{
     FindingInput, TrackedFinding, build_finding, is_table_ignored, normalize_table_name,
-    query_evidence_object, sorted_effective_queries,
+    query_evidence_object, resolve_query_facts, sorted_effective_queries,
 };
 use super::{RequestRule, WindowRule};
 use crate::config::VeinConfig;
 use crate::event::{Attribution, Finding, QueryEvent, RuleClass};
-use crate::sql::{StatementKind, extract_sql_facts};
+use crate::sql::StatementKind;
 use crate::view::{RequestView, WindowView};
 use serde_json::json;
 
@@ -30,12 +30,12 @@ impl TenantFilterMissingRule {
             .as_deref()
             .map(str::trim)
             .filter(|c| !c.is_empty())?;
-        if config.tenancy.tables.is_empty() || query.parse_failed {
+        if config.tenancy.tables.is_empty() {
             return None;
         }
 
         // Never guess when AST facts are unavailable.
-        let facts = extract_sql_facts(&query.sql_normalized)?;
+        let facts = resolve_query_facts(query)?;
         let target_tables = match facts.kind {
             StatementKind::Insert => {
                 if facts.write_tables.is_empty() {

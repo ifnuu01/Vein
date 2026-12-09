@@ -614,9 +614,9 @@ fn delete_oldest_non_pinned(conn: &mut Connection, limit: usize) -> Result<u64, 
     let limit_i64 = i64::try_from(limit)?;
     let tx = conn.transaction()?;
 
-    let targets: Vec<(String, String)> = {
+    let targets: Vec<(String, String, i64)> = {
         let mut stmt = tx.prepare(
-            "SELECT kind, id FROM (
+            "SELECT kind, id, ts FROM (
                 SELECT 'r' AS kind, id, end_ts_ms AS ts FROM requests
                 WHERE capture_id IS NULL OR capture_id NOT IN (SELECT id FROM captures WHERE pinned = 1)
                 UNION ALL
@@ -630,7 +630,11 @@ fn delete_oldest_non_pinned(conn: &mut Connection, limit: usize) -> Result<u64, 
             LIMIT ?1",
         )?;
         let rows = stmt.query_map([limit_i64], |row| {
-            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, i64>(2)?,
+            ))
         })?;
         let mut out = Vec::new();
         for row in rows {
@@ -639,28 +643,65 @@ fn delete_oldest_non_pinned(conn: &mut Connection, limit: usize) -> Result<u64, 
         out
     };
 
-    if targets.is_empty() {
-        tx.commit()?;
-        return Ok(0);
-    }
-
-    let mut del_req = tx.prepare("DELETE FROM requests WHERE id = ?1")?;
-    let mut del_qry = tx.prepare("DELETE FROM queries WHERE id = ?1")?;
-    let mut del_conn = tx.prepare("DELETE FROM connection_states WHERE id = ?1")?;
+    let max_deleted_event_ts = targets.iter().map(|(_, _, ts)| *ts).max();
 
     let mut deleted = 0_u64;
-    for (kind, id) in &targets {
-        let count = match kind.as_str() {
-            "r" => del_req.execute([id])?,
-            "q" => del_qry.execute([id])?,
-            _ => del_conn.execute([id])?,
-        };
-        deleted = deleted.saturating_add(u64::try_from(count)?);
+    if !targets.is_empty() {
+        let mut del_req = tx.prepare("DELETE FROM requests WHERE id = ?1")?;
+        let mut del_qry = tx.prepare("DELETE FROM queries WHERE id = ?1")?;
+        let mut del_conn = tx.prepare("DELETE FROM connection_states WHERE id = ?1")?;
+
+        for (kind, id, _) in &targets {
+            let count = match kind.as_str() {
+                "r" => del_req.execute([id])?,
+                "q" => del_qry.execute([id])?,
+                _ => del_conn.execute([id])?,
+            };
+            deleted = deleted.saturating_add(u64::try_from(count)?);
+        }
     }
 
-    drop(del_req);
-    drop(del_qry);
-    drop(del_conn);
+    let finding_targets: Vec<String> = match max_deleted_event_ts {
+        Some(cutoff_ts) => {
+            let mut stmt = tx.prepare(
+                "SELECT id FROM findings
+                 WHERE (capture_id = '' OR capture_id NOT IN (SELECT id FROM captures WHERE pinned = 1))
+                   AND last_seen_ts_ms <= ?1
+                 ORDER BY last_seen_ts_ms ASC
+                 LIMIT ?2",
+            )?;
+            let rows =
+                stmt.query_map(params![cutoff_ts, limit_i64], |row| row.get::<_, String>(0))?;
+            let mut out = Vec::new();
+            for row in rows {
+                out.push(row?);
+            }
+            out
+        }
+        None => {
+            let mut stmt = tx.prepare(
+                "SELECT id FROM findings
+                 WHERE capture_id = '' OR capture_id NOT IN (SELECT id FROM captures WHERE pinned = 1)
+                 ORDER BY last_seen_ts_ms ASC
+                 LIMIT ?1",
+            )?;
+            let rows = stmt.query_map([limit_i64], |row| row.get::<_, String>(0))?;
+            let mut out = Vec::new();
+            for row in rows {
+                out.push(row?);
+            }
+            out
+        }
+    };
+
+    if !finding_targets.is_empty() {
+        let mut del_finding = tx.prepare("DELETE FROM findings WHERE id = ?1")?;
+        for id in &finding_targets {
+            let count = del_finding.execute([id])?;
+            deleted = deleted.saturating_add(u64::try_from(count)?);
+        }
+    }
+
     tx.commit()?;
     Ok(deleted)
 }
@@ -979,5 +1020,94 @@ mod tests {
                 "found planted secret `{secret}` in SQLite file bytes!"
             );
         }
+    }
+
+    #[test]
+    fn delete_oldest_non_pinned_prunes_old_non_pinned_findings_and_preserves_pinned() {
+        let store = SqliteStore::open_in_memory().unwrap();
+
+        store
+            .create_capture(&Capture {
+                id: "cap-pinned".to_owned(),
+                label: "pinned".to_owned(),
+                started_ts_ms: 100,
+                stopped_ts_ms: Some(200),
+                status: CaptureStatus::Stopped,
+                timeout_s: 300,
+                pinned: true,
+            })
+            .unwrap();
+
+        let mk_finding = |id: &str, capture_id: Option<&str>, route: &str, ts_ms: i64| Finding {
+            id: id.to_owned(),
+            capture_id: capture_id.map(ToOwned::to_owned),
+            rule_id: "mass-write".to_owned(),
+            class: RuleClass::Critical,
+            route: route.to_owned(),
+            sql_fingerprint: format!("fp-{id}"),
+            attribution: Some(Attribution::Exact),
+            summary: "summary".to_owned(),
+            why: "why".to_owned(),
+            fix_direction: "fix".to_owned(),
+            evidence: serde_json::json!({"ok": true}),
+            occurrences: 1,
+            first_seen_ts_ms: ts_ms,
+            last_seen_ts_ms: ts_ms,
+        };
+
+        // Pinned finding with the oldest timestamp must survive pruning.
+        store
+            .upsert_finding(&mk_finding("f-pinned", Some("cap-pinned"), "/pinned", 50))
+            .unwrap();
+        // Rolling-buffer findings (non-pinned).
+        store
+            .upsert_finding(&mk_finding("f-old-1", None, "/r1", 100))
+            .unwrap();
+        store
+            .upsert_finding(&mk_finding("f-old-2", None, "/r2", 200))
+            .unwrap();
+        store
+            .upsert_finding(&mk_finding("f-new", None, "/r3", 900))
+            .unwrap();
+        store
+            .upsert_finding(&mk_finding("f-newest", None, "/r4", 1_100))
+            .unwrap();
+
+        // Also insert 3 rolling requests so count pruning triggers `delete_oldest_non_pinned`.
+        for (id, ts) in [("req-1", 150), ("req-2", 250), ("req-3", 950)] {
+            let evt = redact_http_event(sample_http(id, None, ts, None), 64 * 1024);
+            store.insert_request(&evt).unwrap();
+        }
+
+        let policy = PruningPolicy {
+            max_age_ms: DEFAULT_MAX_AGE_MS,
+            max_events: 1,
+            max_live_bytes: 200 * 1024 * 1024,
+            batch_size: 10,
+        };
+        let report = store.prune(1_200, &policy).unwrap();
+        assert!(report.deleted_by_count >= 4);
+
+        // Old rolling findings <= max pruned request ts (250) were pruned; new & pinned survive.
+        let rolling = store.list_findings(None).unwrap();
+        assert_eq!(rolling.len(), 2);
+        assert!(rolling.iter().any(|f| f.id == "f-new"));
+        assert!(rolling.iter().any(|f| f.id == "f-newest"));
+
+        let pinned = store.list_findings(Some("cap-pinned")).unwrap();
+        assert_eq!(pinned.len(), 1);
+        assert_eq!(pinned[0].id, "f-pinned");
+
+        // Direct `delete_oldest_non_pinned` call prunes remaining event (req-3) + finding <= 950 (f-new),
+        // and a subsequent call with 0 non-pinned events left still prunes `f-newest`.
+        let mut conn = store.conn.lock().unwrap();
+        let deleted_first = delete_oldest_non_pinned(&mut conn, 1).unwrap();
+        assert_eq!(deleted_first, 2); // req-3 (950) + f-new (900)
+        let deleted_second = delete_oldest_non_pinned(&mut conn, 1).unwrap();
+        assert_eq!(deleted_second, 1); // f-newest (1100) with 0 events remaining
+        drop(conn);
+
+        assert!(store.list_findings(None).unwrap().is_empty());
+        assert_eq!(store.list_findings(Some("cap-pinned")).unwrap().len(), 1);
     }
 }

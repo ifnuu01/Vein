@@ -229,7 +229,7 @@ pub fn classify_query_rows(query: &QueryEvent) -> (u64, u64) {
     let Some(rows) = query.rows_affected else {
         return (0, 0);
     };
-    classify_by_ast_fallback(&query.sql_normalized, rows)
+    classify_by_ast_fallback(query, rows)
 }
 
 fn classify_single_command_tag(tag: &str, sql_normalized: &str) -> Option<(u64, u64)> {
@@ -262,9 +262,21 @@ fn classify_single_command_tag(tag: &str, sql_normalized: &str) -> Option<(u64, 
     }
 }
 
-fn classify_by_ast_fallback(sql_normalized: &str, rows: u64) -> (u64, u64) {
-    let Some(facts) = extract_sql_facts(sql_normalized) else {
+fn classify_by_ast_fallback(query: &QueryEvent, rows: u64) -> (u64, u64) {
+    if query.parse_failed {
         return (0, 0);
+    }
+    let cached = query.meta.sql_facts.as_ref();
+    let owned;
+    let facts = match cached {
+        Some(f) => f,
+        None => {
+            let Some(parsed) = extract_sql_facts(&query.sql_normalized) else {
+                return (0, 0);
+            };
+            owned = parsed;
+            &owned
+        }
     };
     match facts.kind {
         StatementKind::Select => (rows, 0),

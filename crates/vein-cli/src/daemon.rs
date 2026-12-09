@@ -36,7 +36,7 @@ use vein_core::correlate::CorrelationConfig;
 use vein_core::event::{
     Capture, ConnectionStateEvent, EventSink, HttpEvent, QueryEvent, SinkError,
 };
-use vein_core::redact::{redact_http_event, redact_query_event};
+use vein_core::redact::{redact_http_event, redact_query_event, redact_url_credentials};
 use vein_core::sql::SqlAnalyzer;
 use vein_store::{PruningPolicy, SqliteStore, Store, StoreError};
 
@@ -390,7 +390,7 @@ pub async fn start_daemon(options: DaemonOptions) -> Result<StartOutcome, Daemon
         upstream_app: workspace.config.upstream.app.clone(),
         route_rules: workspace.config.routes.normalize.clone(),
         max_body_bytes: workspace.config.limits.max_body_bytes,
-        noise_filter: vein_core::route::NoiseFilter::default(),
+        noise_filter: vein_core::route::NoiseFilter::from(&workspace.config.noise),
         event_channel_capacity: vein_http::DEFAULT_EVENT_CHANNEL_CAPACITY,
         redaction_mode: vein_http::RedactionMode::DelegatedToSink,
     };
@@ -704,8 +704,20 @@ async fn handle_status(State(state): State<ApiState>) -> Response {
         workspace_id: state.info.workspace_id.clone(),
         ports: state.info.ports,
         started_at: state.info.started_at.clone(),
-        upstream_app: state.workspace.config.upstream.app.clone(),
-        upstream_postgres: state.workspace.config.upstream.postgres.clone(),
+        upstream_app: state
+            .workspace
+            .config
+            .upstream
+            .app
+            .as_deref()
+            .map(redact_url_credentials),
+        upstream_postgres: state
+            .workspace
+            .config
+            .upstream
+            .postgres
+            .as_deref()
+            .map(redact_url_credentials),
         upstream_tls: state.workspace.config.upstream.tls,
         active_capture,
         rolling_buffer_events: stats.rolling_event_count,

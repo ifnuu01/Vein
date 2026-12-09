@@ -3,10 +3,11 @@
 
 use crate::config::VeinConfig;
 use crate::event::{Attribution, Finding, QueryEvent, RuleClass};
-use crate::sql::{SqlFacts, StatementKind};
+use crate::sql::{SqlFacts, StatementKind, extract_sql_facts};
 use crate::view::{CandidateScore, RequestView, WindowView, classify_query_rows};
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
+use std::borrow::Cow;
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -114,6 +115,21 @@ pub(super) fn is_non_ignored_write_query(
     }
     let (_, rows_written) = classify_query_rows(query);
     rows_written > 0
+}
+
+/// Returns cached AST facts from `query.meta.sql_facts` when available,
+/// falling back to `extract_sql_facts(&query.sql_normalized)` only when `None`.
+///
+/// Queries marked `parse_failed = true` always return `None` without guessing.
+#[must_use]
+pub(super) fn resolve_query_facts(query: &QueryEvent) -> Option<Cow<'_, SqlFacts>> {
+    if query.parse_failed {
+        return None;
+    }
+    if let Some(facts) = query.meta.sql_facts.as_ref() {
+        return Some(Cow::Borrowed(facts));
+    }
+    extract_sql_facts(&query.sql_normalized).map(Cow::Owned)
 }
 
 #[must_use]

@@ -3,11 +3,11 @@
 use super::WindowRule;
 use super::common::{
     FindingInput, TrackedFinding, TxControlKind, all_tables_ignored, build_finding,
-    is_tx_control_sql,
+    is_tx_control_sql, resolve_query_facts,
 };
 use crate::config::VeinConfig;
 use crate::event::{Attribution, Finding, QueryEvent, RuleClass};
-use crate::sql::{StatementKind, extract_sql_facts};
+use crate::sql::StatementKind;
 use crate::view::WindowView;
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -96,8 +96,7 @@ fn is_skipped_query(q: &QueryEvent, config: &VeinConfig) -> bool {
     if is_tx_control_sql(&q.sql_normalized) != TxControlKind::None {
         return true;
     }
-    if !q.parse_failed
-        && let Some(facts) = extract_sql_facts(&q.sql_normalized)
+    if let Some(facts) = resolve_query_facts(q)
         && all_tables_ignored(&facts.tables, config)
     {
         return true;
@@ -163,10 +162,7 @@ fn build_burst_finding(burst: &[&QueryEvent], route: &str) -> Option<TrackedFind
     let connections: BTreeSet<&str> = burst.iter().map(|q| q.connection_id.as_str()).collect();
     let conn_vec: Vec<&str> = connections.into_iter().collect();
 
-    let is_insert = (!first.parse_failed)
-        .then(|| extract_sql_facts(&first.sql_normalized))
-        .flatten()
-        .is_some_and(|f| f.kind == StatementKind::Insert)
+    let is_insert = resolve_query_facts(first).is_some_and(|f| f.kind == StatementKind::Insert)
         || first
             .sql_normalized
             .trim_start()

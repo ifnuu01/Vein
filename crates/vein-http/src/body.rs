@@ -18,7 +18,7 @@ pub struct RequestCaptureSlot {
 
 enum RequestCaptureState {
     Active(BodyCapture),
-    Finished(CapturedBody),
+    Finished(Box<CapturedBody>),
 }
 
 impl RequestCaptureSlot {
@@ -47,16 +47,16 @@ impl RequestCaptureSlot {
             };
         };
 
-        let placeholder = RequestCaptureState::Finished(CapturedBody {
+        let placeholder = RequestCaptureState::Finished(Box::new(CapturedBody {
             preview: None,
             meta: Default::default(),
-        });
+        }));
         let prev = std::mem::replace(&mut *guard, placeholder);
         let finished = match prev {
-            RequestCaptureState::Active(capture) => capture.finish(),
+            RequestCaptureState::Active(capture) => Box::new(capture.finish()),
             RequestCaptureState::Finished(body) => body,
         };
-        let cloned = finished.clone();
+        let cloned = (*finished).clone();
         *guard = RequestCaptureState::Finished(finished);
         cloned
     }

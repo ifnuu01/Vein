@@ -60,6 +60,8 @@ pub struct VeinConfig {
     pub rules: RulesConfig,
     #[serde(default)]
     pub limits: LimitsConfig,
+    #[serde(default)]
+    pub noise: NoiseConfig,
 }
 
 impl Default for VeinConfig {
@@ -75,6 +77,7 @@ impl Default for VeinConfig {
             allow: AllowConfig::default(),
             rules: RulesConfig::default(),
             limits: LimitsConfig::default(),
+            noise: NoiseConfig::default(),
         }
     }
 }
@@ -213,6 +216,32 @@ impl Default for LimitsConfig {
             max_body_bytes: DEFAULT_MAX_BODY_BYTES,
         }
     }
+}
+
+/// Dev-server noise filtering toggles (`vein.yml` `noise:` section).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NoiseConfig {
+    #[serde(default = "default_true")]
+    pub hmr: bool,
+    #[serde(default = "default_true")]
+    pub static_assets: bool,
+    #[serde(default = "default_true")]
+    pub next_static: bool,
+}
+
+impl Default for NoiseConfig {
+    fn default() -> Self {
+        Self {
+            hmr: true,
+            static_assets: true,
+            next_static: true,
+        }
+    }
+}
+
+const fn default_true() -> bool {
+    true
 }
 
 fn default_ignore_tables() -> Vec<String> {
@@ -470,6 +499,32 @@ rules:
             msg.contains("unknown-rule-id"),
             "expected rule id in: {msg}"
         );
+        assert!(msg.contains("line 2"), "expected line number in: {msg}");
+    }
+
+    #[test]
+    fn parses_noise_toggles_with_defaults_and_rejects_unknown_noise_fields() {
+        let defaults = VeinConfig::from_yaml_str("").unwrap();
+        assert!(defaults.noise.hmr);
+        assert!(defaults.noise.static_assets);
+        assert!(defaults.noise.next_static);
+
+        let partial = VeinConfig::from_yaml_str("noise:\n  hmr: false\n").unwrap();
+        assert!(!partial.noise.hmr);
+        assert!(partial.noise.static_assets);
+        assert!(partial.noise.next_static);
+
+        let all_false = VeinConfig::from_yaml_str(
+            "noise:\n  hmr: false\n  static_assets: false\n  next_static: false\n",
+        )
+        .unwrap();
+        assert!(!all_false.noise.hmr);
+        assert!(!all_false.noise.static_assets);
+        assert!(!all_false.noise.next_static);
+
+        let unknown = VeinConfig::from_yaml_str("noise:\n  custom_toggle: false\n").unwrap_err();
+        let msg = unknown.to_string();
+        assert!(msg.contains("custom_toggle"), "expected key in: {msg}");
         assert!(msg.contains("line 2"), "expected line number in: {msg}");
     }
 }
