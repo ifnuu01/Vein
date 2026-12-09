@@ -4,6 +4,7 @@
 //! All functions in this module are pure and OS-independent.
 
 mod commenter;
+mod ddl;
 mod expr;
 mod facts;
 mod fingerprint;

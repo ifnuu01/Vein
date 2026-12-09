@@ -1,6 +1,8 @@
 //! `vein compare <before> <after> [--json]` CLI command and human-readable formatter.
 
-use crate::capture::{build_cli_client, existing_db_path, parse_api_response, resolve_live_daemon};
+use crate::capture::{
+    build_cli_client, existing_db_path, parse_api_response, resolve_live_daemon_async,
+};
 use reqwest::header::AUTHORIZATION;
 use std::path::Path;
 use vein_core::compare::{CompareOutput, RoutePresence, compare_captures};
@@ -13,7 +15,7 @@ pub async fn run_compare_command(
     after: &str,
     json_out: bool,
 ) -> Result<String, String> {
-    let diff = if let Some(info) = resolve_live_daemon(start_dir) {
+    let diff = if let Some(info) = resolve_live_daemon_async(start_dir).await {
         let client = build_cli_client()?;
         let url = format!("http://127.0.0.1:{}/api/compare", info.ports.ui);
         let resp = client
@@ -40,10 +42,11 @@ async fn compare_offline(
     before_id: String,
     after_id: String,
 ) -> Result<CompareOutput, String> {
-    let Some(db_path) = existing_db_path(start_dir) else {
-        return Err("no `.vein/vein.db` found in workspace".to_owned());
-    };
+    let start_dir_owned = start_dir.to_path_buf();
     tokio::task::spawn_blocking(move || {
+        let Some(db_path) = existing_db_path(&start_dir_owned) else {
+            return Err("no `.vein/vein.db` found in workspace".to_owned());
+        };
         let store = SqliteStore::open(&db_path).map_err(|e| e.to_string())?;
         let before_snap = store
             .load_capture_snapshot(&before_id)

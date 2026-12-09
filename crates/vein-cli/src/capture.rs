@@ -4,7 +4,9 @@
 mod cli;
 
 pub use cli::{CaptureCommand, run_capture_command};
-pub(crate) use cli::{build_cli_client, existing_db_path, parse_api_response, resolve_live_daemon};
+pub(crate) use cli::{
+    build_cli_client, existing_db_path, parse_api_response, resolve_live_daemon_async,
+};
 
 use crate::settlement::{SettlementError, SettlementHandle};
 use crate::workspace::random_hex;

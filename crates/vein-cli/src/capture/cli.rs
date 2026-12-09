@@ -61,7 +61,7 @@ struct ApiErrorBody {
 pub async fn run_capture_command(start_dir: &Path, cmd: CaptureCommand) -> Result<String, String> {
     match cmd {
         CaptureCommand::Start { label, timeout } => {
-            let info = require_live_daemon(start_dir)?;
+            let info = require_live_daemon_async(start_dir).await?;
             let client = build_cli_client()?;
             let url = format!("http://127.0.0.1:{}/api/captures/start", info.ports.ui);
             let resp = client
@@ -85,7 +85,7 @@ pub async fn run_capture_command(start_dir: &Path, cmd: CaptureCommand) -> Resul
             Ok(out)
         }
         CaptureCommand::Stop => {
-            let info = require_live_daemon(start_dir)?;
+            let info = require_live_daemon_async(start_dir).await?;
             let client = build_cli_client()?;
             let url = format!("http://127.0.0.1:{}/api/captures/stop", info.ports.ui);
             let resp = client
@@ -99,7 +99,7 @@ pub async fn run_capture_command(start_dir: &Path, cmd: CaptureCommand) -> Resul
         }
         CaptureCommand::List { limit, json } => {
             let bounded_limit = limit.clamp(1, 200);
-            let captures = if let Some(info) = resolve_live_daemon(start_dir) {
+            let captures = if let Some(info) = resolve_live_daemon_async(start_dir).await {
                 let client = build_cli_client()?;
                 let url = format!(
                     "http://127.0.0.1:{}/api/captures?limit={bounded_limit}",
@@ -124,7 +124,7 @@ pub async fn run_capture_command(start_dir: &Path, cmd: CaptureCommand) -> Resul
         }
         CaptureCommand::Pin { id, unpin } => {
             let pinned = !unpin;
-            let updated = if let Some(info) = resolve_live_daemon(start_dir) {
+            let updated = if let Some(info) = resolve_live_daemon_async(start_dir).await {
                 let client = build_cli_client()?;
                 let url = format!("http://127.0.0.1:{}/api/captures/{id}/pin", info.ports.ui);
                 let resp = client
@@ -195,6 +195,21 @@ pub(crate) async fn parse_api_response<T: for<'de> Deserialize<'de>>(
     Err(format!("daemon returned HTTP {status}: {body}"))
 }
 
+pub(crate) async fn resolve_live_daemon_async(start_dir: &Path) -> Option<DaemonInfo> {
+    let start_dir_owned = start_dir.to_path_buf();
+    tokio::task::spawn_blocking(move || resolve_live_daemon(&start_dir_owned))
+        .await
+        .ok()
+        .flatten()
+}
+
+pub(crate) async fn require_live_daemon_async(start_dir: &Path) -> Result<DaemonInfo, String> {
+    let start_dir_owned = start_dir.to_path_buf();
+    tokio::task::spawn_blocking(move || require_live_daemon(&start_dir_owned))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 pub(crate) fn existing_db_path(start_dir: &Path) -> Option<PathBuf> {
     let vein_dir = Workspace::find_existing(start_dir)?;
     let db = vein_dir.join("vein.db");
@@ -202,10 +217,11 @@ pub(crate) fn existing_db_path(start_dir: &Path) -> Option<PathBuf> {
 }
 
 async fn list_captures_offline(start_dir: &Path, limit: usize) -> Result<Vec<Capture>, String> {
-    let Some(db_path) = existing_db_path(start_dir) else {
-        return Ok(Vec::new());
-    };
+    let start_dir_owned = start_dir.to_path_buf();
     tokio::task::spawn_blocking(move || {
+        let Some(db_path) = existing_db_path(&start_dir_owned) else {
+            return Ok(Vec::new());
+        };
         let store = SqliteStore::open(&db_path).map_err(|e| e.to_string())?;
         store.list_captures(limit).map_err(|e| e.to_string())
     })
@@ -218,12 +234,13 @@ async fn pin_capture_offline(
     capture_id: String,
     pinned: bool,
 ) -> Result<Capture, String> {
-    let Some(db_path) = existing_db_path(start_dir) else {
-        return Err(format!(
-            "capture `{capture_id}` not found (no .vein/vein.db)"
-        ));
-    };
+    let start_dir_owned = start_dir.to_path_buf();
     tokio::task::spawn_blocking(move || {
+        let Some(db_path) = existing_db_path(&start_dir_owned) else {
+            return Err(format!(
+                "capture `{capture_id}` not found (no .vein/vein.db)"
+            ));
+        };
         let store = SqliteStore::open(&db_path).map_err(|e| e.to_string())?;
         let found = store
             .set_capture_pinned(&capture_id, pinned)
