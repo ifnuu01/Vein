@@ -7,8 +7,7 @@ use std::collections::BTreeMap;
 use vein_core::compare::{CompareOutput, FindingDiffItem, RouteComparison};
 use vein_core::event::{Attribution, Finding, QueryEvent, RedactionTarget, RuleClass};
 use vein_core::redact::{
-    REDACTED, headers as redact_headers, json_body as redact_json_body,
-    query_string as redact_query_string,
+    headers as redact_headers, json_body as redact_json_body, query_string as redact_query_string,
 };
 use vein_core::view::{RequestAggregates, TwinMetadata};
 
@@ -506,34 +505,6 @@ fn scrub_path(path: &str) -> String {
         truncate_utf8(&format!("{base}?{redacted_qs}"), 200)
     } else {
         truncate_utf8(path, 200)
-    }
-}
-
-/// Redacts userinfo passwords and sensitive query params in upstream URLs (e.g. Postgres DSNs).
-#[must_use]
-pub fn redact_url_credentials(raw: &str) -> String {
-    let (base, maybe_qs) = match raw.split_once('?') {
-        Some((b, q)) => (b, Some(redact_query_string(q).0)),
-        None => (raw, None),
-    };
-
-    let redacted_base = if let Some((scheme, rest)) = base.split_once("://") {
-        if let Some((userinfo, host_part)) = rest.split_once('@') {
-            if let Some((user, _pass)) = userinfo.split_once(':') {
-                format!("{scheme}://{user}:{REDACTED}@{host_part}")
-            } else {
-                base.to_owned()
-            }
-        } else {
-            base.to_owned()
-        }
-    } else {
-        base.to_owned()
-    };
-
-    match maybe_qs {
-        Some(qs) => format!("{redacted_base}?{qs}"),
-        None => redacted_base,
     }
 }
 

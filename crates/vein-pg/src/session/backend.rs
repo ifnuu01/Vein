@@ -241,7 +241,11 @@ impl PgSession {
                     end_ts_ms: ts_ms,
                     duration_ms: non_negative_duration_ms(parsed.ts_ms, ts_ms),
                     traceparent: parsed.traceparent,
-                    meta: IngestMeta::default(),
+                    meta: IngestMeta {
+                        sql_facts: parsed.sql_facts,
+                        sqlcommenter: parsed.sqlcommenter,
+                        ..IngestMeta::default()
+                    },
                 })
             }
         }
@@ -326,6 +330,8 @@ impl PgSession {
         let meta = IngestMeta {
             body_bytes: simple.copy_bytes_in.saturating_add(simple.copy_bytes_out),
             params_hmac: simple.params_hmac,
+            sql_facts: simple.sql_facts,
+            sqlcommenter: simple.sqlcommenter,
             ..IngestMeta::default()
         };
 
@@ -366,6 +372,8 @@ impl PgSession {
         let meta = IngestMeta {
             body_bytes: ext.copy_bytes_in.saturating_add(ext.copy_bytes_out),
             params_hmac: ext.params_hmac,
+            sql_facts: ext.sql_facts,
+            sqlcommenter: ext.sqlcommenter,
             ..IngestMeta::default()
         };
 

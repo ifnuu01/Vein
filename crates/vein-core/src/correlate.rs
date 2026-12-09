@@ -54,6 +54,7 @@ impl CorrelationConfig {
     pub fn from_vein_config(config: &VeinConfig) -> Self {
         Self {
             route_rules: config.routes.normalize.clone(),
+            noise_filter: NoiseFilter::from(&config.noise),
             ..Self::default()
         }
     }

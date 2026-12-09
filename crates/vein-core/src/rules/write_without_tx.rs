@@ -3,11 +3,11 @@
 use super::RequestRule;
 use super::common::{
     FindingInput, TrackedFinding, TxControlKind, build_finding, is_tx_control_sql,
-    non_ignored_write_tables, normalize_table_name, sorted_effective_queries,
+    non_ignored_write_tables, normalize_table_name, resolve_query_facts, sorted_effective_queries,
 };
 use crate::config::VeinConfig;
 use crate::event::{Attribution, Finding, RuleClass, TxState};
-use crate::sql::{StatementKind, extract_sql_facts};
+use crate::sql::StatementKind;
 use crate::view::RequestView;
 use serde_json::json;
 use std::collections::BTreeSet;
@@ -38,10 +38,7 @@ impl WriteWithoutTxRule {
             if is_tx_control_sql(&query.sql_normalized) != TxControlKind::None {
                 continue;
             }
-            if query.parse_failed {
-                continue;
-            }
-            let Some(facts) = extract_sql_facts(&query.sql_normalized) else {
+            let Some(facts) = resolve_query_facts(query) else {
                 continue;
             };
             if !matches!(

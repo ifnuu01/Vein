@@ -2,12 +2,12 @@
 
 use super::common::{
     FindingInput, TrackedFinding, all_tables_ignored, build_finding, query_evidence_object,
-    sorted_effective_queries,
+    resolve_query_facts, sorted_effective_queries,
 };
 use super::{RequestRule, WindowRule};
 use crate::config::VeinConfig;
 use crate::event::{Attribution, Finding, QueryEvent, RuleClass};
-use crate::sql::{DdlKind, StatementKind, extract_sql_facts};
+use crate::sql::{DdlKind, StatementKind};
 use crate::view::{RequestView, WindowView};
 use serde_json::json;
 
@@ -24,10 +24,7 @@ impl RuntimeDdlRule {
         route: &str,
         config: &VeinConfig,
     ) -> Option<TrackedFinding> {
-        if query.parse_failed {
-            return None;
-        }
-        let facts = extract_sql_facts(&query.sql_normalized)?;
+        let facts = resolve_query_facts(query)?;
         if facts.kind != StatementKind::Ddl {
             return None;
         }

@@ -18,7 +18,7 @@ use std::sync::{Arc, LazyLock};
 use thiserror::Error;
 use tracing::debug;
 use vein_core::event::{ConnectionStateEvent, QueryEvent, TxState};
-use vein_core::sql::SqlAnalyzer;
+use vein_core::sql::{SqlAnalyzer, SqlCommenter, SqlFacts};
 
 pub(super) const MAX_PREPARED_STATEMENTS: usize = 4_096;
 pub(super) const MAX_PORTALS: usize = 4_096;
@@ -99,6 +99,8 @@ pub struct PreparedStatement {
     pub parse_failed: bool,
     pub traceparent: Option<String>,
     pub param_types: Option<Vec<u32>>,
+    pub sql_facts: Option<SqlFacts>,
+    pub sqlcommenter: Option<SqlCommenter>,
 }
 
 #[derive(Debug, Clone)]
@@ -109,6 +111,8 @@ pub(super) struct BoundPortal {
     pub(super) parse_failed: bool,
     pub(super) traceparent: Option<String>,
     pub(super) param_types: Option<Vec<u32>>,
+    pub(super) sql_facts: Option<SqlFacts>,
+    pub(super) sqlcommenter: Option<SqlCommenter>,
     pub(super) param_count: usize,
     pub(super) params_hmac: Option<String>,
 }
@@ -119,6 +123,8 @@ pub(super) struct PendingSimple {
     pub(super) sql_fingerprint: String,
     pub(super) parse_failed: bool,
     pub(super) traceparent: Option<String>,
+    pub(super) sql_facts: Option<SqlFacts>,
+    pub(super) sqlcommenter: Option<SqlCommenter>,
     pub(super) params_hmac: Option<String>,
     pub(super) start_ts_ms: i64,
     pub(super) command_tags: Vec<String>,
@@ -136,6 +142,8 @@ pub(super) struct PendingExtended {
     pub(super) parse_failed: bool,
     pub(super) traceparent: Option<String>,
     pub(super) param_types: Option<Vec<u32>>,
+    pub(super) sql_facts: Option<SqlFacts>,
+    pub(super) sqlcommenter: Option<SqlCommenter>,
     pub(super) param_count: usize,
     pub(super) params_hmac: Option<String>,
     pub(super) start_ts_ms: i64,
@@ -158,6 +166,8 @@ pub(super) struct LastParsedInBatch {
     pub(super) parse_failed: bool,
     pub(super) traceparent: Option<String>,
     pub(super) param_types: Option<Vec<u32>>,
+    pub(super) sql_facts: Option<SqlFacts>,
+    pub(super) sqlcommenter: Option<SqlCommenter>,
     pub(super) ts_ms: i64,
 }
 

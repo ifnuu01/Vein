@@ -2,12 +2,12 @@
 
 use super::common::{
     FindingInput, TrackedFinding, TxControlKind, all_tables_ignored, build_finding,
-    is_tx_control_sql, query_evidence_object, sorted_effective_queries,
+    is_tx_control_sql, query_evidence_object, resolve_query_facts, sorted_effective_queries,
 };
 use super::{RequestRule, WindowRule};
 use crate::config::VeinConfig;
 use crate::event::{Attribution, Finding, QueryEvent, RuleClass};
-use crate::sql::{StatementKind, extract_sql_facts};
+use crate::sql::StatementKind;
 use crate::view::{RequestView, WindowView, classify_query_rows};
 use serde_json::json;
 
@@ -28,9 +28,7 @@ impl MassWriteRule {
             return None;
         }
 
-        let facts = (!query.parse_failed)
-            .then(|| extract_sql_facts(&query.sql_normalized))
-            .flatten();
+        let facts = resolve_query_facts(query);
 
         if let Some(f) = facts.as_ref()
             && (all_tables_ignored(&f.write_tables, config)

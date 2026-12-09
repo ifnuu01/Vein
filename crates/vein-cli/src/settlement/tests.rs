@@ -121,14 +121,16 @@ async fn periodic_pass_respects_500ms_grace_window_while_flush_settles_pending()
     assert!(!settled_before);
 
     // Explicit `flush()` waits out remaining grace window (~450 ms) and settles everything pending.
+    // Use a long periodic tick so background ticks cannot race `flush()` under parallel test load.
     let observer = Arc::new(RecordingObserver::default());
     let (shutdown_tx, shutdown_rx) = watch::channel(false);
-    let (handle, join) = spawn_settlement_loop_with_options(
+    let (handle, join) = spawn_settlement_loop_with_tick(
         Arc::clone(&store),
         SettlementOptions {
             correlation: CorrelationConfig::default(),
             observer: Some(Arc::clone(&observer) as Arc<dyn SettlementObserver>),
         },
+        Duration::from_secs(60),
         shutdown_rx,
     );
 
@@ -168,12 +170,13 @@ async fn late_arriving_query_triggers_idempotent_resettle_of_affected_request() 
 
     let observer = Arc::new(RecordingObserver::default());
     let (shutdown_tx, shutdown_rx) = watch::channel(false);
-    let (handle, join) = spawn_settlement_loop_with_options(
+    let (handle, join) = spawn_settlement_loop_with_tick(
         Arc::clone(&store),
         SettlementOptions {
             correlation: CorrelationConfig::default(),
             observer: Some(Arc::clone(&observer) as Arc<dyn SettlementObserver>),
         },
+        Duration::from_secs(60),
         shutdown_rx,
     );
 
@@ -278,12 +281,13 @@ async fn settlement_persists_twins_and_delivers_window_view_with_background_and_
 
     let observer = Arc::new(RecordingObserver::default());
     let (shutdown_tx, shutdown_rx) = watch::channel(false);
-    let (handle, join) = spawn_settlement_loop_with_options(
+    let (handle, join) = spawn_settlement_loop_with_tick(
         Arc::clone(&store),
         SettlementOptions {
             correlation: CorrelationConfig::default(),
             observer: Some(Arc::clone(&observer) as Arc<dyn SettlementObserver>),
         },
+        Duration::from_secs(60),
         shutdown_rx,
     );
 

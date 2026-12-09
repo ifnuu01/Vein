@@ -112,11 +112,15 @@ impl PgSession {
         });
 
         if self.pending.len() < MAX_PENDING_OPS {
+            let traceparent = analysis.commenter.traceparent().map(str::to_owned);
+            let sqlcommenter = (!analysis.commenter.is_empty()).then_some(analysis.commenter);
             self.pending.push_back(PendingOp::Simple(PendingSimple {
                 sql_normalized: analysis.sql_normalized,
                 sql_fingerprint: analysis.sql_fingerprint,
                 parse_failed: analysis.parse_failed,
-                traceparent: analysis.commenter.traceparent().map(str::to_owned),
+                traceparent,
+                sql_facts: analysis.facts,
+                sqlcommenter,
                 params_hmac,
                 start_ts_ms: ts_ms,
                 command_tags: Vec::new(),
@@ -142,6 +146,7 @@ impl PgSession {
             Some(param_type_oids)
         };
         let traceparent = analysis.commenter.traceparent().map(str::to_owned);
+        let sqlcommenter = (!analysis.commenter.is_empty()).then_some(analysis.commenter);
 
         let prepared = PreparedStatement {
             name: statement.clone(),
@@ -150,6 +155,8 @@ impl PgSession {
             parse_failed: analysis.parse_failed,
             traceparent: traceparent.clone(),
             param_types: param_types.clone(),
+            sql_facts: analysis.facts.clone(),
+            sqlcommenter: sqlcommenter.clone(),
         };
 
         self.insert_statement(statement, prepared);
@@ -159,6 +166,8 @@ impl PgSession {
             parse_failed: analysis.parse_failed,
             traceparent,
             param_types,
+            sql_facts: analysis.facts,
+            sqlcommenter,
             ts_ms,
         });
     }
@@ -179,6 +188,8 @@ impl PgSession {
                 parse_failed: stmt.parse_failed,
                 traceparent: stmt.traceparent.clone(),
                 param_types: stmt.param_types.clone(),
+                sql_facts: stmt.sql_facts.clone(),
+                sqlcommenter: stmt.sqlcommenter.clone(),
                 param_count: params.len(),
                 params_hmac,
             },
@@ -195,6 +206,8 @@ impl PgSession {
                     parse_failed: true,
                     traceparent: None,
                     param_types: None,
+                    sql_facts: None,
+                    sqlcommenter: None,
                     param_count: params.len(),
                     params_hmac,
                 }
@@ -213,6 +226,8 @@ impl PgSession {
                 parse_failed: bound.parse_failed,
                 traceparent: bound.traceparent.clone(),
                 param_types: bound.param_types.clone(),
+                sql_facts: bound.sql_facts.clone(),
+                sqlcommenter: bound.sqlcommenter.clone(),
                 param_count: bound.param_count,
                 params_hmac: bound.params_hmac.clone(),
                 start_ts_ms: ts_ms,
@@ -233,6 +248,8 @@ impl PgSession {
                     parse_failed: true,
                     traceparent: None,
                     param_types: None,
+                    sql_facts: None,
+                    sqlcommenter: None,
                     param_count: 0,
                     params_hmac: None,
                     start_ts_ms: ts_ms,

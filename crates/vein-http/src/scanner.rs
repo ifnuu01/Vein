@@ -195,8 +195,7 @@ impl JsonStreamScanner {
             field_sizes: sized,
             body_bytes: self.total_body_bytes,
             scan_truncated: self.scan_truncated,
-            redaction_report: Default::default(),
-            params_hmac: None,
+            ..IngestMeta::default()
         }
     }
 
