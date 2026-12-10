@@ -1,0 +1,172 @@
+/**
+ * C2: connection waterfall. Queries -> one lane per Postgres connection, one tick per query at its
+ * real time position, gaps between DB work = app time, transaction state per tick.
+ *
+ * - Lanes are numbered `PG conn-1..N` by the time of their first query (raw ids like `c3` stay in
+ *   the tooltip), and labelled with their SQL count.
+ * - `repeat` on a tick counts how often its fingerprint runs on that connection, so an N+1 shows
+ *   as a row of ticks sharing one high number.
+ * - DB time is the union of query intervals (parallel connections are not double counted); app
+ *   time is the rest of the window.
+ */
+import type { EnrichedQueryEvent, TxState } from '../api/types';
+
+export type TxMark = 'I' | 'T' | 'E';
+
+export const TX_MARK: Record<TxState, TxMark> = { idle: 'I', in_transaction: 'T', failed: 'E' };
+
+export interface WaterfallTick {
+  queryId: string;
+  requestId: string | null;
+  connectionId: string;
+  start: number;
+  end: number;
+  durationMs: number;
+  /** Offset from the window start, ms. */
+  offsetMs: number;
+  tx: TxMark;
+  fingerprint: string;
+  tables: string[];
+  /** How many queries on this lane share the fingerprint (>1 = repeated, the N+1 signal). */
+  repeat: number;
+  failed: boolean;
+}
+
+export interface WaterfallLane {
+  connectionId: string;
+  /** `PG conn-N · M SQL` */
+  label: string;
+  tooltip: string;
+  ticks: WaterfallTick[];
+}
+
+export interface Interval {
+  start: number;
+  end: number;
+}
+
+export interface WaterfallModel {
+  windowStart: number;
+  windowEnd: number;
+  lanes: WaterfallLane[];
+  dbTimeMs: number;
+  appTimeMs: number;
+  appGaps: Interval[];
+}
+
+export interface WaterfallWindow {
+  start: number;
+  end: number;
+}
+
+/**
+ * @param window the request (or flow step) span; defaults to the span of the queries. Queries
+ *   outside it widen it, so no tick is ever drawn off the axis.
+ */
+export function buildWaterfall(
+  queries: readonly EnrichedQueryEvent[],
+  window?: WaterfallWindow
+): WaterfallModel {
+  const sorted = [...queries].sort((a, b) => a.start_ts_ms - b.start_ts_ms || (a.id < b.id ? -1 : 1));
+  const windowStart = Math.min(window?.start ?? Infinity, ...sorted.map((q) => q.start_ts_ms));
+  const windowEnd = Math.max(window?.end ?? -Infinity, ...sorted.map((q) => q.end_ts_ms));
+  if (sorted.length === 0) {
+    const start = Number.isFinite(windowStart) ? windowStart : 0;
+    const end = Number.isFinite(windowEnd) ? windowEnd : start;
+    return {
+      windowStart: start,
+      windowEnd: end,
+      lanes: [],
+      dbTimeMs: 0,
+      appTimeMs: Math.max(0, end - start),
+      appGaps: end > start ? [{ start, end }] : []
+    };
+  }
+
+  const byConnection = new Map<string, EnrichedQueryEvent[]>();
+  for (const q of sorted) {
+    const list = byConnection.get(q.connection_id) ?? [];
+    list.push(q);
+    byConnection.set(q.connection_id, list);
+  }
+
+  const lanes: WaterfallLane[] = [...byConnection.entries()].map(([connectionId, list], index) => {
+    const repeats = new Map<string, number>();
+    for (const q of list) repeats.set(q.sql_fingerprint, (repeats.get(q.sql_fingerprint) ?? 0) + 1);
+    const n = index + 1;
+    const sql = `${list.length} SQL`;
+    const span = (list.at(-1)?.end_ts_ms ?? 0) - (list[0]?.start_ts_ms ?? 0);
+    return {
+      connectionId,
+      label: `PG conn-${n} · ${sql}`,
+      tooltip: `Koneksi Postgres ${connectionId} · ${sql} · ${span} ms dari query pertama ke terakhir`,
+      ticks: list.map((q) => ({
+        queryId: q.id,
+        requestId: q.request_id,
+        connectionId,
+        start: q.start_ts_ms,
+        end: q.end_ts_ms,
+        durationMs: q.duration_ms,
+        offsetMs: q.start_ts_ms - windowStart,
+        tx: TX_MARK[q.tx_state],
+        fingerprint: q.sql_fingerprint,
+        tables: q.meta.sql_facts?.tables ?? [],
+        repeat: repeats.get(q.sql_fingerprint) ?? 1,
+        failed: q.error_message !== null || q.tx_state === 'failed'
+      }))
+    };
+  });
+
+  const busy = mergeIntervals(sorted.map((q) => ({ start: q.start_ts_ms, end: q.end_ts_ms })));
+  const dbTimeMs = busy.reduce((sum, iv) => sum + (iv.end - iv.start), 0);
+  const appGaps: Interval[] = [];
+  let cursor = windowStart;
+  for (const iv of busy) {
+    if (iv.start > cursor) appGaps.push({ start: cursor, end: iv.start });
+    cursor = Math.max(cursor, iv.end);
+  }
+  if (windowEnd > cursor) appGaps.push({ start: cursor, end: windowEnd });
+
+  return {
+    windowStart,
+    windowEnd,
+    lanes,
+    dbTimeMs,
+    appTimeMs: Math.max(0, windowEnd - windowStart - dbTimeMs),
+    appGaps
+  };
+}
+
+export function mergeIntervals(intervals: readonly Interval[]): Interval[] {
+  const sorted = [...intervals].sort((a, b) => a.start - b.start);
+  const out: Interval[] = [];
+  for (const iv of sorted) {
+    const last = out.at(-1);
+    if (last && iv.start <= last.end) last.end = Math.max(last.end, iv.end);
+    else out.push({ ...iv });
+  }
+  return out;
+}
+
+/** Step Play over a waterfall: every tick in time order is one frame. */
+export interface PlayFrame {
+  index: number;
+  tick: WaterfallTick;
+  laneLabel: string;
+  caption: string;
+}
+
+export function waterfallFrames(model: WaterfallModel): PlayFrame[] {
+  const all = model.lanes.flatMap((lane) => lane.ticks.map((tick) => ({ tick, lane })));
+  all.sort((a, b) => a.tick.start - b.tick.start || (a.tick.queryId < b.tick.queryId ? -1 : 1));
+  return all.map(({ tick, lane }, i) => {
+    const connLabel = lane.label.split(' · ')[0] ?? lane.connectionId;
+    const table = tick.tables[0] ?? 'SQL';
+    return {
+      index: i,
+      tick,
+      laneLabel: connLabel,
+      caption: `Step ${i + 1}/${all.length} · ${connLabel} · ${table} · ${tick.durationMs} ms · Tx ${tick.tx}`
+    };
+  });
+}
