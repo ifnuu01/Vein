@@ -1,18 +1,18 @@
 {
   "active_capture": null,
-  "pid": 34812,
+  "pid": 9952,
   "ports": {
-    "http": 63406,
-    "pg": 63407,
-    "ui": 63408
+    "http": 49845,
+    "pg": 49846,
+    "ui": 49847
   },
   "rolling_buffer_events": 12,
   "rolling_buffer_live_bytes": 163840,
   "sql_parse_failure_count": 0,
-  "started_at": "2026-12-10T12:32:16.872858500+00:00",
+  "started_at": "2026-12-10T13:53:22.752051600+00:00",
   "upstream_app": null,
   "upstream_postgres": null,
   "upstream_tls": "auto",
   "version": "0.1.0",
-  "workspace_id": "cc95e39cc8ec77d3"
+  "workspace_id": "04df2533bdfd5475"
 }

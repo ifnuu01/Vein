@@ -7,7 +7,7 @@
     extractTokenFromUrl,
     stripTokenFromUrl
   } from './lib/api/client';
-  import type { Capture, DaemonStatusResponse, Finding } from './lib/api/types';
+  import type { CaptureListItem, DaemonStatusResponse, Finding } from './lib/api/types';
   import AuthGate from './lib/components/AuthGate.svelte';
   import TopHud, { type UiTheme, type WorkspaceTab } from './lib/components/TopHud.svelte';
   import {
@@ -34,7 +34,7 @@
   let connectionError = $state<string | null>(null);
 
   let status = $state<DaemonStatusResponse | null>(null);
-  let captures = $state<Capture[]>([]);
+  let captures = $state<CaptureListItem[]>([]);
   let scope = $state<Scope>({ kind: 'rolling' });
   let scopeTouched = $state(false);
   let navState = $state<NavState>(initialNav());

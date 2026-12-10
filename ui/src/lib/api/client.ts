@@ -1,5 +1,6 @@
 import type {
   Capture,
+  CaptureListItem,
   FeatureFlow,
   CompareOutput,
   DaemonStatusResponse,
@@ -102,8 +103,8 @@ export const apiClient = {
     const qs = captureId ? `?capture_id=${encodeURIComponent(captureId)}` : '';
     return requestJson<WorkspaceMap>(`/api/map${qs}`);
   },
-  getCaptures(): Promise<Capture[]> {
-    return requestJson<Capture[]>('/api/captures?limit=50');
+  getCaptures(): Promise<CaptureListItem[]> {
+    return requestJson<CaptureListItem[]>('/api/captures?limit=50');
   },
   compareCaptures(before: string, after: string): Promise<CompareOutput> {
     const params = new URLSearchParams({ before, after });

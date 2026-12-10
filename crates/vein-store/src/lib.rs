@@ -175,6 +175,15 @@ pub struct RouteLoadSummary {
     pub max_duration_ms: u64,
 }
 
+/// Request and finding totals of one capture, for the capture list (`GET /api/captures`).
+/// `request_count` counts every request recorded in the capture, the same set compare and
+/// `capture_summary` count; `findings_count` counts finding rows of that capture.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CaptureCounts {
+    pub request_count: u64,
+    pub findings_count: u64,
+}
+
 /// Concise capture summary returned by `stop_capture`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CaptureSummary {
@@ -231,6 +240,11 @@ pub trait Store: Send + Sync {
     fn upsert_flow(&self, flow: &UpsertFeatureFlow) -> Result<FeatureFlowRecord, StoreError>;
     fn delete_flow(&self, id: &str) -> Result<bool, StoreError>;
     fn capture_summary(&self, capture_id: &str) -> Result<Option<CaptureSummary>, StoreError>;
+    /// Totals for many captures in two grouped queries; captures without rows are absent.
+    fn capture_counts(
+        &self,
+        capture_ids: &[String],
+    ) -> Result<std::collections::HashMap<String, CaptureCounts>, StoreError>;
     fn load_capture_snapshot(
         &self,
         capture_id: &str,

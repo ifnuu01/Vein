@@ -82,17 +82,17 @@
     {
       "from": "table:inventory",
       "kind": "table_finding",
-      "to": "d36313c1d2b0f6b027a83dbd"
+      "to": "9662398897d97ff3f04a9685"
     },
     {
       "from": "table:orders",
       "kind": "table_finding",
-      "to": "fe2a7d7f1fb4d664597107fe"
+      "to": "30bbd8af30debc894733e75f"
     },
     {
       "from": "table:products",
       "kind": "table_finding",
-      "to": "c9ca621af2dcc636899275e0"
+      "to": "ec6e25248dd09caea575e27e"
     }
   ],
   "endpoints": [
@@ -162,7 +162,7 @@
       "attribution": "exact",
       "class": "critical",
       "endpoint": "POST /api/orders",
-      "id": "d36313c1d2b0f6b027a83dbd",
+      "id": "9662398897d97ff3f04a9685",
       "occurrences": 1,
       "rule_id": "mass-write",
       "sql_fingerprint": "UPDATE inventory SET reserved_qty = $1",
@@ -172,7 +172,7 @@
       "attribution": "exact",
       "class": "performance",
       "endpoint": "GET /api/reports/export",
-      "id": "fe2a7d7f1fb4d664597107fe",
+      "id": "30bbd8af30debc894733e75f",
       "occurrences": 1,
       "rule_id": "slow-db",
       "sql_fingerprint": "SELECT * FROM orders WHERE created_at > $1 LIMIT 1000",
@@ -182,7 +182,7 @@
       "attribution": "exact",
       "class": "performance",
       "endpoint": "GET /api/products",
-      "id": "c9ca621af2dcc636899275e0",
+      "id": "ec6e25248dd09caea575e27e",
       "occurrences": 1,
       "rule_id": "n-plus-one",
       "sql_fingerprint": "SELECT id, name, price FROM products WHERE id = $1",

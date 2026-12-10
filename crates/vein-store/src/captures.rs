@@ -278,6 +278,38 @@ pub(crate) fn get_request_detail(
     }))
 }
 
+pub(crate) fn capture_counts(
+    conn: &Connection,
+    capture_ids: &[String],
+) -> Result<std::collections::HashMap<String, crate::CaptureCounts>, StoreError> {
+    let mut out: std::collections::HashMap<String, crate::CaptureCounts> =
+        std::collections::HashMap::new();
+    if capture_ids.is_empty() {
+        return Ok(out);
+    }
+    let placeholders = vec!["?"; capture_ids.len()].join(", ");
+    for (table, is_requests) in [("requests", true), ("findings", false)] {
+        let sql = format!(
+            "SELECT capture_id, COUNT(*) FROM {table}
+             WHERE capture_id IN ({placeholders})
+             GROUP BY capture_id"
+        );
+        let mut stmt = conn.prepare(&sql)?;
+        let mut rows = stmt.query(rusqlite::params_from_iter(capture_ids.iter()))?;
+        while let Some(row) = rows.next()? {
+            let id: String = row.get(0)?;
+            let count = u64::try_from(row.get::<_, i64>(1)?.max(0))?;
+            let entry = out.entry(id).or_default();
+            if is_requests {
+                entry.request_count = count;
+            } else {
+                entry.findings_count = count;
+            }
+        }
+    }
+    Ok(out)
+}
+
 pub(crate) fn capture_summary(
     conn: &Connection,
     capture_id: &str,
