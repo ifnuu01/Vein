@@ -2,6 +2,7 @@ import type {
   Capture,
   CaptureListItem,
   FeatureFlow,
+  FlowWrite,
   CompareOutput,
   DaemonStatusResponse,
   Finding,
@@ -139,6 +140,23 @@ export const apiClient = {
   },
   getFlows(): Promise<FeatureFlow[]> {
     return requestJson<FeatureFlow[]>('/api/flows');
+  },
+  getFlow(id: string): Promise<FeatureFlow> {
+    return requestJson<FeatureFlow>(`/api/flows/${encodeURIComponent(id)}`);
+  },
+  /**
+   * Creates or replaces a flow (`PUT` is an upsert: a new manual flow uses a client-made id).
+   * Every field is replaced: pass the current `capture_id`, or the flow loses its capture.
+   * Title 1..=120 characters; `layout` an object or null.
+   */
+  saveFlow(id: string, flow: FlowWrite): Promise<FeatureFlow> {
+    return requestJson<FeatureFlow>(`/api/flows/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify(flow)
+    });
+  },
+  deleteFlow(id: string): Promise<{ deleted: true; id: string }> {
+    return requestJson(`/api/flows/${encodeURIComponent(id)}`, { method: 'DELETE' });
   },
   async getReportMarkdown(capture: string, vs?: string | null): Promise<string> {
     const params = new URLSearchParams({ capture, format: 'markdown' });

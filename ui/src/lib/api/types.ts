@@ -421,6 +421,14 @@ export interface FeatureFlow {
   updated_ts_ms: number;
 }
 
+/** Body of `PUT /api/flows/{id}`. */
+export interface FlowWrite {
+  title: string;
+  capture_id: string | null;
+  steps: FlowStep[];
+  layout: FlowLayout | null;
+}
+
 export type UiEvent =
   | {
       type: 'request_completed';
