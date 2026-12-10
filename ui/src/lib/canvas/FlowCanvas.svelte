@@ -1,12 +1,18 @@
 <script lang="ts" generics="N extends Node = CanvasNode">
-  import { SvelteFlow, SvelteFlowProvider, ViewportPortal, type Node, type NodeTypes } from '@xyflow/svelte';
+  import {
+    SvelteFlow,
+    SvelteFlowProvider,
+    ViewportPortal,
+    type Node,
+    type NodeTypes
+  } from '@xyflow/svelte';
   import '@xyflow/svelte/dist/style.css';
   import type { Snippet } from 'svelte';
   import CanvasControls, { type CanvasApi } from './CanvasControls.svelte';
   import VeinEdge from './VeinEdge.svelte';
   import VeinNode from './VeinNode.svelte';
   import { setCanvasCallbacks } from './context';
-  import type { CanvasEdge, CanvasNode } from './types';
+  import type { CanvasEdge, CanvasNode, FitPadding } from './types';
 
   interface Props {
     nodes: N[];
@@ -28,6 +34,7 @@
     subbar?: Snippet;
     inspector?: Snippet;
     dockExtra?: Snippet;
+    fitPadding?: FitPadding;
   }
 
   let {
@@ -45,7 +52,8 @@
     onApiReady,
     subbar,
     inspector,
-    dockExtra
+    dockExtra,
+    fitPadding
   }: Props = $props();
 
   let viewportEl = $state<HTMLDivElement | null>(null);
@@ -113,6 +121,7 @@
       {focusNodeId}
       {inspectorOpen}
       {dockExtra}
+      {fitPadding}
       onReady={onApiReady}
     />
 

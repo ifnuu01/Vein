@@ -572,6 +572,7 @@
         bind:edges={flowEdges}
         {layoutVersion}
         {extraNodeTypes}
+        fitPadding={{ top: '170px', bottom: '90px', x: '12%' }}
         onNodeClick={handleNodeClick}
         onPaneClick={handlePaneClick}
         onNodeDragStop={handleNodeDragStop}

@@ -1,9 +1,13 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { useNodesInitialized, useSvelteFlow, useViewportInitialized } from '@xyflow/svelte';
+  import {
+    useNodesInitialized,
+    useSvelteFlow,
+    useViewportInitialized
+  } from '@xyflow/svelte';
   import { Maximize2, Minus, Plus } from 'lucide-svelte';
   import type { Snippet } from 'svelte';
-  import { nodeDimensionsForKind, type CanvasEdge, type CanvasNode } from './types';
+  import { nodeDimensionsForKind, type CanvasEdge, type CanvasNode, type FitPadding } from './types';
 
   export interface CanvasApi {
     fit: () => Promise<boolean>;
@@ -22,6 +26,8 @@
     focusNodeId: string | null;
     inspectorOpen: boolean;
     dockExtra?: Snippet;
+    /** Fit padding; a view with a tall subbar passes per-side values so content clears it. */
+    fitPadding?: FitPadding;
     onReady?: (api: CanvasApi) => void;
   }
 
@@ -32,6 +38,7 @@
     focusNodeId,
     inspectorOpen,
     dockExtra,
+    fitPadding = 0.18,
     onReady
   }: Props = $props();
 
@@ -139,7 +146,7 @@
   }
 
   const api: CanvasApi = {
-    fit: () => fitView({ padding: 0.18, maxZoom: 1, duration: 200 }),
+    fit: () => fitView({ padding: fitPadding, maxZoom: 1, duration: 200 }),
     ensureNodeVisible,
     centerNode,
     screenToFlow: (clientX, clientY) => screenToFlowPosition({ x: clientX, y: clientY }),
@@ -161,7 +168,7 @@
       if (targetFocus && getInternalNode(targetFocus)) {
         void centerNode(targetFocus, hasInspector);
       } else {
-        void fitView({ padding: 0.18, maxZoom: 1, duration: 0 });
+        void fitView({ padding: fitPadding, maxZoom: 1, duration: 0 });
       }
     });
   });
