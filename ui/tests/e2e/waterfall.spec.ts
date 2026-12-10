@@ -88,3 +88,39 @@ test('playback walks the trace: the active step highlights its node', async ({ a
   await dock.getByRole('button', { name: 'Stop' }).click();
   await expect(app.locator('[data-play-active="true"]')).toHaveCount(0);
 });
+
+test('Step Play on a Feature Flow walks its steps and lights the step and its SQL (AC#7, after merge)', async ({
+  app
+}) => {
+  await app.getByTestId('flow-menu-button').click();
+  await app.getByRole('menuitem', { name: 'before-fix', exact: true }).click();
+  const view = app.getByTestId('flow-view');
+  await expect(view.getByTestId('flow-step')).toHaveCount(5);
+  const dock = app.getByTestId('waterfall-dock');
+  await expect(dock).toBeHidden();
+
+  await view.getByRole('button', { name: 'Step Play', exact: true }).click();
+  await expect(dock).toBeVisible();
+  await dock.getByRole('button', { name: 'Pause' }).click();
+  const caption = dock.getByTestId('step-caption');
+  await expect(caption).toContainText('Step 1/5 · GET /api/products');
+  await expect(view.getByTestId('flow-step').first()).toHaveAttribute('data-play-active', 'true');
+  await expect(dock.locator('[data-testid="waterfall-tick"][data-active="true"]')).toHaveCount(6);
+
+  await dock.getByRole('button', { name: 'Next' }).click();
+  await expect(caption).toContainText('Step 2/5');
+  await expect(view.getByTestId('flow-step').nth(1)).toHaveAttribute('data-play-active', 'true');
+  await expect(view.getByTestId('flow-step').first()).not.toHaveAttribute('data-play-active', 'true');
+
+  await dock.getByRole('button', { name: 'Stop' }).click();
+  await expect(dock).toBeHidden();
+  await expect(view.locator('[data-play-active="true"]')).toHaveCount(0);
+});
+
+test('a manual flow has nothing to play: Step Play is disabled with a reason', async ({ app }) => {
+  await app.getByTestId('flow-menu-button').click();
+  await app.getByRole('menuitem', { name: 'Flow manual baru' }).click();
+  const play = app.getByTestId('flow-view').getByRole('button', { name: 'Step Play', exact: true });
+  await expect(play).toBeDisabled();
+  await expect(play).toHaveAttribute('title', /Butuh flow hasil rekaman/);
+});

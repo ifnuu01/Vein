@@ -23,6 +23,8 @@ export interface FlowStepNodeData extends Record<string, unknown> {
   selected: boolean;
   highestSeverity: RuleClass | null;
   interactive: boolean;
+  /** Step Play: the step of the active frame. */
+  playActive?: boolean;
   onRemoveStep?: (order: number) => void;
 }
 

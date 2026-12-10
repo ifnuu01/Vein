@@ -1,0 +1,137 @@
+<script lang="ts">
+  /**
+   * Feature Flow waterfall + Step Play (AC#6, AC#7 on a flow tab).
+   *
+   * The daemon has no per-capture query list, so the SQL comes from the request details of the
+   * requests the flow's lanes recorded (`lanes[].request_ids`). They are fetched only when the
+   * Waterfall or Step Play is first opened, a few at a time, capped at `MAX_REQUESTS`.
+   * A flow without request ids (manual, or saved before 07b-2) has nothing to play.
+   */
+  import { apiClient } from '../../api/client';
+  import type { EnrichedQueryEvent, FlowStep } from '../../api/types';
+  import { stepLanes } from '../../flow/steps';
+  import {
+    buildWaterfall,
+    stepFrames,
+    type PlayableStep,
+    type PlayFrame,
+    type WaterfallModel
+  } from '../../waterfall/model';
+  import WaterfallPanel from '../waterfall/WaterfallPanel.svelte';
+  import { stepNodeKey } from './flowTypes';
+
+  const MAX_REQUESTS = 200;
+  const CONCURRENCY = 6;
+
+  interface Props {
+    steps: FlowStep[];
+    /** Flow's capture; null or expired means no SQL to show. */
+    captureAvailable: boolean;
+    disabled?: boolean;
+    onSelectStep: (stepKey: string) => void;
+    onPlayStepChange: (stepKey: string | null) => void;
+  }
+
+  let { steps, captureAvailable, disabled = false, onSelectStep, onPlayStepChange }: Props = $props();
+
+  let panelRef = $state<WaterfallPanel | null>(null);
+  let queries = $state<EnrichedQueryEvent[] | null>(null);
+  let loadedFor = '';
+  let loading = $state(false);
+  let loadError = $state<string | null>(null);
+  let truncated = $state(false);
+
+  const playable = $derived<PlayableStep[]>(
+    steps
+      .filter((s) => typeof s.start_ts_ms === 'number' && typeof s.end_ts_ms === 'number')
+      .map((s) => {
+        const lanes = stepLanes(s);
+        return {
+          key: stepNodeKey(s.order),
+          label: lanes[0]?.endpoint ?? `${s.method} ${s.normalized_route}`,
+          start: s.start_ts_ms ?? 0,
+          end: s.end_ts_ms ?? 0,
+          requestIds: lanes.flatMap((l) => l.request_ids)
+        };
+      })
+  );
+  const requestIds = $derived(playable.flatMap((s) => s.requestIds));
+  const canPlay = (): boolean => captureAvailable && playable.length > 0;
+
+  const model = $derived<WaterfallModel | null>(
+    queries && playable.length > 0
+      ? buildWaterfall(queries, {
+          start: Math.min(...playable.map((s) => s.start)),
+          end: Math.max(...playable.map((s) => s.end))
+        })
+      : null
+  );
+  const frames = $derived<PlayFrame[]>(model ? stepFrames(playable, model) : []);
+
+  async function loadQueries(): Promise<void> {
+    const ids = requestIds.slice(0, MAX_REQUESTS);
+    const key = ids.join(',');
+    if (key === loadedFor || loading) return;
+    loading = true;
+    loadError = null;
+    truncated = requestIds.length > MAX_REQUESTS;
+    try {
+      const out: EnrichedQueryEvent[] = [];
+      for (let i = 0; i < ids.length; i += CONCURRENCY) {
+        const batch = await Promise.all(ids.slice(i, i + CONCURRENCY).map((id) => apiClient.getRequestDetail(id)));
+        for (const d of batch) out.push(...d.queries);
+      }
+      queries = out;
+      loadedFor = key;
+    } catch (err: unknown) {
+      loadError = err instanceof Error ? err.message : 'Gagal memuat SQL flow.';
+    } finally {
+      loading = false;
+    }
+  }
+
+  export async function toggleWaterfall(): Promise<void> {
+    if (canPlay()) await loadQueries();
+    panelRef?.toggleUser();
+  }
+
+  export async function toggleStepPlay(): Promise<void> {
+    if (!canPlay()) return;
+    await loadQueries();
+    panelRef?.toggleStepPlay();
+  }
+
+  function handleFrame(frame: PlayFrame | null): void {
+    onPlayStepChange(frame?.focusKey ?? null);
+  }
+</script>
+
+{#if loading || loadError || truncated}
+  <div
+    role="status"
+    class="fixed bottom-14 left-1/2 z-40 -translate-x-1/2 rounded-lg border px-3 py-1.5 text-xs shadow-sm"
+    style="background-color: var(--card); border-color: var(--border); color: {loadError
+      ? 'var(--vein-critical)'
+      : 'var(--muted-foreground)'};"
+  >
+    {#if loading}
+      Memuat SQL dari {Math.min(requestIds.length, MAX_REQUESTS)} request…
+    {:else if loadError}
+      {loadError}
+    {:else}
+      Waterfall menampilkan {MAX_REQUESTS} request pertama dari {requestIds.length}.
+    {/if}
+  </div>
+{/if}
+
+<WaterfallPanel
+  bind:this={panelRef}
+  {model}
+  {frames}
+  {disabled}
+  onSelectTick={(tick) => {
+    const step = playable.find((s) => tick.requestId !== null && s.requestIds.includes(tick.requestId));
+    if (step) onSelectStep(step.key);
+  }}
+  onFrame={handleFrame}
+/>

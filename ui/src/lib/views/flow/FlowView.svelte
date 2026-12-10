@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import type { NodeTypes } from '@xyflow/svelte';
-  import { RefreshCw, ShieldAlert } from 'lucide-svelte';
+  import { AlignLeft, Play, RefreshCw, ShieldAlert } from 'lucide-svelte';
   import { apiClient } from '../../api/client';
   import type {
     CanvasTextAnnotation,
@@ -16,11 +16,11 @@
   import FlowCanvas from '../../canvas/FlowCanvas.svelte';
   import type { CanvasEdge } from '../../canvas/types';
   import type { FlowTab, NavActions } from '../../state/nav';
-  import WaterfallPanel from '../waterfall/WaterfallPanel.svelte';
   import CanvasTextLayer from './CanvasTextLayer.svelte';
   import FlowDockActions from './FlowDockActions.svelte';
   import FlowStepNode from './FlowStepNode.svelte';
   import FlowSubbar from './FlowSubbar.svelte';
+  import FlowWaterfall from './FlowWaterfall.svelte';
   import {
     buildFlowGraph,
     computeColumnLayout,
@@ -78,6 +78,13 @@
   let flowNodes = $state.raw<FlowStepCanvasNode[]>([]);
   let flowEdges = $state.raw<CanvasEdge[]>([]);
   let textLayerRef = $state<{ flushActiveEdit: () => void } | null>(null);
+  let waterfallRef = $state<FlowWaterfall | null>(null);
+  let playStepKey = $state<string | null>(null);
+  const canPlay = $derived(
+    captureId !== null &&
+      captureStatus !== 'expired' &&
+      steps.some((s) => typeof s.start_ts_ms === 'number')
+  );
 
   let fetchSeq = 0;
   let endpointsSeq = 0;
@@ -257,7 +264,9 @@
       interactive: !addTextMode,
       onRemoveStep: isManual ? removeManualStep : undefined
     });
-    flowNodes = graph.nodes;
+    flowNodes = graph.nodes.map((n) =>
+      n.id === playStepKey ? { ...n, data: { ...n.data, playActive: true } } : n
+    );
     flowEdges = graph.edges;
   });
 
@@ -610,6 +619,27 @@
         {/snippet}
 
         {#snippet dockExtra()}
+          <button
+            type="button"
+            disabled={!canPlay}
+            onclick={() => void waterfallRef?.toggleStepPlay()}
+            title={canPlay ? 'Step Play' : 'Butuh flow hasil rekaman dengan capture yang masih ada'}
+            class="inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors hover:bg-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-50"
+            style="color: var(--foreground);"
+          >
+            <Play class="h-3.5 w-3.5" />
+            <span>Step Play</span>
+          </button>
+          <button
+            type="button"
+            onclick={() => void waterfallRef?.toggleWaterfall()}
+            title="Connection Waterfall"
+            class="inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors hover:bg-[var(--accent)]"
+            style="color: var(--muted-foreground);"
+          >
+            <AlignLeft class="h-3.5 w-3.5" />
+            <span>Waterfall</span>
+          </button>
           <FlowDockActions
             {collapseClean}
             {addTextMode}
@@ -632,11 +662,12 @@
         </div>
       {/if}
 
-      <WaterfallPanel
-        model={null}
-        frames={[]}
-        onSelectTick={() => {}}
-        onFrame={() => {}}
+      <FlowWaterfall
+        bind:this={waterfallRef}
+        {steps}
+        captureAvailable={captureId !== null && captureStatus !== 'expired'}
+        onSelectStep={(key) => (selectedStepKey = key)}
+        onPlayStepChange={(key) => (playStepKey = key)}
       />
     </div>
   {/if}

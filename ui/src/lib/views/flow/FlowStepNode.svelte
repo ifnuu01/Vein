@@ -7,7 +7,7 @@
   let { data }: NodeProps<FlowStepCanvasNode> = $props();
 
   const borderColor = $derived.by(() => {
-    if (data.selected) return '#EA4B3E';
+    if (data.selected || data.playActive) return '#EA4B3E';
     if (data.highestSeverity === 'critical') return 'rgba(239, 68, 68, 0.65)';
     if (data.highestSeverity === 'high') return 'rgba(245, 158, 11, 0.65)';
     return 'var(--border)';
@@ -23,6 +23,7 @@
 <div
   data-testid="flow-step"
   data-step-order={data.order}
+  data-play-active={data.playActive ? 'true' : undefined}
   class="relative w-[332px] select-none rounded-xl border shadow-sm transition-colors {data.interactive
     ? 'cursor-grab'
     : 'pointer-events-none'}"
