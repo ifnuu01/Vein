@@ -2,9 +2,11 @@
   import { untrack } from 'svelte';
   import { SvelteMap, SvelteSet } from 'svelte/reactivity';
   import {
+    AlignLeft,
     ChevronDown,
     Clock,
     GitCompare,
+    Play,
     RefreshCw,
     ShieldAlert
   } from 'lucide-svelte';
@@ -28,6 +30,7 @@
   import { buildTraceGraph } from '../../graph/traceBuilder';
   import type { NavActions, TraceTab } from '../../state/nav';
   import TraceInspector from './TraceInspector.svelte';
+  import TraceWaterfall from './TraceWaterfall.svelte';
 
   // Props are the contract App.svelte uses; keep them.
   interface Props {
@@ -56,6 +59,8 @@
 
   let runMenuOpen = $state(false);
   let selectedId = $state<string | null>(null);
+  let playActiveNodeId = $state<string | null>(null);
+  let traceWaterfallRef = $state<TraceWaterfall | null>(null);
   const expandedTables = new SvelteSet<string>();
 
   let baseGraph = $state<BuiltGraph>({ nodes: [], edges: [] });
@@ -86,6 +91,7 @@
     loading = true;
     loadError = null;
     selectedId = null;
+    playActiveNodeId = null;
     runMenuOpen = false;
 
     try {
@@ -425,6 +431,7 @@
     if (seq !== layoutSeq) return;
 
     const sel = untrack(() => selectedId);
+    const playId = untrack(() => playActiveNodeId);
     const sub = computeHighlightSets(sel, base, augmented.nodes, augmented.edges);
     const hasSel = sel !== null && sub.nodeIds.size > 0;
 
@@ -434,6 +441,7 @@
       data: {
         ...n.data,
         selected: sel === n.id,
+        playActive: playId === n.id,
         highlighted: hasSel && sub.nodeIds.has(n.id),
         dimmed: hasSel && !sub.nodeIds.has(n.id)
       }
@@ -456,6 +464,7 @@
 
   $effect(() => {
     const sel = selectedId;
+    const playId = playActiveNodeId;
     const currentNodes = untrack(() => flowNodes);
     const currentEdges = untrack(() => flowEdges);
     if (currentNodes.length === 0) return;
@@ -468,6 +477,7 @@
       data: {
         ...n.data,
         selected: sel === n.id,
+        playActive: playId === n.id,
         highlighted: hasSel && sub.nodeIds.has(n.id),
         dimmed: hasSel && !sub.nodeIds.has(n.id)
       }
@@ -750,6 +760,29 @@
         canvasApi = api;
       }}
     >
+      {#snippet dockExtra()}
+        <button
+          type="button"
+          disabled={!detail || detail.queries.length === 0}
+          onclick={() => traceWaterfallRef?.toggleStepPlay()}
+          class="inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors hover:bg-[var(--accent)]"
+          style="color: var(--foreground);"
+          title="Step Play"
+        >
+          <Play class="h-3.5 w-3.5" />
+          <span>Step Play</span>
+        </button>
+        <button
+          type="button"
+          onclick={() => traceWaterfallRef?.toggleWaterfall()}
+          class="inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors hover:bg-[var(--accent)]"
+          style="color: var(--muted-foreground);"
+          title="Connection Waterfall"
+        >
+          <AlignLeft class="h-3.5 w-3.5" />
+          <span>Waterfall</span>
+        </button>
+      {/snippet}
       {#snippet inspector()}
         {#if detail && selectedId && selectedCanvasNode}
           <TraceInspector
@@ -763,5 +796,14 @@
         {/if}
       {/snippet}
     </FlowCanvas>
+
+    <TraceWaterfall
+      bind:this={traceWaterfallRef}
+      {detail}
+      onSelectNode={selectNode}
+      onPlayNodeChange={(id) => {
+        playActiveNodeId = id;
+      }}
+    />
   {/if}
 </section>
