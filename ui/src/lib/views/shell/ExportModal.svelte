@@ -49,17 +49,24 @@
     sortedCaptures.find((c) => c.id === selectedVsId) ?? null
   );
 
+  function startedAt(id: string): number {
+    return sortedCaptures.find((c) => c.id === id)?.started_ts_ms ?? 0;
+  }
+
+  async function loadOrderedReport(capId: string, vsId: string | null): Promise<string> {
+    if (!vsId) return apiClient.getReportMarkdown(capId, null);
+    const [before, after] = startedAt(capId) <= startedAt(vsId) ? [capId, vsId] : [vsId, capId];
+    return apiClient.getReportMarkdown(before, after);
+  }
+
   async function loadReport(capId: string, vsId: string | null): Promise<void> {
     const seq = ++fetchSeq;
     loading = true;
     error = null;
     try {
-      // API: `capture` is the baseline (Before) and `vs` the After side. Here the main picker is the
-      // capture being reported and the second picker its baseline, so a pair is sent as
-      // (baseline, selected); swapping them would report fixed findings as new regressions.
-      const text = vsId
-        ? await apiClient.getReportMarkdown(vsId, capId)
-        : await apiClient.getReportMarkdown(capId, null);
+      // API: `capture` is Before and `vs` is After. Whichever picker holds which capture, the older
+      // one is Before; the reverse order reports fixed findings as new regressions.
+      const text = await loadOrderedReport(capId, vsId);
       if (seq !== fetchSeq) return;
       markdown = text;
     } catch (err: unknown) {

@@ -26,6 +26,13 @@ test('Export shows /api/report as-is with Copy and Download .md', async ({ app }
   await expect(modal).toBeHidden();
 });
 
+test('Export keeps the older capture as Before even when the older one is in scope', async ({ app }) => {
+  await app.getByTestId('scope-picker').click();
+  await app.getByRole('menuitem', { name: 'before-fix' }).click();
+  await app.getByRole('button', { name: /Export/ }).click();
+  await expect(app.getByTestId('export-modal')).toContainText('# Vein report: `before-fix` vs `after-fix`');
+});
+
 test('a capture started elsewhere shows up live over the WebSocket', async ({ app, request }) => {
   await expect(app.getByTestId('findings-view')).toBeVisible();
   const auth = { Authorization: `Bearer ${seed.token()}` };

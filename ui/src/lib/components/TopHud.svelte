@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import {
     Activity,
     AlertTriangle,
@@ -19,7 +20,10 @@
 
   interface Props {
     status: DaemonStatusResponse | null;
-    activeTab: WorkspaceTab;
+    /** `null` while a trace tab is active. */
+    activeTab: WorkspaceTab | null;
+    /** Open trace tabs, rendered inside the HUD tab group (K11). */
+    extraTabs?: Snippet;
     theme: UiTheme;
     /** `null` while unknown (loading or failed): the badge shows `–`, never a made-up number. */
     findingsCount: number | null;
@@ -37,6 +41,7 @@
   let {
     status,
     activeTab,
+    extraTabs,
     theme,
     findingsCount,
     capturesCount,
@@ -231,6 +236,7 @@
         ></span>
       {/if}
     </button>
+    {#if extraTabs}{@render extraTabs()}{/if}
   </nav>
 
   <div class="flex h-full items-center gap-1.5">

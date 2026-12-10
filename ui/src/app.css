@@ -129,3 +129,12 @@ input:focus:not(:focus-visible),
     display: none !important;
   }
 }
+
+/* Tailwind v4 defaults border/divide colour to currentColor; keep separators on the theme token. */
+@layer base {
+  *,
+  ::before,
+  ::after {
+    border-color: var(--border);
+  }
+}

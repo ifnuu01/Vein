@@ -35,6 +35,44 @@ function partitionForKind(kind: CanvasNodeKind, hasPatternNodes: boolean): strin
   }
 }
 
+const COLUMN_GAP_Y = 24;
+
+/**
+ * ELK partitions only order layers; a partition can still span several layers (an endpoint
+ * drifting into the table column). Snap every partition to one column and push overlapping
+ * nodes down, keeping ELK's vertical order.
+ */
+function snapToColumns(
+  positions: Map<string, { x: number; y: number }>,
+  nodes: readonly LayoutInputNode[],
+  hasPatterns: boolean,
+  dimsById: Map<string, ReturnType<typeof nodeDimensionsForKind>>
+): void {
+  const byPartition = new Map<string, LayoutInputNode[]>();
+  for (const n of nodes) {
+    if (!positions.has(n.id)) continue;
+    const key = partitionForKind(n.kind, hasPatterns);
+    const list = byPartition.get(key) ?? [];
+    list.push(n);
+    byPartition.set(key, list);
+  }
+  for (const list of byPartition.values()) {
+    const columnLeft = Math.min(
+      ...list.map((n) => (positions.get(n.id)?.x ?? 0) - (dimsById.get(n.id)?.offsetX ?? 0))
+    );
+    const ordered = [...list].sort((a, b) => (positions.get(a.id)?.y ?? 0) - (positions.get(b.id)?.y ?? 0));
+    let nextFreeY = -Infinity;
+    for (const n of ordered) {
+      const pos = positions.get(n.id);
+      const dims = dimsById.get(n.id);
+      if (!pos || !dims) continue;
+      const y = Math.max(pos.y, nextFreeY);
+      positions.set(n.id, { x: Math.round(columnLeft + dims.offsetX), y });
+      nextFreeY = y + dims.elkHeight + COLUMN_GAP_Y;
+    }
+  }
+}
+
 /**
  * Computes left-to-right layered positions via `elkjs` while enforcing column order
  * (`Endpoints / Background` -> `Tables` -> `[SQL Patterns]` -> `Findings / Response`).
@@ -99,6 +137,7 @@ export async function layoutGraphWithElk(
         });
       }
     }
+    snapToColumns(positions, nodes, hasPatterns, dimsById);
   } catch {
     // Fallback to builder coordinates if ELK rejects an unusual graph shape.
   }

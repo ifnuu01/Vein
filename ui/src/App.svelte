@@ -48,8 +48,10 @@
   let narrow = $state(false);
   let listOpen = $state(false);
 
-  const fixedTab = $derived<WorkspaceTab>(
-    navState.active === 'map' || navState.active === 'captures' ? navState.active : 'findings'
+  const fixedTab = $derived<WorkspaceTab | null>(
+    navState.active === 'map' || navState.active === 'captures' || navState.active === 'findings'
+      ? navState.active
+      : null
   );
   const activeTrace = $derived(navState.traces.find((t) => t.key === navState.active) ?? null);
 
@@ -194,6 +196,7 @@
     <TopHud
       {status}
       activeTab={fixedTab}
+      extraTabs={navState.traces.length > 0 ? traceTabs : undefined}
       {theme}
       findingsCount={findingsLoaded && findingsError === null ? findings.length : null}
       capturesCount={captures.length}
@@ -210,27 +213,33 @@
       onToggleCapture={() => (overlay = 'setup')}
     />
 
-    {#if navState.traces.length > 0}
-      <nav
-        class="hud-overlay fixed left-4 z-30 flex gap-1"
-        style="top: calc(var(--content-top) - 30px);"
-        aria-label="Trace tabs"
-      >
-        {#each navState.traces as t (t.key)}
-          <div
-            class="flex h-6 items-center gap-1 rounded-md border px-2 text-[11px]"
-            style="background-color: var(--card); border-color: {t.key === navState.active
-              ? 'var(--vein-primary)'
-              : 'var(--border)'};"
+    {#snippet traceTabs()}
+      {#each navState.traces as t (t.key)}
+        {@const active = t.key === navState.active}
+        <div
+          class="relative flex max-w-[220px] items-center gap-1 px-2 text-xs"
+          style="color: {active ? 'var(--foreground)' : 'var(--muted-foreground)'};"
+          data-testid="trace-tab"
+        >
+          <button
+            type="button"
+            class="code-font truncate"
+            aria-current={active ? 'page' : undefined}
+            title={t.endpoint}
+            onclick={() => nav.select(t.key)}>{t.endpoint}</button
           >
-            <button type="button" class="code-font" onclick={() => nav.select(t.key)}>{t.endpoint}</button>
-            <button type="button" aria-label="Close trace tab" onclick={() => nav.closeTrace(t.key)}>
-              <X class="h-3 w-3" />
-            </button>
-          </div>
-        {/each}
-      </nav>
-    {/if}
+          <button type="button" aria-label="Close trace tab" onclick={() => nav.closeTrace(t.key)}>
+            <X class="h-3 w-3" />
+          </button>
+          {#if active}
+            <span
+              class="absolute right-1 bottom-0 left-1 h-0.5 rounded-full"
+              style="background-color: var(--vein-primary);"
+            ></span>
+          {/if}
+        </div>
+      {/each}
+    {/snippet}
 
     <RequestsDrawer open={listOpen} {scope} {findings} {nav} onClose={() => (listOpen = false)} />
 

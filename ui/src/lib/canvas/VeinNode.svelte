@@ -52,6 +52,7 @@
 
 <div
   data-node-id={id}
+  data-node-kind={data.kind}
   data-dimmed={data.dimmed ? 'true' : 'false'}
   class="vein-node-wrap relative select-none transition-opacity duration-150"
   style:opacity={data.dimmed ? 0.22 : 1}

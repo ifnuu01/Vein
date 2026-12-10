@@ -24,6 +24,17 @@ test('map shows endpoints, tables, findings and keeps hostile text inert', async
   expect(dialogs).toEqual([]);
 });
 
+test('the map keeps one column per kind: every endpoint left of every table', async ({ app }) => {
+  await openMap(app);
+  const lefts = async (sel: string) =>
+    app.locator(sel).evaluateAll((els) => els.map((e) => e.getBoundingClientRect().left));
+  const endpoints = await lefts('[data-node-kind="endpoint"]');
+  const tables = await lefts('[data-node-kind="table"]');
+  expect(endpoints.length).toBeGreaterThan(1);
+  expect(new Set(endpoints.map(Math.round)).size).toBe(1);
+  expect(Math.max(...endpoints)).toBeLessThan(Math.min(...tables));
+});
+
 test('clicking an endpoint highlights only its own chain (X2) and opens the inspector', async ({ app }) => {
   await openMap(app);
   await node(app, `GET ${XSS_ROUTE}`).click();
