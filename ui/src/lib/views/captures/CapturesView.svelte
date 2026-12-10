@@ -12,7 +12,7 @@
   } from 'lucide-svelte';
   import { tick } from 'svelte';
   import { ApiError, apiClient } from '../../api/client';
-  import type { Capture, CompareOutput, RouteComparison } from '../../api/types';
+  import type { Capture, CaptureListItem, CompareOutput, RouteComparison } from '../../api/types';
   import { compareKpis, resolveComparePair, shouldWarnLowOverlap } from '../../domain/compare';
   import type { NavActions } from '../../state/nav';
   import CapturePickerMenu from './CapturePickerMenu.svelte';
@@ -20,7 +20,7 @@
   import { fmtNum, fmtSignedNum, fmtTime } from './format';
 
   interface Props {
-    captures: Capture[];
+    captures: CaptureListItem[];
     diffPair: { before: string; after: string } | null;
     nav: NavActions;
     onCapturesChanged: () => Promise<void>;
@@ -433,6 +433,10 @@
                   {#if cap.pinned}
                     <span> &middot; Pinned</span>
                   {/if}
+                </div>
+
+                <div class="text-[11px] text-[var(--muted-foreground)] code-font num-tabular">
+                  {cap.request_count} reqs &middot; {cap.findings_count} findings
                 </div>
 
                 <div class="flex items-center justify-between gap-2 pt-0.5">
