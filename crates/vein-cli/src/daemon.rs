@@ -14,6 +14,7 @@ use crate::ports::{BoundListeners, PortError, bind_all};
 use crate::settlement::{
     RuleEngineObserver, SettlementHandle, SettlementOptions, spawn_settlement_loop_with_options,
 };
+use crate::ui_server::UiBroadcaster;
 use crate::workspace::{Workspace, WorkspaceError, random_hex};
 use api::spawn_api_server;
 use chrono::Utc;
@@ -144,6 +145,7 @@ pub struct RunningDaemon {
     pub sink: Arc<DaemonEventSink>,
     pub settlement: SettlementHandle,
     pub pg_analyzer: Arc<SqlAnalyzer>,
+    pub broadcaster: Arc<UiBroadcaster>,
     shutdown_tx: watch::Sender<bool>,
     shutdown_rx: watch::Receiver<bool>,
     tasks: Vec<JoinHandle<()>>,
@@ -187,6 +189,7 @@ pub(crate) struct ApiState {
     pub(crate) captures: Arc<CaptureManager>,
     pub(crate) settlement: SettlementHandle,
     pub(crate) pg_analyzer: Arc<SqlAnalyzer>,
+    pub(crate) broadcaster: Arc<UiBroadcaster>,
     pub(crate) shutdown_tx: watch::Sender<bool>,
 }
 
@@ -281,18 +284,21 @@ pub async fn start_daemon(options: DaemonOptions) -> Result<StartOutcome, Daemon
     })??;
 
     let (shutdown_tx, shutdown_rx) = watch::channel(false);
+    let broadcaster = Arc::new(UiBroadcaster::new());
     let store_dyn: Arc<dyn Store> = Arc::clone(&store) as Arc<dyn Store>;
     let captures = Arc::new(CaptureManager::new(Arc::clone(&store_dyn)));
     let capture_watchdog = spawn_capture_watchdog(Arc::clone(&captures), shutdown_rx.clone());
-    let sink = Arc::new(DaemonEventSink::new(
+    let sink = Arc::new(DaemonEventSink::with_broadcaster(
         Arc::clone(&store_dyn),
         Arc::clone(&captures),
         workspace.config.limits.max_body_bytes,
+        Arc::clone(&broadcaster),
     ));
 
-    let observer = Arc::new(RuleEngineObserver::new(
+    let observer = Arc::new(RuleEngineObserver::with_broadcaster(
         Arc::clone(&store_dyn),
         workspace.config.clone(),
+        Arc::clone(&broadcaster),
     ));
     let settlement_options = SettlementOptions {
         correlation: CorrelationConfig::from_vein_config(&workspace.config),
@@ -365,6 +371,7 @@ pub async fn start_daemon(options: DaemonOptions) -> Result<StartOutcome, Daemon
         captures: Arc::clone(&captures),
         settlement: settlement.clone(),
         pg_analyzer: Arc::clone(&pg_analyzer),
+        broadcaster: Arc::clone(&broadcaster),
         shutdown_tx: shutdown_tx.clone(),
     };
     let ui_task = spawn_api_server(ui_listener, api_state, shutdown_rx.clone());
@@ -378,6 +385,7 @@ pub async fn start_daemon(options: DaemonOptions) -> Result<StartOutcome, Daemon
             sink,
             settlement,
             pg_analyzer,
+            broadcaster,
             shutdown_tx,
             shutdown_rx,
             tasks: vec![

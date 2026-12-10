@@ -293,20 +293,88 @@ async fn handle_start_capture(
     State(state): State<ApiState>,
     Json(body): Json<StartCaptureBody>,
 ) -> Response {
-    let backend = DaemonMcpBackend::new(state);
+    let backend = DaemonMcpBackend::new(state.clone());
     let timeout_s = body.timeout_s.unwrap_or(DEFAULT_CAPTURE_TIMEOUT_SECS);
     match backend.start_capture(&body.label, timeout_s).await {
-        Ok(outcome) => Json(outcome).into_response(),
+        Ok(outcome) => {
+            if let Some(prev) = &outcome.stopped_previous {
+                crate::ui_server::routes::emit_capture_stopped(
+                    &state,
+                    &prev.capture_id,
+                    &prev.label,
+                    None,
+                );
+            }
+            crate::ui_server::routes::emit_capture_started(
+                &state,
+                &outcome.capture.id,
+                &outcome.capture.label,
+            );
+            Json(outcome).into_response()
+        }
         Err(err) => backend_error_response(err),
     }
 }
 
-async fn handle_stop_capture(State(state): State<ApiState>) -> Response {
-    let backend = DaemonMcpBackend::new(state);
-    match backend.stop_capture().await {
-        Ok(summary) => Json(summary).into_response(),
-        Err(err) => backend_error_response(err),
+#[derive(Default, Deserialize)]
+struct StopCaptureBody {
+    #[serde(default)]
+    create_flow: bool,
+}
+
+async fn handle_stop_capture(State(state): State<ApiState>, body: Bytes) -> Response {
+    let opts: StopCaptureBody = if body.is_empty() {
+        StopCaptureBody::default()
+    } else {
+        match serde_json::from_slice(&body) {
+            Ok(v) => v,
+            Err(err) => {
+                return backend_error_response(McpBackendError::InvalidInput(format!(
+                    "invalid stop capture body: {err}"
+                )));
+            }
+        }
+    };
+
+    let backend = DaemonMcpBackend::new(state.clone());
+    let summary = match backend.stop_capture().await {
+        Ok(s) => s,
+        Err(err) => return backend_error_response(err),
+    };
+
+    let flow_id = if opts.create_flow {
+        let store = Arc::clone(&state.store);
+        let cap_id = summary.capture.id.clone();
+        let label = summary.capture.label.clone();
+        match tokio::task::spawn_blocking(move || {
+            crate::ui_server::routes::create_flow_from_capture_sync(&*store, &cap_id, &label)
+        })
+        .await
+        {
+            Ok(Ok(id)) => id,
+            Ok(Err(err)) => {
+                return backend_error_response(McpBackendError::Internal(err.to_string()));
+            }
+            Err(err) => {
+                return backend_error_response(McpBackendError::Internal(err.to_string()));
+            }
+        }
+    } else {
+        None
+    };
+
+    crate::ui_server::routes::emit_capture_stopped(
+        &state,
+        &summary.capture.id,
+        &summary.capture.label,
+        flow_id.clone(),
+    );
+
+    let mut payload = serde_json::to_value(&summary).unwrap_or_else(|_| json!({}));
+    if let Some(obj) = payload.as_object_mut() {
+        obj.insert("flow_id".to_owned(), json!(flow_id));
     }
+    Json(payload).into_response()
 }
 
 #[derive(Deserialize)]
@@ -368,20 +436,7 @@ async fn handle_get_request(
     State(state): State<ApiState>,
     AxumPath(request_id): AxumPath<String>,
 ) -> Response {
-    let backend = DaemonMcpBackend::new(state);
-    match backend.get_request(&request_id).await {
-        Ok(Some(detail)) => Json(json!({
-            "request": detail.request,
-            "aggregates": detail.aggregates,
-            "twin": detail.twin,
-            "queries": detail.queries,
-        }))
-        .into_response(),
-        Ok(None) => backend_error_response(McpBackendError::NotFound(format!(
-            "request `{request_id}` not found"
-        ))),
-        Err(err) => backend_error_response(err),
-    }
+    crate::ui_server::routes::handle_get_ui_request_detail(&state, &request_id).await
 }
 
 #[derive(Deserialize)]

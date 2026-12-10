@@ -1,0 +1,568 @@
+use chrono::Utc;
+use reqwest::StatusCode;
+use serde_json::{Value, json};
+use std::time::Duration;
+use tempfile::tempdir;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpStream;
+use tokio::process::Command;
+use vein_cli::daemon::{DaemonOptions, StartOutcome, start_daemon};
+use vein_core::event::{Attribution, EventSink, HttpEvent, IngestMeta, QueryEvent, TxState};
+use vein_core::sql::extract_sql_facts;
+
+async fn spin_up_daemon(
+    ws_dir: &std::path::Path,
+) -> (vein_cli::daemon::RunningDaemon, tempfile::TempDir) {
+    let Ok(global_dir) = tempdir() else {
+        panic!("failed to create tempdir");
+    };
+    let Ok(outcome) = start_daemon(DaemonOptions {
+        start_dir: ws_dir.to_path_buf(),
+        global_vein_dir: Some(global_dir.path().to_path_buf()),
+        home_dir_override: None,
+        http_port: Some(0),
+        pg_port: Some(0),
+        ui_port: Some(0),
+        insecure_upstream: false,
+    })
+    .await
+    else {
+        panic!("failed to start daemon");
+    };
+    match outcome {
+        StartOutcome::Started { daemon, .. } => (*daemon, global_dir),
+        StartOutcome::AlreadyRunning(_) => panic!("expected fresh daemon"),
+    }
+}
+
+fn mk_http(id: &str, method: &str, route: &str, status: u16, ts: i64) -> HttpEvent {
+    HttpEvent {
+        id: id.to_owned(),
+        capture_id: None,
+        method: method.to_owned(),
+        path: route.to_owned(),
+        normalized_route: route.to_owned(),
+        query_string: None,
+        status,
+        start_ts_ms: ts,
+        end_ts_ms: ts + 25,
+        duration_ms: 25,
+        request_headers: vec![("accept".to_owned(), "application/json".to_owned())],
+        response_headers: vec![("content-type".to_owned(), "application/json".to_owned())],
+        request_body: None,
+        response_body: Some(r#"{"ok":true}"#.to_owned()),
+        request_meta: IngestMeta::default(),
+        response_meta: IngestMeta::default(),
+        traceparent: None,
+    }
+}
+
+fn mk_query(id: &str, sql: &str, fp: &str, ts: i64) -> QueryEvent {
+    QueryEvent {
+        id: id.to_owned(),
+        capture_id: None,
+        connection_id: "conn-1".to_owned(),
+        request_id: None,
+        attribution: Attribution::Background,
+        sql_normalized: sql.to_owned(),
+        sql_fingerprint: fp.to_owned(),
+        param_count: 1,
+        param_types: Some(vec![23]),
+        params_redacted: vec!["[REDACTED]".to_owned()],
+        command_tag: Some("SELECT 1".to_owned()),
+        rows_affected: Some(1),
+        tx_state: TxState::Idle,
+        error_message: None,
+        parse_failed: false,
+        start_ts_ms: ts,
+        end_ts_ms: ts + 6,
+        duration_ms: 6,
+        traceparent: None,
+        meta: IngestMeta {
+            sql_facts: extract_sql_facts(sql),
+            ..IngestMeta::default()
+        },
+    }
+}
+
+async fn connect_ws(port: u16, token: &str) -> (TcpStream, Vec<u8>) {
+    let Ok(mut stream) = TcpStream::connect(("127.0.0.1", port)).await else {
+        panic!("ws connect failed");
+    };
+    let req = format!(
+        "GET /api/ws?token={token} HTTP/1.1\r\n\
+         Host: 127.0.0.1:{port}\r\n\
+         Upgrade: websocket\r\n\
+         Connection: Upgrade\r\n\
+         Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\
+         Sec-WebSocket-Version: 13\r\n\r\n"
+    );
+    if let Err(err) = stream.write_all(req.as_bytes()).await {
+        panic!("ws write failed: {err}");
+    }
+
+    let mut buf = Vec::new();
+    let mut tmp = [0_u8; 1024];
+    loop {
+        let Ok(Ok(n)) = tokio::time::timeout(Duration::from_secs(3), stream.read(&mut tmp)).await
+        else {
+            panic!("ws handshake read failed");
+        };
+        assert!(n > 0, "EOF during WS handshake");
+        buf.extend_from_slice(&tmp[..n]);
+        if let Some(pos) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+            let hdr = String::from_utf8_lossy(&buf[..pos]);
+            assert!(
+                hdr.contains("101 Switching Protocols"),
+                "bad WS handshake: {hdr}"
+            );
+            let leftover = buf[pos + 4..].to_vec();
+            return (stream, leftover);
+        }
+    }
+}
+
+async fn read_ws_json(stream: &mut TcpStream, leftover: &mut Vec<u8>) -> Value {
+    loop {
+        while leftover.len() < 2 {
+            let mut tmp = [0_u8; 1024];
+            let Ok(Ok(n)) =
+                tokio::time::timeout(Duration::from_secs(5), stream.read(&mut tmp)).await
+            else {
+                panic!("ws frame header read failed");
+            };
+            assert!(n > 0, "unexpected WS EOF");
+            leftover.extend_from_slice(&tmp[..n]);
+        }
+        let opcode = leftover[0] & 0x0f;
+        let len_byte = leftover[1] & 0x7f;
+        let (header_len, payload_len) = match len_byte {
+            0..=125 => (2_usize, usize::from(len_byte)),
+            126 => {
+                while leftover.len() < 4 {
+                    let mut tmp = [0_u8; 1024];
+                    let Ok(n) = stream.read(&mut tmp).await else {
+                        panic!("ws len read failed");
+                    };
+                    leftover.extend_from_slice(&tmp[..n]);
+                }
+                let len = u16::from_be_bytes([leftover[2], leftover[3]]);
+                (4, usize::from(len))
+            }
+            _ => panic!("unexpected 64-bit frame in test"),
+        };
+        while leftover.len() < header_len + payload_len {
+            let mut tmp = [0_u8; 1024];
+            let Ok(n) = stream.read(&mut tmp).await else {
+                panic!("ws payload read failed");
+            };
+            leftover.extend_from_slice(&tmp[..n]);
+        }
+        let payload = leftover[header_len..header_len + payload_len].to_vec();
+        leftover.drain(..header_len + payload_len);
+        if opcode == 0x1 {
+            let Ok(val) = serde_json::from_slice(&payload) else {
+                panic!("invalid JSON in WS frame");
+            };
+            return val;
+        }
+    }
+}
+
+#[tokio::test]
+async fn ui_auth_dual_workspace_cookies_csp_and_path_traversal_work() {
+    let dir_a = tempdir().unwrap();
+    let dir_b = tempdir().unwrap();
+    let (daemon_a, _ga) = spin_up_daemon(dir_a.path()).await;
+    let (daemon_b, _gb) = spin_up_daemon(dir_b.path()).await;
+
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(5))
+        .build()
+        .unwrap();
+
+    // 1. Unauthenticated request -> 401 + CSP + vein status hint
+    let unauth_html = client
+        .get(format!("http://127.0.0.1:{}/", daemon_a.info.ports.ui))
+        .header("Accept", "text/html")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(unauth_html.status(), StatusCode::UNAUTHORIZED);
+    assert!(
+        unauth_html
+            .headers()
+            .contains_key("content-security-policy")
+    );
+    let unauth_text = unauth_html.text().await.unwrap();
+    assert!(unauth_text.contains("vein status"));
+
+    // 2. Authenticate BOTH workspaces and collect their Set-Cookie headers
+    let login_a = client
+        .get(format!(
+            "http://127.0.0.1:{}/?token={}",
+            daemon_a.info.ports.ui, daemon_a.info.token
+        ))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(login_a.status(), StatusCode::OK);
+    let csp = login_a
+        .headers()
+        .get("content-security-policy")
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .to_owned();
+    assert!(csp.contains("script-src 'self'"));
+    let cookie_a = login_a
+        .headers()
+        .get("set-cookie")
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_owned();
+    assert!(cookie_a.starts_with(&format!("vein_{}=", daemon_a.info.workspace_id)));
+    let body_a = login_a.text().await.unwrap();
+    assert!(body_a.contains("Vein daemon is running"));
+
+    let login_b = client
+        .get(format!(
+            "http://127.0.0.1:{}/?token={}",
+            daemon_b.info.ports.ui, daemon_b.info.token
+        ))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(login_b.status(), StatusCode::OK);
+    let cookie_b = login_b
+        .headers()
+        .get("set-cookie")
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_owned();
+    assert!(cookie_b.starts_with(&format!("vein_{}=", daemon_b.info.workspace_id)));
+    assert_ne!(
+        cookie_a.split('=').next(),
+        cookie_b.split('=').next(),
+        "workspace cookies must have distinct names"
+    );
+
+    // Simulate browser sending both workspace cookies on localhost
+    let combined_cookies = format!("{cookie_a}; {cookie_b}");
+    let status_a = client
+        .get(format!(
+            "http://127.0.0.1:{}/api/status",
+            daemon_a.info.ports.ui
+        ))
+        .header("Cookie", &combined_cookies)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(status_a.status(), StatusCode::OK);
+    let status_b = client
+        .get(format!(
+            "http://127.0.0.1:{}/api/status",
+            daemon_b.info.ports.ui
+        ))
+        .header("Cookie", &combined_cookies)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(status_b.status(), StatusCode::OK);
+
+    // 3. Path traversal on /assets must be rejected
+    let trav = client
+        .get(format!(
+            "http://127.0.0.1:{}/assets/..%2f..%2fetc%2fpasswd",
+            daemon_a.info.ports.ui
+        ))
+        .header("Cookie", &combined_cookies)
+        .send()
+        .await
+        .unwrap();
+    assert!(matches!(
+        trav.status(),
+        StatusCode::BAD_REQUEST | StatusCode::NOT_FOUND
+    ));
+
+    daemon_a.shutdown().await;
+    daemon_b.shutdown().await;
+}
+
+#[tokio::test]
+async fn ui_api_ws_flows_capture_lifecycle_and_report_end_to_end() {
+    let dir = tempdir().unwrap();
+    let (daemon, _g) = spin_up_daemon(dir.path()).await;
+    let base = format!("http://127.0.0.1:{}", daemon.info.ports.ui);
+    let auth = format!("Bearer {}", daemon.info.token);
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(5))
+        .build()
+        .unwrap();
+
+    // Connect WebSocket listener
+    let (mut ws, mut ws_buf) = connect_ws(daemon.info.ports.ui, &daemon.info.token).await;
+
+    // 1. Start capture "before-fix" -> expect capture_started over WS
+    let start_resp: Value = client
+        .post(format!("{base}/api/captures/start"))
+        .header("Authorization", &auth)
+        .json(&json!({ "label": "before-initial" }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let cap_before = start_resp["capture"]["id"].as_str().unwrap().to_owned();
+
+    let ev_start = read_ws_json(&mut ws, &mut ws_buf).await;
+    assert_eq!(ev_start["type"], "capture_started");
+    assert_eq!(ev_start["capture_id"], cap_before);
+
+    // Rename capture via PATCH
+    let renamed: Value = client
+        .patch(format!("{base}/api/captures/{cap_before}"))
+        .header("Authorization", &auth)
+        .json(&json!({ "label": "before-fix" }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(renamed["label"], "before-fix");
+
+    // Ingest clean request + attributed query + background query
+    let t0 = Utc::now().timestamp_millis() - 1_000;
+    daemon
+        .sink
+        .record_http(mk_http("req-clean", "GET", "/api/products", 200, t0))
+        .await
+        .unwrap();
+    daemon
+        .sink
+        .record_query(mk_query(
+            "qry-prod",
+            "SELECT * FROM products WHERE id = $1",
+            "fp-prod",
+            t0 + 5,
+        ))
+        .await
+        .unwrap();
+    daemon
+        .sink
+        .record_query(mk_query(
+            "qry-bg",
+            "DELETE FROM sessions WHERE expires_at < $1",
+            "fp-bg",
+            t0 + 200,
+        ))
+        .await
+        .unwrap();
+
+    // Wait for request_completed + request_settled(findings_count: 0, revision: 1) over WS
+    let mut saw_completed = false;
+    let mut saw_settled_rev1 = false;
+    for _ in 0..8 {
+        if saw_completed && saw_settled_rev1 {
+            break;
+        }
+        let ev = read_ws_json(&mut ws, &mut ws_buf).await;
+        match ev["type"].as_str() {
+            Some("request_completed") if ev["request_id"] == "req-clean" => {
+                saw_completed = true;
+            }
+            Some("request_settled") if ev["request_id"] == "req-clean" => {
+                assert_eq!(ev["findings_count"], 0);
+                assert_eq!(ev["revision"], 1);
+                saw_settled_rev1 = true;
+            }
+            _ => {}
+        }
+    }
+    assert!(saw_completed, "missing request_completed event");
+    assert!(
+        saw_settled_rev1,
+        "missing request_settled(revision: 1, findings_count: 0)"
+    );
+
+    // Stop capture with create_flow: true -> flow_id returned + capture_stopped emitted
+    let stop_resp: Value = client
+        .post(format!("{base}/api/captures/stop"))
+        .header("Authorization", &auth)
+        .json(&json!({ "create_flow": true }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let flow_id = stop_resp["flow_id"].as_str().unwrap().to_owned();
+    assert!(!flow_id.is_empty());
+
+    // Query /api/requests, /api/requests/{id}, and /api/map
+    let reqs_page: Value = client
+        .get(format!("{base}/api/requests?capture_id={cap_before}"))
+        .header("Authorization", &auth)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(reqs_page["items"].as_array().unwrap().len(), 1);
+    assert_eq!(reqs_page["background_queries_count"], 1);
+
+    let req_detail: Value = client
+        .get(format!("{base}/api/requests/req-clean"))
+        .header("Authorization", &auth)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert!(req_detail["attribution_mix"].is_object());
+    assert_eq!(req_detail["queries"].as_array().unwrap().len(), 1);
+
+    let map_val: Value = client
+        .get(format!("{base}/api/map?capture_id={cap_before}"))
+        .header("Authorization", &auth)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert!(!map_val["endpoints"].as_array().unwrap().is_empty());
+    assert!(!map_val["tables"].as_array().unwrap().is_empty());
+
+    // PUT flow layout with canvas_texts, pin -> 409 delete -> unpin -> 200 delete -> flow capture_status = expired
+    let put_flow = client
+        .put(format!("{base}/api/flows/{flow_id}"))
+        .header("Authorization", &auth)
+        .json(&json!({
+            "title": "Products Flow",
+            "capture_id": cap_before,
+            "steps": [{"order": 1, "method": "GET", "normalized_route": "/api/products"}],
+            "layout": {"canvas_texts": [{"id": "t1", "x": 100, "y": 50, "text": "Header"}]}
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(put_flow.status(), StatusCode::OK);
+
+    // Pin capture before starting second capture
+    let pin_resp = client
+        .post(format!("{base}/api/captures/{cap_before}/pin"))
+        .header("Authorization", &auth)
+        .json(&json!({ "pinned": true }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(pin_resp.status(), StatusCode::OK);
+
+    let conflict_del = client
+        .delete(format!("{base}/api/captures/{cap_before}"))
+        .header("Authorization", &auth)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(conflict_del.status(), StatusCode::CONFLICT);
+    let conflict_json: Value = conflict_del.json().await.unwrap();
+    assert_eq!(conflict_json["error"], "unpin first");
+
+    // Start + stop empty second capture and generate compare report via HTTP & CLI
+    let start_after: Value = client
+        .post(format!("{base}/api/captures/start"))
+        .header("Authorization", &auth)
+        .json(&json!({ "label": "after-fix" }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let cap_after = start_after["capture"]["id"].as_str().unwrap().to_owned();
+    let _ = client
+        .post(format!("{base}/api/captures/stop"))
+        .header("Authorization", &auth)
+        .send()
+        .await
+        .unwrap();
+
+    let report_md = client
+        .get(format!(
+            "{base}/api/report?capture={cap_before}&vs={cap_after}"
+        ))
+        .header("Authorization", &auth)
+        .send()
+        .await
+        .unwrap()
+        .text()
+        .await
+        .unwrap();
+    assert!(report_md.contains("# Vein report: `before-fix` vs `after-fix`"));
+    assert!(report_md.contains("**Verdict:** clean."));
+
+    let report_out_path = dir.path().join("out").join("report.md");
+    let bin = env!("CARGO_BIN_EXE_vein");
+    let cli_out = Command::new(bin)
+        .args([
+            "report",
+            &cap_before,
+            "--vs",
+            &cap_after,
+            "--output",
+            report_out_path.to_str().unwrap(),
+        ])
+        .current_dir(dir.path())
+        .output()
+        .await
+        .unwrap();
+    assert!(
+        cli_out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&cli_out.stderr)
+    );
+    let written = std::fs::read_to_string(&report_out_path).unwrap();
+    assert!(written.contains("before-fix"));
+
+    // Unpin + delete cap_before -> flow remains with capture_status == "expired"
+    let _ = client
+        .post(format!("{base}/api/captures/{cap_before}/pin"))
+        .header("Authorization", &auth)
+        .json(&json!({ "pinned": false }))
+        .send()
+        .await
+        .unwrap();
+    let del_ok = client
+        .delete(format!("{base}/api/captures/{cap_before}"))
+        .header("Authorization", &auth)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(del_ok.status(), StatusCode::OK);
+
+    let flow_after: Value = client
+        .get(format!("{base}/api/flows/{flow_id}"))
+        .header("Authorization", &auth)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(flow_after["capture_status"], "expired");
+
+    daemon.shutdown().await;
+}

@@ -471,7 +471,7 @@ fn parse_tx_state(raw: &str) -> Result<TxState, StoreError> {
     }
 }
 
-fn parse_twin_role(raw: &str) -> Result<TwinRole, StoreError> {
+pub(crate) fn parse_twin_role(raw: &str) -> Result<TwinRole, StoreError> {
     match raw {
         "primary" => Ok(TwinRole::Primary),
         "secondary" => Ok(TwinRole::Secondary),

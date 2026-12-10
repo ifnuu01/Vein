@@ -8,7 +8,7 @@ struct Migration {
     sql: &'static str,
 }
 
-const MIGRATIONS: [Migration; 3] = [
+const MIGRATIONS: [Migration; 4] = [
     Migration {
         version: 1,
         sql: r#"
@@ -132,6 +132,82 @@ CREATE INDEX IF NOT EXISTS idx_queries_settled ON queries (settled, end_ts_ms);
 ALTER TABLE captures ADD COLUMN status TEXT NOT NULL DEFAULT 'active';
 ALTER TABLE captures ADD COLUMN timeout_s INTEGER NOT NULL DEFAULT 300;
 UPDATE captures SET status = 'stopped' WHERE stopped_ts_ms IS NOT NULL;
+"#,
+    },
+    Migration {
+        version: 4,
+        sql: r#"
+CREATE TABLE findings_v4 (
+    id TEXT PRIMARY KEY,
+    capture_id TEXT NOT NULL DEFAULT '',
+    rule_id TEXT NOT NULL,
+    class TEXT NOT NULL,
+    method TEXT NOT NULL DEFAULT '',
+    route TEXT NOT NULL,
+    sql_fingerprint TEXT NOT NULL DEFAULT '',
+    attribution TEXT,
+    summary TEXT NOT NULL,
+    why TEXT NOT NULL,
+    fix_direction TEXT NOT NULL,
+    evidence_json TEXT NOT NULL,
+    occurrences INTEGER NOT NULL DEFAULT 1,
+    first_seen_ts_ms INTEGER NOT NULL,
+    last_seen_ts_ms INTEGER NOT NULL,
+    UNIQUE(capture_id, rule_id, method, route, sql_fingerprint)
+);
+
+INSERT INTO findings_v4 (
+    id, capture_id, rule_id, class, method, route, sql_fingerprint,
+    attribution, summary, why, fix_direction, evidence_json,
+    occurrences, first_seen_ts_ms, last_seen_ts_ms
+)
+SELECT
+    id,
+    capture_id,
+    rule_id,
+    class,
+    COALESCE(
+        (
+            SELECT r.method
+            FROM requests r
+            WHERE ((findings.capture_id = '' AND r.capture_id IS NULL) OR r.capture_id = findings.capture_id)
+              AND r.normalized_route = findings.route
+            ORDER BY r.end_ts_ms DESC
+            LIMIT 1
+        ),
+        ''
+    ),
+    route,
+    sql_fingerprint,
+    attribution,
+    summary,
+    why,
+    fix_direction,
+    evidence_json,
+    occurrences,
+    first_seen_ts_ms,
+    last_seen_ts_ms
+FROM findings;
+
+DROP TABLE findings;
+ALTER TABLE findings_v4 RENAME TO findings;
+
+CREATE INDEX IF NOT EXISTS idx_findings_capture ON findings (capture_id);
+CREATE INDEX IF NOT EXISTS idx_findings_last_seen ON findings (last_seen_ts_ms);
+CREATE INDEX IF NOT EXISTS idx_findings_ep ON findings (capture_id, method, route);
+
+CREATE TABLE IF NOT EXISTS feature_flows (
+    id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    capture_id TEXT,
+    steps_json TEXT NOT NULL,
+    layout_json TEXT,
+    created_ts_ms INTEGER NOT NULL,
+    updated_ts_ms INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_feature_flows_updated ON feature_flows (updated_ts_ms DESC, id DESC);
+CREATE INDEX IF NOT EXISTS idx_requests_capture_end_id ON requests (capture_id, end_ts_ms DESC, id DESC);
 "#,
     },
 ];

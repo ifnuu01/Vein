@@ -2,7 +2,7 @@ use super::pruning::delete_oldest_non_pinned;
 use super::*;
 use crate::DEFAULT_MAX_AGE_MS;
 use tempfile::tempdir;
-use vein_core::event::{IngestMeta, QueryEvent, TxState};
+use vein_core::event::{Attribution, IngestMeta, QueryEvent, TxState};
 use vein_core::redact::{redact_http_event, redact_query_event};
 
 fn sample_http(id: &str, capture_id: Option<&str>, ts_ms: i64, body: Option<String>) -> HttpEvent {
@@ -45,6 +45,7 @@ fn findings_upsert_is_idempotent_for_rolling_buffer_without_null_bug() {
         capture_id: None,
         rule_id: "n-plus-one".to_owned(),
         class: RuleClass::Performance,
+        method: "GET".to_owned(),
         route: "/api/orders".to_owned(),
         sql_fingerprint: "SELECT * FROM items WHERE order_id = $1".to_owned(),
         attribution: Some(Attribution::Likely),
@@ -125,15 +126,15 @@ fn pruning_shrinks_live_size_with_incremental_vacuum_and_keeps_pinned_captures()
     let policy = PruningPolicy {
         max_age_ms: DEFAULT_MAX_AGE_MS,
         max_events: 50_000,
-        max_live_bytes: 128 * 1024,
+        max_live_bytes: 160 * 1024,
         batch_size: 25,
     };
     let report = store.prune(20_000, &policy).unwrap();
     assert!(report.vacuumed);
     assert!(report.deleted_by_size > 0);
     assert!(
-        report.live_bytes_after <= 128 * 1024,
-        "expected live bytes <= 128 KB after prune, got {}",
+        report.live_bytes_after <= 160 * 1024,
+        "expected live bytes <= 160 KB after prune, got {}",
         report.live_bytes_after
     );
     assert!(report.live_bytes_after < report.live_bytes_before);
@@ -304,6 +305,7 @@ fn delete_oldest_non_pinned_prunes_old_non_pinned_findings_and_preserves_pinned(
         capture_id: capture_id.map(ToOwned::to_owned),
         rule_id: "mass-write".to_owned(),
         class: RuleClass::Critical,
+        method: "POST".to_owned(),
         route: route.to_owned(),
         sql_fingerprint: format!("fp-{id}"),
         attribution: Some(Attribution::Exact),

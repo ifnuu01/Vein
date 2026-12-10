@@ -1,22 +1,31 @@
 //! SQLite-backed implementation of [`crate::Store`].
 
+mod findings;
+pub(crate) mod flows;
 mod pruning;
 #[cfg(test)]
 mod tests;
+pub(crate) mod ui_queries;
+#[cfg(test)]
+mod ui_queries_tests;
+pub(crate) mod workspace_map;
 
 use crate::captures;
 use crate::migrations;
 use crate::{
-    CaptureSummary, PruneReport, PruningPolicy, ROLLING_CAPTURE_SENTINEL, SettledQueryUpdate,
-    SettledRequestUpdate, SettlementWindowData, Store, StoreError, StoreStats, StoredRequestDetail,
+    CaptureSummary, FeatureFlowRecord, PruneReport, PruningPolicy, RequestListQuery, RequestsPage,
+    SettledQueryUpdate, SettledRequestUpdate, SettlementWindowData, Store, StoreError, StoreStats,
+    StoredRequestDetail, UiRequestDetail, UpsertFeatureFlow, WorkspaceMap,
 };
+use findings::upsert_finding_in_tx;
+pub(crate) use findings::{parse_attribution, parse_rule_class};
 use pruning::{compute_stats, prune_store};
 use rusqlite::{Connection, OptionalExtension, params};
 use std::path::Path;
 use std::sync::Mutex;
 use vein_core::compare::CaptureSnapshot;
 use vein_core::event::{
-    Attribution, Capture, CaptureStatus, ConnectionStateEvent, Finding, HttpEvent, RuleClass,
+    Capture, CaptureStatus, ConnectionStateEvent, Finding, HttpEvent, RuleClass,
 };
 use vein_core::redact::{RedactedHttpEvent, RedactedQueryEvent};
 use vein_core::view::{RequestAggregates, TwinMetadata};
@@ -226,6 +235,16 @@ impl Store for SqliteStore {
         captures::set_capture_pinned(&conn, capture_id, pinned)
     }
 
+    fn rename_capture(&self, capture_id: &str, label: &str) -> Result<Option<Capture>, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
+        captures::rename_capture(&conn, capture_id, label)
+    }
+
+    fn delete_capture(&self, capture_id: &str) -> Result<bool, StoreError> {
+        let mut conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
+        captures::delete_capture(&mut conn, capture_id)
+    }
+
     fn list_captures(&self, limit: usize) -> Result<Vec<Capture>, StoreError> {
         let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         captures::list_captures(&conn, limit)
@@ -330,6 +349,41 @@ impl Store for SqliteStore {
         captures::get_request_detail(&conn, id)
     }
 
+    fn get_ui_request_detail(&self, id: &str) -> Result<Option<UiRequestDetail>, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
+        ui_queries::get_ui_request_detail(&conn, id)
+    }
+
+    fn list_requests_page(&self, query: &RequestListQuery) -> Result<RequestsPage, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
+        ui_queries::list_requests_page(&conn, query)
+    }
+
+    fn build_workspace_map(&self, capture_id: Option<&str>) -> Result<WorkspaceMap, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
+        workspace_map::build_workspace_map(&conn, capture_id)
+    }
+
+    fn list_flows(&self, limit: usize) -> Result<Vec<FeatureFlowRecord>, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
+        flows::list_flows(&conn, limit)
+    }
+
+    fn get_flow(&self, id: &str) -> Result<Option<FeatureFlowRecord>, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
+        flows::get_flow(&conn, id)
+    }
+
+    fn upsert_flow(&self, flow: &UpsertFeatureFlow) -> Result<FeatureFlowRecord, StoreError> {
+        let mut conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
+        flows::upsert_flow(&mut conn, flow)
+    }
+
+    fn delete_flow(&self, id: &str) -> Result<bool, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
+        flows::delete_flow(&conn, id)
+    }
+
     fn capture_summary(&self, capture_id: &str) -> Result<Option<CaptureSummary>, StoreError> {
         let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         captures::capture_summary(&conn, capture_id)
@@ -398,81 +452,5 @@ impl Store for SqliteStore {
     fn prune(&self, now_ms: i64, policy: &PruningPolicy) -> Result<PruneReport, StoreError> {
         let mut conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         prune_store(&mut conn, now_ms, policy)
-    }
-}
-
-fn upsert_finding_in_tx(
-    tx: &rusqlite::Transaction<'_>,
-    findings: &[Finding],
-) -> Result<(), StoreError> {
-    let mut stmt = tx.prepare(
-        "INSERT INTO findings (
-            id, capture_id, rule_id, class, route, sql_fingerprint,
-            attribution, summary, why, fix_direction, evidence_json,
-            occurrences, first_seen_ts_ms, last_seen_ts_ms
-        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
-        ON CONFLICT(capture_id, rule_id, route, sql_fingerprint) DO UPDATE SET
-            class = excluded.class,
-            attribution = excluded.attribution,
-            summary = excluded.summary,
-            why = excluded.why,
-            fix_direction = excluded.fix_direction,
-            evidence_json = excluded.evidence_json,
-            occurrences = findings.occurrences + excluded.occurrences,
-            first_seen_ts_ms = MIN(findings.first_seen_ts_ms, excluded.first_seen_ts_ms),
-            last_seen_ts_ms = MAX(findings.last_seen_ts_ms, excluded.last_seen_ts_ms)",
-    )?;
-
-    for finding in findings {
-        let capture_key = finding
-            .capture_id
-            .as_deref()
-            .unwrap_or(ROLLING_CAPTURE_SENTINEL);
-        let evidence_json = serde_json::to_string(&finding.evidence)?;
-        let occurrences = i64::try_from(finding.occurrences)?;
-        let attribution = finding.attribution.map(Attribution::as_str);
-
-        stmt.execute(params![
-            finding.id,
-            capture_key,
-            finding.rule_id,
-            finding.class.as_str(),
-            finding.route,
-            finding.sql_fingerprint,
-            attribution,
-            finding.summary,
-            finding.why,
-            finding.fix_direction,
-            evidence_json,
-            occurrences,
-            finding.first_seen_ts_ms,
-            finding.last_seen_ts_ms,
-        ])?;
-    }
-    Ok(())
-}
-
-pub(crate) fn parse_rule_class(raw: &str) -> Result<RuleClass, StoreError> {
-    match raw {
-        "critical" => Ok(RuleClass::Critical),
-        "high" => Ok(RuleClass::High),
-        "performance" => Ok(RuleClass::Performance),
-        other => Err(StoreError::InvalidEnum {
-            column: "class",
-            value: other.to_owned(),
-        }),
-    }
-}
-
-pub(crate) fn parse_attribution(raw: &str) -> Result<Attribution, StoreError> {
-    match raw {
-        "exact" => Ok(Attribution::Exact),
-        "likely" => Ok(Attribution::Likely),
-        "ambiguous" => Ok(Attribution::Ambiguous),
-        "background" => Ok(Attribution::Background),
-        other => Err(StoreError::InvalidEnum {
-            column: "attribution",
-            value: other.to_owned(),
-        }),
     }
 }

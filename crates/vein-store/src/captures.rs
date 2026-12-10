@@ -72,6 +72,43 @@ pub(crate) fn set_capture_pinned(
     Ok(changed > 0)
 }
 
+pub(crate) fn rename_capture(
+    conn: &Connection,
+    capture_id: &str,
+    label: &str,
+) -> Result<Option<Capture>, StoreError> {
+    let changed = conn.execute(
+        "UPDATE captures SET label = ?1 WHERE id = ?2",
+        params![label, capture_id],
+    )?;
+    if changed == 0 {
+        return Ok(None);
+    }
+    get_capture(conn, capture_id)
+}
+
+pub(crate) fn delete_capture(conn: &mut Connection, capture_id: &str) -> Result<bool, StoreError> {
+    let Some(capture) = get_capture(conn, capture_id)? else {
+        return Ok(false);
+    };
+    if capture.pinned {
+        return Err(StoreError::CapturePinned {
+            id: capture_id.to_owned(),
+        });
+    }
+    let tx = conn.transaction()?;
+    tx.execute("DELETE FROM queries WHERE capture_id = ?1", [capture_id])?;
+    tx.execute(
+        "DELETE FROM connection_states WHERE capture_id = ?1",
+        [capture_id],
+    )?;
+    tx.execute("DELETE FROM requests WHERE capture_id = ?1", [capture_id])?;
+    tx.execute("DELETE FROM findings WHERE capture_id = ?1", [capture_id])?;
+    let changed = tx.execute("DELETE FROM captures WHERE id = ?1", [capture_id])?;
+    tx.commit()?;
+    Ok(changed > 0)
+}
+
 pub(crate) fn get_capture(
     conn: &Connection,
     capture_id: &str,
@@ -132,7 +169,7 @@ pub(crate) fn list_findings_filtered(
     };
 
     let mut stmt = conn.prepare(
-        "SELECT id, capture_id, rule_id, class, route, sql_fingerprint,
+        "SELECT id, capture_id, rule_id, class, method, route, sql_fingerprint,
                 attribution, summary, why, fix_direction, evidence_json,
                 occurrences, first_seen_ts_ms, last_seen_ts_ms
          FROM findings
@@ -152,6 +189,7 @@ pub(crate) fn list_findings_filtered(
             END ASC,
             last_seen_ts_ms DESC,
             rule_id ASC,
+            method ASC,
             route ASC,
             sql_fingerprint ASC",
     )?;
@@ -159,34 +197,39 @@ pub(crate) fn list_findings_filtered(
     let mut rows = stmt.query(params![capture_key, max_rank])?;
     let mut findings = Vec::new();
     while let Some(row) = rows.next()? {
-        let raw_capture: String = row.get(1)?;
-        let class_str: String = row.get(3)?;
-        let attr_str: Option<String> = row.get(6)?;
-        let evidence_str: String = row.get(10)?;
-        let occurrences_i64: i64 = row.get(11)?;
-
-        findings.push(Finding {
-            id: row.get(0)?,
-            capture_id: if raw_capture == ROLLING_CAPTURE_SENTINEL {
-                None
-            } else {
-                Some(raw_capture)
-            },
-            rule_id: row.get(2)?,
-            class: parse_rule_class(&class_str)?,
-            route: row.get(4)?,
-            sql_fingerprint: row.get(5)?,
-            attribution: attr_str.as_deref().map(parse_attribution).transpose()?,
-            summary: row.get(7)?,
-            why: row.get(8)?,
-            fix_direction: row.get(9)?,
-            evidence: serde_json::from_str(&evidence_str)?,
-            occurrences: u64::try_from(occurrences_i64.max(0))?,
-            first_seen_ts_ms: row.get(12)?,
-            last_seen_ts_ms: row.get(13)?,
-        });
+        findings.push(decode_finding_row(row)?);
     }
     Ok(findings)
+}
+
+pub(crate) fn decode_finding_row(row: &Row<'_>) -> Result<Finding, StoreError> {
+    let raw_capture: String = row.get(1)?;
+    let class_str: String = row.get(3)?;
+    let attr_str: Option<String> = row.get(7)?;
+    let evidence_str: String = row.get(11)?;
+    let occurrences_i64: i64 = row.get(12)?;
+
+    Ok(Finding {
+        id: row.get(0)?,
+        capture_id: if raw_capture == ROLLING_CAPTURE_SENTINEL {
+            None
+        } else {
+            Some(raw_capture)
+        },
+        rule_id: row.get(2)?,
+        class: parse_rule_class(&class_str)?,
+        method: row.get(4)?,
+        route: row.get(5)?,
+        sql_fingerprint: row.get(6)?,
+        attribution: attr_str.as_deref().map(parse_attribution).transpose()?,
+        summary: row.get(8)?,
+        why: row.get(9)?,
+        fix_direction: row.get(10)?,
+        evidence: serde_json::from_str(&evidence_str)?,
+        occurrences: u64::try_from(occurrences_i64.max(0))?,
+        first_seen_ts_ms: row.get(13)?,
+        last_seen_ts_ms: row.get(14)?,
+    })
 }
 
 pub(crate) fn get_request_detail(
@@ -322,7 +365,7 @@ pub(crate) fn load_capture_snapshot(
     };
 
     let mut stmt = conn.prepare(
-        "SELECT normalized_route, duration_ms, query_count, rows_written
+        "SELECT method, normalized_route, duration_ms, db_total_ms, query_count, rows_written
          FROM requests
          WHERE capture_id = ?1
          ORDER BY start_ts_ms ASC, id ASC",
@@ -331,10 +374,12 @@ pub(crate) fn load_capture_snapshot(
     let mut requests = Vec::new();
     while let Some(row) = rows.next()? {
         requests.push(CompareRequestSample {
-            normalized_route: row.get(0)?,
-            duration_ms: u64::try_from(row.get::<_, i64>(1)?.max(0))?,
-            query_count: u64::try_from(row.get::<_, i64>(2)?.max(0))?,
-            rows_written: u64::try_from(row.get::<_, i64>(3)?.max(0))?,
+            method: row.get(0)?,
+            normalized_route: row.get(1)?,
+            duration_ms: u64::try_from(row.get::<_, i64>(2)?.max(0))?,
+            db_total_ms: u64::try_from(row.get::<_, i64>(3)?.max(0))?,
+            query_count: u64::try_from(row.get::<_, i64>(4)?.max(0))?,
+            rows_written: u64::try_from(row.get::<_, i64>(5)?.max(0))?,
         });
     }
 

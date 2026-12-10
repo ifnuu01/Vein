@@ -15,23 +15,23 @@ pub(in crate::tools) fn fit_compare_page(
         ));
     }
 
-    let compact_routes: Vec<RouteComparison> = diff
+    let compact_routes: Vec<Value> = diff
         .routes
         .iter()
         .skip(offset)
-        .map(compact_route_comparison)
+        .map(compact_route_value)
         .collect();
     let compact_resolved: Vec<FindingDiffItem> = diff
         .findings_resolved
         .iter()
         .take(8)
-        .map(compact_diff_item)
+        .map(|item| compact_diff_item(item, 90))
         .collect();
     let compact_new: Vec<FindingDiffItem> = diff
         .findings_new
         .iter()
         .take(8)
-        .map(compact_diff_item)
+        .map(|item| compact_diff_item(item, 90))
         .collect();
     let only_before: Vec<String> = diff
         .only_in_before
@@ -99,7 +99,7 @@ pub(in crate::tools) fn fit_compare_page(
 
 fn build_compare_page_json(
     diff: &CompareOutput,
-    routes: &[RouteComparison],
+    routes: &[Value],
     next_cursor: Option<String>,
     only_before: &[String],
     only_after: &[String],
@@ -111,6 +111,7 @@ fn build_compare_page_json(
         "message": diff.message,
         "before": diff.before,
         "after": diff.after,
+        "endpoint_overlap_ratio": diff.endpoint_overlap_ratio,
         "totals": diff.totals,
         "only_in_before": only_before,
         "only_in_after": only_after,
@@ -123,31 +124,54 @@ fn build_compare_page_json(
     })
 }
 
-fn compact_route_comparison(rc: &RouteComparison) -> RouteComparison {
-    let mut copy = rc.clone();
-    copy.route = scrub_text(&copy.route, 120);
-    copy.findings_resolved = copy
-        .findings_resolved
-        .into_iter()
-        .take(4)
-        .map(|item| compact_diff_item(&item))
-        .collect();
-    copy.findings_new = copy
-        .findings_new
-        .into_iter()
-        .take(4)
-        .map(|item| compact_diff_item(&item))
-        .collect();
-    copy
+fn compact_route_value(rc: &RouteComparison) -> Value {
+    let mut obj = serde_json::Map::new();
+    obj.insert("endpoint".to_owned(), json!(scrub_text(&rc.endpoint, 120)));
+    obj.insert("method".to_owned(), json!(rc.method));
+    obj.insert("route".to_owned(), json!(scrub_text(&rc.route, 120)));
+    obj.insert("presence".to_owned(), json!(rc.presence));
+    obj.insert("before_requests".to_owned(), json!(rc.before_requests));
+    obj.insert("after_requests".to_owned(), json!(rc.after_requests));
+    obj.insert(
+        "before_avg_queries_per_req".to_owned(),
+        json!(rc.before_avg_queries_per_req),
+    );
+    obj.insert(
+        "after_avg_queries_per_req".to_owned(),
+        json!(rc.after_avg_queries_per_req),
+    );
+    obj.insert(
+        "delta_avg_queries_per_req".to_owned(),
+        json!(rc.delta_avg_queries_per_req),
+    );
+    obj.insert("before_p50_ms".to_owned(), json!(rc.before_p50_ms));
+    obj.insert("after_p50_ms".to_owned(), json!(rc.after_p50_ms));
+    obj.insert("before_p95_db_ms".to_owned(), json!(rc.before_p95_db_ms));
+    obj.insert("after_p95_db_ms".to_owned(), json!(rc.after_p95_db_ms));
+    obj.insert("delta_p95_db_ms".to_owned(), json!(rc.delta_p95_db_ms));
+    obj.insert(
+        "before_rows_written".to_owned(),
+        json!(rc.before_rows_written),
+    );
+    obj.insert(
+        "after_rows_written".to_owned(),
+        json!(rc.after_rows_written),
+    );
+    obj.insert("resolved".to_owned(), json!(rc.findings_resolved.len()));
+    obj.insert("open".to_owned(), json!(rc.findings_open.len()));
+    obj.insert("untested".to_owned(), json!(rc.findings_untested.len()));
+    obj.insert("new".to_owned(), json!(rc.findings_new.len()));
+    Value::Object(obj)
 }
 
-fn compact_diff_item(item: &FindingDiffItem) -> FindingDiffItem {
+fn compact_diff_item(item: &FindingDiffItem, max_summary: usize) -> FindingDiffItem {
     FindingDiffItem {
         rule_id: item.rule_id.clone(),
         class: item.class,
-        route: scrub_text(&item.route, 100),
-        sql_fingerprint: truncate_utf8(&item.sql_fingerprint, 48),
-        summary: scrub_text(&item.summary, 140),
+        endpoint: scrub_text(&item.endpoint, 80),
+        route: scrub_text(&item.route, 80),
+        sql_fingerprint: truncate_utf8(&item.sql_fingerprint, 36),
+        summary: scrub_text(&item.summary, max_summary),
         occurrences: item.occurrences,
     }
 }

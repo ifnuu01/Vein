@@ -8,6 +8,7 @@ use vein_cli::compare::run_compare_command;
 use vein_cli::daemon::{DaemonOptions, StartOutcome, StopOutcome, start_daemon, stop_daemon};
 use vein_cli::findings::{SeverityArg, run_findings_command};
 use vein_cli::mcp::run_mcp_command;
+use vein_cli::report::run_report_command;
 use vein_cli::status::{collect_status, format_status};
 
 #[derive(Debug, Parser)]
@@ -74,6 +75,17 @@ enum Command {
         /// Print copy-pasteable MCP setup snippets for Claude Code, Cursor, and Antigravity.
         #[arg(long)]
         print_config: bool,
+    },
+    /// Generate a Markdown + Mermaid audit report for a capture (single or `--vs` baseline diff).
+    Report {
+        /// Capture ID (or baseline capture ID when `--vs` is given).
+        capture: String,
+        /// Optional comparison ("After") capture ID.
+        #[arg(long)]
+        vs: Option<String>,
+        /// Optional output file path (prints Markdown to stdout when omitted).
+        #[arg(long)]
+        output: Option<std::path::PathBuf>,
     },
 }
 
@@ -193,5 +205,14 @@ async fn run(cli: Cli) -> Result<(), String> {
             Ok(())
         }
         Command::Mcp { print_config } => run_mcp_command(&cwd, print_config).await,
+        Command::Report {
+            capture,
+            vs,
+            output,
+        } => {
+            let out = run_report_command(&cwd, &capture, vs.as_deref(), output.as_deref()).await?;
+            println!("{out}");
+            Ok(())
+        }
     }
 }
