@@ -1,5 +1,6 @@
 import type {
   Capture,
+  FeatureFlow,
   CompareOutput,
   DaemonStatusResponse,
   Finding,
@@ -107,6 +108,36 @@ export const apiClient = {
   compareCaptures(before: string, after: string): Promise<CompareOutput> {
     const params = new URLSearchParams({ before, after });
     return requestJson<CompareOutput>(`/api/compare?${params.toString()}`);
+  },
+  startCapture(label: string): Promise<{ capture: Capture; stopped_previous: { capture_id: string; label: string } | null }> {
+    return requestJson('/api/captures/start', { method: 'POST', body: JSON.stringify({ label }) });
+  },
+  /** Stops the active capture; with `createFlow` the daemon also stores a Feature Flow and returns its id. */
+  stopCapture(createFlow: boolean): Promise<{ capture: Capture; flow_id: string | null }> {
+    return requestJson('/api/captures/stop', {
+      method: 'POST',
+      body: JSON.stringify({ create_flow: createFlow })
+    });
+  },
+  pinCapture(id: string, pinned: boolean): Promise<Capture> {
+    return requestJson(`/api/captures/${encodeURIComponent(id)}/pin`, {
+      method: 'POST',
+      body: JSON.stringify({ pinned })
+    });
+  },
+  /** Label must be 1..=80 characters (daemon returns 400 otherwise). */
+  renameCapture(id: string, label: string): Promise<Capture> {
+    return requestJson(`/api/captures/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ label })
+    });
+  },
+  /** Throws `ApiError` with `code === 'conflict'` (409, "unpin first") when the capture is pinned. */
+  deleteCapture(id: string): Promise<{ deleted: true; id: string }> {
+    return requestJson(`/api/captures/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  },
+  getFlows(): Promise<FeatureFlow[]> {
+    return requestJson<FeatureFlow[]>('/api/flows');
   },
   async getReportMarkdown(capture: string, vs?: string | null): Promise<string> {
     const params = new URLSearchParams({ capture, format: 'markdown' });

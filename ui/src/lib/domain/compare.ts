@@ -72,3 +72,38 @@ export function resolveComparePair(
 export function shouldWarnLowOverlap(diff: CompareOutput): boolean {
   return diff.status === 'ok' && diff.endpoint_overlap_ratio < 0.5;
 }
+
+export interface KpiCount {
+  /** Number of findings (from `CompareTotals.findings_*_count`). */
+  findings: number;
+  /** Number of routes carrying at least one such finding (counted from `CompareOutput.routes`). */
+  routes: number;
+}
+
+export interface CompareKpis {
+  resolved: KpiCount;
+  regressions: KpiCount;
+  open: KpiCount;
+  untested: KpiCount;
+  avgSql: { before: number; after: number; delta: number };
+  p95Db: { before: number; after: number; delta: number };
+}
+
+/** KPI strip for Captures & Diff (AC#5): finding units, route counts as sub-text, no recomputed metric. */
+export function compareKpis(diff: CompareOutput): CompareKpis {
+  const routesWith = (pick: (r: RouteComparison) => readonly unknown[]): number =>
+    diff.routes.filter((r) => pick(r).length > 0).length;
+  const t = diff.totals;
+  return {
+    resolved: { findings: t.findings_resolved_count, routes: routesWith((r) => r.findings_resolved) },
+    regressions: { findings: t.findings_new_count, routes: routesWith((r) => r.findings_new) },
+    open: { findings: t.findings_open_count, routes: routesWith((r) => r.findings_open) },
+    untested: { findings: t.findings_untested_count, routes: routesWith((r) => r.findings_untested) },
+    avgSql: {
+      before: t.before_avg_queries_per_req,
+      after: t.after_avg_queries_per_req,
+      delta: t.delta_avg_queries_per_req
+    },
+    p95Db: { before: t.before_p95_db_ms, after: t.after_p95_db_ms, delta: t.delta_p95_db_ms }
+  };
+}

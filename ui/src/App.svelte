@@ -21,6 +21,7 @@
     scopeCaptureId
   } from './lib/state/nav';
   import FindingsView from './lib/views/findings/FindingsView.svelte';
+  import RequestsDrawer from './lib/views/findings/RequestsDrawer.svelte';
   import MapView from './lib/views/map/MapView.svelte';
   import TraceView from './lib/views/trace/TraceView.svelte';
   import CapturesView from './lib/views/captures/CapturesView.svelte';
@@ -225,6 +226,8 @@
         {/each}
       </nav>
     {/if}
+
+    <RequestsDrawer open={listOpen} {scope} {findings} {nav} onClose={() => (listOpen = false)} />
 
     <ShellOverlays
       {overlay}
