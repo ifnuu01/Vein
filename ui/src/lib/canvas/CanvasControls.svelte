@@ -9,6 +9,10 @@
     fit: () => Promise<boolean>;
     ensureNodeVisible: (nodeId: string, inspectorOpen: boolean) => Promise<void>;
     centerNode: (nodeId: string, inspectorOpen: boolean) => Promise<void>;
+    /** Screen (client) point -> canvas coordinates, e.g. where `Add Text` was clicked. */
+    screenToFlow: (clientX: number, clientY: number) => { x: number; y: number };
+    /** Current zoom, to size canvas-space overlays. */
+    zoom: () => number;
   }
 
   interface Props {
@@ -31,8 +35,17 @@
     onReady
   }: Props = $props();
 
-  const { fitView, getInternalNode, getViewport, getZoom, setViewport, setZoom, zoomIn, zoomOut } =
-    useSvelteFlow<CanvasNode, CanvasEdge>();
+  const {
+    fitView,
+    getInternalNode,
+    getViewport,
+    getZoom,
+    screenToFlowPosition,
+    setViewport,
+    setZoom,
+    zoomIn,
+    zoomOut
+  } = useSvelteFlow<CanvasNode, CanvasEdge>();
   const nodesInitialized = useNodesInitialized();
   const viewportInitialized = useViewportInitialized();
 
@@ -128,7 +141,9 @@
   const api: CanvasApi = {
     fit: () => fitView({ padding: 0.18, maxZoom: 1, duration: 200 }),
     ensureNodeVisible,
-    centerNode
+    centerNode,
+    screenToFlow: (clientX, clientY) => screenToFlowPosition({ x: clientX, y: clientY }),
+    zoom: () => getZoom()
   };
 
   $effect(() => {

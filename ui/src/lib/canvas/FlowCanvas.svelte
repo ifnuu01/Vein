@@ -1,5 +1,5 @@
-<script lang="ts">
-  import { SvelteFlow, SvelteFlowProvider } from '@xyflow/svelte';
+<script lang="ts" generics="N extends Node = CanvasNode">
+  import { SvelteFlow, SvelteFlowProvider, ViewportPortal, type Node, type NodeTypes } from '@xyflow/svelte';
   import '@xyflow/svelte/dist/style.css';
   import type { Snippet } from 'svelte';
   import CanvasControls, { type CanvasApi } from './CanvasControls.svelte';
@@ -9,13 +9,20 @@
   import type { CanvasEdge, CanvasNode } from './types';
 
   interface Props {
-    nodes: CanvasNode[];
+    nodes: N[];
     edges: CanvasEdge[];
     layoutVersion: number;
     focusNodeId?: string | null;
     inspectorOpen?: boolean;
     onNodeClick: (nodeId: string) => void;
-    onPaneClick: () => void;
+    /** Receives the click, so a tool such as `Add Text` can place something at that point. */
+    onPaneClick: (event: MouseEvent) => void;
+    /** Node renderers besides `veinNode` (07b-2 step nodes). */
+    extraNodeTypes?: NodeTypes;
+    /** Called once a drag ends, with the node's new canvas position. */
+    onNodeDragStop?: (nodeId: string, position: { x: number; y: number }) => void;
+    /** Rendered in canvas coordinates (pans and zooms with the nodes): Canvas Text layer. */
+    viewportLayer?: Snippet;
     onToggleExpand?: (nodeId: string) => void;
     onApiReady?: (api: CanvasApi) => void;
     subbar?: Snippet;
@@ -31,6 +38,9 @@
     inspectorOpen = false,
     onNodeClick,
     onPaneClick,
+    extraNodeTypes,
+    onNodeDragStop,
+    viewportLayer,
     onToggleExpand,
     onApiReady,
     subbar,
@@ -44,7 +54,7 @@
 
   setCanvasCallbacks(() => ({ onToggleExpand }));
 
-  const nodeTypes = { veinNode: VeinNode };
+  const nodeTypes = $derived<NodeTypes>({ veinNode: VeinNode, ...extraNodeTypes });
   const edgeTypes = { veinEdge: VeinEdge };
 
   $effect(() => {
@@ -86,8 +96,15 @@
       panOnScroll={false}
       proOptions={{ hideAttribution: true }}
       onnodeclick={({ node }) => onNodeClick(node.id)}
-      onpaneclick={() => onPaneClick()}
-    />
+      onpaneclick={({ event }) => onPaneClick(event)}
+      onnodedragstop={({ targetNode }) => {
+        if (targetNode) onNodeDragStop?.(targetNode.id, { ...targetNode.position });
+      }}
+    >
+      {#if viewportLayer}
+        <ViewportPortal target="front">{@render viewportLayer()}</ViewportPortal>
+      {/if}
+    </SvelteFlow>
 
     <CanvasControls
       {layoutVersion}
