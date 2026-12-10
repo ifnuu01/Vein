@@ -44,6 +44,8 @@
   let findingsLoaded = $state(false);
 
   let theme = $state<UiTheme>('dark');
+  /** K10: below 1024px the app is read-only (Findings + Captures & Diff); canvases are not rendered. */
+  let narrow = $state(false);
   let listOpen = $state(false);
 
   const fixedTab = $derived<WorkspaceTab>(
@@ -138,6 +140,9 @@
 
   onMount(() => {
     theme = loadInitialTheme();
+    const mq = window.matchMedia('(max-width: 1023.98px)');
+    narrow = mq.matches;
+    mq.addEventListener('change', (e) => (narrow = e.matches));
     // AC#1: the token leaves the address bar before any fetch or WS is opened.
     const token = extractTokenFromUrl(window.location);
     stripTokenFromUrl();
@@ -235,6 +240,7 @@
       {captures}
       {scope}
       {nav}
+      {narrow}
       onClose={() => (overlay = null)}
       onLiveChange={() => {
         void refreshWorkspace().catch((err: unknown) => {
@@ -245,7 +251,21 @@
     />
 
     <main class="h-full w-full overflow-hidden" style="padding-top: var(--content-top);">
-      {#if activeTrace}
+      {#if narrow && (activeTrace || navState.active === 'map')}
+        <FindingsView
+          {findings}
+          {findingsError}
+          loaded={findingsLoaded}
+          onRetry={refreshFindings}
+          {scope}
+          {captures}
+          {nav}
+          onScopeChange={(s) => {
+            scope = s;
+            scopeTouched = true;
+          }}
+        />
+      {:else if activeTrace}
         {#key activeTrace.key}
           <TraceView tab={activeTrace} {captures} {nav} />
         {/key}

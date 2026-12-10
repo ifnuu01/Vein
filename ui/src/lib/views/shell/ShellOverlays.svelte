@@ -12,6 +12,8 @@
     captures: Capture[];
     scope: Scope;
     nav: NavActions;
+    /** True below 1024px (K10): show the reading-mode banner; App already hides the canvases. */
+    narrow: boolean;
     onClose: () => void;
     /** Called when the live WS says data changed (`request_settled`, `finding_detected`, `capture_*`, `resync_needed`). */
     onLiveChange: () => void;
