@@ -9,7 +9,9 @@
 //! 3. a clean `GET /api/health` with no SQL (settles to 0 findings);
 //! 4. `POST /api/orders` with an unguarded `UPDATE` inside a transaction (mass-write, Critical).
 //!
-//! A label containing `empty` records nothing (empty-capture edge case).
+//! A label containing `empty` records nothing (empty-capture edge case). Once the capture stops,
+//! the rest of the scenario is dropped: the sink files events under whatever capture is active, so
+//! a leftover burst would otherwise leak into the next test's capture.
 
 use super::{http, query, tp, wait_until};
 use chrono::Utc;
@@ -42,23 +44,48 @@ pub async fn drive(sink: Arc<DaemonEventSink>, store: Arc<SqliteStore>) {
         if cap.label.contains("empty") {
             continue;
         }
-        record_live(sink.as_ref(), &cap.id).await;
+        record_live(sink.as_ref(), store.as_ref(), &cap.id).await;
     }
 }
 
-async fn send_http(sink: &DaemonEventSink, ev: vein_core::event::HttpEvent) {
-    sink.record_http(ev)
-        .await
-        .unwrap_or_else(|e| panic!("live http: {e}"));
+/// The scenario's sink plus the capture it records into; sends stop once that capture ends.
+struct Live<'a> {
+    sink: &'a DaemonEventSink,
+    store: &'a SqliteStore,
+    cap: &'a str,
 }
 
-async fn send_query(sink: &DaemonEventSink, ev: vein_core::event::QueryEvent) {
-    sink.record_query(ev)
-        .await
-        .unwrap_or_else(|e| panic!("live query: {e}"));
+impl Live<'_> {
+    fn active(&self) -> bool {
+        matches!(self.store.get_active_capture(), Ok(Some(c)) if c.id == self.cap)
+    }
+
+    /// Returns false (and sends nothing) when the capture has stopped.
+    async fn http(&self, ev: vein_core::event::HttpEvent) -> bool {
+        if !self.active() {
+            return false;
+        }
+        self.sink
+            .record_http(ev)
+            .await
+            .unwrap_or_else(|e| panic!("live http: {e}"));
+        true
+    }
+
+    async fn query(&self, ev: vein_core::event::QueryEvent) -> bool {
+        if !self.active() {
+            return false;
+        }
+        self.sink
+            .record_query(ev)
+            .await
+            .unwrap_or_else(|e| panic!("live query: {e}"));
+        true
+    }
 }
 
-async fn record_live(sink: &DaemonEventSink, cap: &str) {
+async fn record_live(sink: &DaemonEventSink, store: &SqliteStore, cap: &str) {
+    let live = Live { sink, store, cap };
     let p = cap.chars().rev().take(8).collect::<String>();
     let body = r#"{"items":[]}"#;
     let t = Utc::now().timestamp_millis() + 300;
@@ -69,9 +96,8 @@ async fn record_live(sink: &DaemonEventSink, cap: &str) {
         let start = t + 10 + i * 8;
         wait_until(start).await;
         let sql = "SELECT id, name, price FROM products WHERE id = $1";
-        send_query(
-            sink,
-            query(
+        if !live
+            .query(query(
                 &format!("{p}_lq_prod_{i}"),
                 "c1",
                 sql,
@@ -79,14 +105,15 @@ async fn record_live(sink: &DaemonEventSink, cap: &str) {
                 3,
                 1,
                 Some(&tp1),
-            ),
-        )
-        .await;
+            ))
+            .await
+        {
+            return;
+        }
     }
     wait_until(t + 120).await;
-    send_http(
-        sink,
-        http(
+    if !live
+        .http(http(
             &format!("{p}_l_products"),
             "GET",
             "/api/products",
@@ -95,9 +122,11 @@ async fn record_live(sink: &DaemonEventSink, cap: &str) {
             120,
             Some(&tp1),
             body,
-        ),
-    )
-    .await;
+        ))
+        .await
+    {
+        return;
+    }
 
     // 2. Burst of five parallel requests, one connection each.
     let t2 = t + 1_800;
@@ -109,9 +138,8 @@ async fn record_live(sink: &DaemonEventSink, cap: &str) {
         let table = route.trim_start_matches("/api/");
         wait_until(start + 30).await;
         let sql = format!("SELECT id FROM {table} WHERE owner_id = $1");
-        send_query(
-            sink,
-            query(
+        if !live
+            .query(query(
                 &format!("{p}_lq_burst_{i}"),
                 &conn,
                 &sql,
@@ -119,12 +147,13 @@ async fn record_live(sink: &DaemonEventSink, cap: &str) {
                 4,
                 3,
                 Some(&trace),
-            ),
-        )
-        .await;
-        send_http(
-            sink,
-            http(
+            ))
+            .await
+        {
+            return;
+        }
+        if !live
+            .http(http(
                 &format!("{p}_l_burst_{i}"),
                 "GET",
                 route,
@@ -133,17 +162,18 @@ async fn record_live(sink: &DaemonEventSink, cap: &str) {
                 30,
                 Some(&trace),
                 body,
-            ),
-        )
-        .await;
+            ))
+            .await
+        {
+            return;
+        }
     }
 
     // 3. Clean request without SQL.
     let t3 = t + 3_300;
     wait_until(t3 + 20).await;
-    send_http(
-        sink,
-        http(
+    if !live
+        .http(http(
             &format!("{p}_l_health"),
             "GET",
             "/api/health",
@@ -152,9 +182,11 @@ async fn record_live(sink: &DaemonEventSink, cap: &str) {
             20,
             None,
             body,
-        ),
-    )
-    .await;
+        ))
+        .await
+    {
+        return;
+    }
 
     // 4. Mass write inside a transaction.
     let t4 = t + 4_800;
@@ -170,19 +202,18 @@ async fn record_live(sink: &DaemonEventSink, cap: &str) {
     );
     write.tx_state = TxState::InTransaction;
     wait_until(t4 + 90).await;
-    send_query(sink, write).await;
-    send_http(
-        sink,
-        http(
-            &format!("{p}_l_orders"),
-            "POST",
-            "/api/orders",
-            201,
-            t4,
-            90,
-            Some(&tp4),
-            body,
-        ),
-    )
+    if !live.query(write).await {
+        return;
+    }
+    live.http(http(
+        &format!("{p}_l_orders"),
+        "POST",
+        "/api/orders",
+        201,
+        t4,
+        90,
+        Some(&tp4),
+        body,
+    ))
     .await;
 }
