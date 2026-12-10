@@ -18,6 +18,8 @@ test('Export shows /api/report as-is with Copy and Download .md', async ({ app }
   await app.getByRole('button', { name: /Export/ }).click();
   const modal = app.getByTestId('export-modal');
   await expect(modal).toContainText('# Vein report');
+  // Default: newest capture reported against the previous one as its baseline.
+  await expect(modal).toContainText('# Vein report: `before-fix` vs `after-fix`');
   await expect(modal.getByRole('button', { name: 'Copy' })).toBeVisible();
   await expect(modal.getByRole('button', { name: /Download \.md/ })).toBeVisible();
   await app.keyboard.press('Escape');
@@ -36,6 +38,7 @@ test('a capture started elsewhere shows up live over the WebSocket', async ({ ap
 test('below 1024px the app is in reading mode and says so without covering the HUD', async ({ app }) => {
   await app.setViewportSize({ width: 900, height: 800 });
   await expect(app.getByTestId('reading-mode-banner')).toContainText('layar lebih lebar');
-  await app.getByRole('button', { name: /App Map/ }).click().catch(() => undefined);
+  // The tab may be hidden in reading mode; either way the canvas must not render.
+  await app.getByRole('button', { name: /App Map/ }).click({ timeout: 2_000 }).catch(() => undefined);
   await expect(app.getByTestId('map-view')).toBeHidden();
 });
