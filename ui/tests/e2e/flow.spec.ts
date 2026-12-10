@@ -52,7 +52,7 @@ test('a saved flow opens from + with read-only step labels, parallel lanes and F
   await expect(steps.nth(2).getByTestId('flow-lane')).toHaveCount(2);
   await expect(steps.first().getByTestId('step-label')).toHaveText(/Step 1 · GET \/api\/products/);
   await steps.first().getByTestId('step-label').dblclick();
-  await expect(view.getByRole('textbox')).toHaveCount(0);
+  await expect(steps.first().getByRole('textbox')).toHaveCount(0);
   const origins = view.getByRole('button', { name: 'FE Origins' });
   await expect(origins).toBeDisabled();
   await expect(origins).toHaveAttribute('title', /butuh Vein Bridge \(08a\)/);

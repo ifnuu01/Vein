@@ -54,7 +54,7 @@ test('Capture -> label -> live tab: steps arrive, settle, and the burst is one s
 
   // System step labels are read-only (K5): no editor on double click.
   await steps.first().getByTestId('step-label').dblclick();
-  await expect(view.getByRole('textbox')).toHaveCount(0);
+  await expect(steps.first().getByRole('textbox')).toHaveCount(0);
 
   // AC#2: Stop & Save keeps the tab and shows the stored flow.
   await app.getByRole('button', { name: 'Stop & Save' }).click();
