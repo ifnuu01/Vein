@@ -1,0 +1,69 @@
+/**
+ * H3 contract: App Map (AC#3), X2 highlight, Inspector, 1-Endpoint Trace (AC#4), canvas (AC#6).
+ * Seed (before-fix scope): GET /api/products and the XSS route share table `products`;
+ * only GET /api/products owns the n-plus-one finding.
+ */
+import { expect, test, XSS_ROUTE } from './fixtures';
+import type { Locator, Page } from '@playwright/test';
+
+const node = (app: Page, id: string): Locator => app.locator(`[data-node-id="${id.replace(/"/g, '\\"')}"]`);
+
+async function openMap(app: Page): Promise<void> {
+  await app.getByTestId('scope-picker').click();
+  await app.getByRole('menuitem', { name: 'before-fix' }).click();
+  await app.getByRole('button', { name: 'App Map' }).click();
+  await expect(app.getByTestId('map-view')).toBeVisible();
+}
+
+test('map shows endpoints, tables, findings and keeps hostile text inert', async ({ app, dialogs }) => {
+  await openMap(app);
+  await expect(node(app, 'POST /api/orders')).toBeVisible();
+  await expect(node(app, 'table:inventory')).toBeVisible();
+  await expect(node(app, 'background')).toBeVisible();
+  await expect(node(app, `GET ${XSS_ROUTE}`)).toContainText('<script>');
+  expect(dialogs).toEqual([]);
+});
+
+test('clicking an endpoint highlights only its own chain (X2) and opens the inspector', async ({ app }) => {
+  await openMap(app);
+  await node(app, `GET ${XSS_ROUTE}`).click();
+  await expect(node(app, 'table:products')).toHaveAttribute('data-dimmed', 'false');
+  await expect(node(app, 'GET /api/products')).toHaveAttribute('data-dimmed', 'true');
+  await expect(app.getByTestId('inspector')).toBeVisible();
+
+  await app.getByTestId('canvas-pane').click({ position: { x: 5, y: 5 } });
+  await expect(app.getByTestId('inspector')).toBeHidden();
+  await expect(node(app, 'GET /api/products')).toHaveAttribute('data-dimmed', 'false');
+});
+
+test('trace: run switcher, inspector tabs, redaction and ambiguous candidates (AC#4, K4)', async ({ app }) => {
+  await openMap(app);
+  await node(app, 'GET /api/invoices').click();
+  await app.getByTestId('inspector').getByRole('button', { name: 'Open trace' }).click();
+  const trace = app.getByTestId('trace-view');
+  await expect(trace).toBeVisible();
+  await expect(trace.getByTestId('run-switcher')).toContainText('Run #');
+
+  const inspector = app.getByTestId('inspector');
+  await node(app, 'trace:table:invoices').click();
+  await inspector.getByRole('tab', { name: 'SQL' }).click();
+  await expect(inspector).toContainText('ambiguous · 2 kandidat');
+  await expect(inspector).toContainText('/api/me');
+  await expect(inspector).toContainText('[REDACTED]');
+  await expect(inspector).not.toContainText('%');
+
+  await inspector.getByRole('tab', { name: 'Headers' }).click();
+  await expect(inspector).toContainText('authorization');
+  await expect(inspector).not.toContainText('secret-token-123');
+
+  await expect(trace.getByRole('button', { name: 'Full diff' })).toBeVisible();
+});
+
+test('wheel over the inspector does not zoom the canvas (overlay isolation)', async ({ app }) => {
+  await openMap(app);
+  await node(app, 'POST /api/orders').click();
+  const before = await app.getByTestId('zoom-input').inputValue();
+  await app.getByTestId('inspector').hover();
+  await app.mouse.wheel(0, 600);
+  await expect(app.getByTestId('zoom-input')).toHaveValue(before);
+});
