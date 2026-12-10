@@ -10,7 +10,6 @@
     Network,
     Radio,
     Search,
-    Square,
     Sun
   } from 'lucide-svelte';
   import type { DaemonStatusResponse } from '../api/types';
@@ -264,14 +263,20 @@
 
     <button
       type="button"
+      data-testid="hud-capture-button"
+      aria-label="Capture"
       onclick={onToggleCapture}
       disabled={captureBusy}
-      class="inline-flex h-6 items-center gap-1.5 rounded px-2.5 text-xs font-medium text-white transition-opacity"
-      style="background-color: {isCaptureActive ? 'var(--accent)' : 'var(--vein-primary)'}; color: {isCaptureActive ? 'var(--foreground)' : '#FFFFFF'}; border: 1px solid {isCaptureActive ? 'var(--vein-primary)' : 'transparent'};"
+      class="inline-flex h-6 items-center gap-1.5 rounded px-2.5 text-xs font-medium transition-opacity"
+      style="background-color: {isCaptureActive ? 'var(--accent)' : 'var(--vein-primary)'}; color: {isCaptureActive ? 'var(--foreground)' : '#FFFFFF'}; border: 1px solid {isCaptureActive ? 'var(--vein-critical)' : 'transparent'};"
     >
       {#if isCaptureActive}
-        <Square class="h-3 w-3" style="color: var(--vein-primary);" />
-        <span>Stop</span>
+        <span
+          class="h-2 w-2 shrink-0 rounded-full animate-pulse"
+          style="background-color: var(--vein-critical);"
+          aria-hidden="true"
+        ></span>
+        <span>Recording</span>
       {:else}
         <Radio class="h-3 w-3" />
         <span>Capture</span>

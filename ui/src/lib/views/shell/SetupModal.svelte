@@ -1,6 +1,5 @@
 <script lang="ts">
-  import { Check, Copy, Radio, Square, X } from 'lucide-svelte';
-  import { apiClient } from '../../api/client';
+  import { Check, Copy, X } from 'lucide-svelte';
   import type { DaemonStatusResponse } from '../../api/types';
 
   interface Props {
@@ -9,12 +8,9 @@
     onCaptureChanged: () => void;
   }
 
-  let { status, onClose, onCaptureChanged }: Props = $props();
+  let { status, onClose }: Props = $props();
 
   let tab = $state<'connect' | 'daemon'>('connect');
-  let captureLabel = $state('');
-  let busy = $state(false);
-  let captureError = $state<string | null>(null);
   let copiedKey = $state<string | null>(null);
 
   const httpUrl = $derived(status ? `http://127.0.0.1:${status.ports.http}` : null);
@@ -24,7 +20,6 @@
       : null
   );
   const uiUrl = $derived(status ? `http://127.0.0.1:${status.ports.ui}` : null);
-  const activeCapture = $derived(status?.active_capture ?? null);
 
   async function copyValue(key: string, value: string): Promise<void> {
     try {
@@ -35,38 +30,6 @@
       }, 2000);
     } catch {
       // Clipboard unavailable
-    }
-  }
-
-  async function handleStartCapture(): Promise<void> {
-    const label = captureLabel.trim();
-    if (!label) {
-      captureError = 'Masukkan nama capture terlebih dahulu.';
-      return;
-    }
-    busy = true;
-    captureError = null;
-    try {
-      await apiClient.startCapture(label);
-      captureLabel = '';
-      onCaptureChanged();
-    } catch (err: unknown) {
-      captureError = err instanceof Error ? err.message : 'Gagal memulai capture.';
-    } finally {
-      busy = false;
-    }
-  }
-
-  async function handleStopCapture(): Promise<void> {
-    busy = true;
-    captureError = null;
-    try {
-      await apiClient.stopCapture(true);
-      onCaptureChanged();
-    } catch (err: unknown) {
-      captureError = err instanceof Error ? err.message : 'Gagal menghentikan capture.';
-    } finally {
-      busy = false;
     }
   }
 </script>
@@ -245,67 +208,6 @@
           </div>
         </div>
       {/if}
-
-      <div
-        class="rounded-lg border p-3.5"
-        style="background-color: var(--background); border-color: var(--border);"
-      >
-        <div class="mb-2 flex items-center justify-between">
-          <span class="font-medium">Capture window</span>
-          {#if activeCapture}
-            <span class="inline-flex items-center gap-1.5 text-[11px]">
-              <span
-                class="h-1.5 w-1.5 rounded-full"
-                style="background-color: var(--vein-primary);"
-              ></span>
-              <span class="code-font">{activeCapture.label}</span>
-            </span>
-          {/if}
-        </div>
-
-        {#if activeCapture}
-          <button
-            type="button"
-            disabled={busy}
-            onclick={() => void handleStopCapture()}
-            class="inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-xs font-medium transition-colors hover:bg-[var(--accent)]"
-            style="border-color: var(--vein-primary); color: var(--foreground);"
-          >
-            <Square class="h-3.5 w-3.5" style="color: var(--vein-primary);" />
-            <span>{busy ? 'Menghentikan...' : 'Stop Capture'}</span>
-          </button>
-        {:else}
-          <form
-            class="flex items-center gap-2"
-            onsubmit={(e) => {
-              e.preventDefault();
-              void handleStartCapture();
-            }}
-          >
-            <input
-              type="text"
-              bind:value={captureLabel}
-              placeholder="Nama capture (mis. after-fix)"
-              aria-label="Nama capture"
-              class="h-8 flex-1 rounded-md border px-2.5 text-xs"
-              style="background-color: var(--card); border-color: var(--border); color: var(--foreground);"
-            />
-            <button
-              type="submit"
-              disabled={busy}
-              class="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-3 text-xs font-medium text-white transition-opacity"
-              style="background-color: var(--vein-primary);"
-            >
-              <Radio class="h-3.5 w-3.5" />
-              <span>{busy ? 'Memulai...' : 'Start Capture'}</span>
-            </button>
-          </form>
-        {/if}
-
-        {#if captureError}
-          <p class="mt-2 text-[11px]" style="color: var(--vein-critical);">{captureError}</p>
-        {/if}
-      </div>
     </div>
   </div>
 </div>
