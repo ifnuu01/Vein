@@ -1,0 +1,95 @@
+import type { Edge, Node } from '@xyflow/svelte';
+import type { RuleClass } from '../api/types';
+import type { VeinGraphEdge, VeinGraphNodeData } from '../graph/mapBuilder';
+
+export type CanvasNodeKind = VeinGraphNodeData['kind'] | 'pattern';
+
+export interface CanvasNodeData extends Record<string, unknown> {
+  kind: CanvasNodeKind;
+  label: string;
+  subtitle: string;
+  method?: string;
+  route?: string;
+  severity?: RuleClass | null;
+  findingCount?: number;
+  queryCount?: number;
+  patternCount?: number;
+  patterns?: { sqlFingerprint: string; count: number; totalMs: number }[];
+  findingId?: string;
+  ruleId?: string;
+  endpointNodeId?: string;
+  /** Trace-only: true on table nodes that can expand to SQL patterns. */
+  canExpand?: boolean;
+  expanded?: boolean;
+  /** Pattern-only fields. */
+  tableNodeId?: string;
+  tableName?: string;
+  sqlFingerprint?: string;
+  totalMs?: number;
+  hasAmbiguous?: boolean;
+  /** True on the primary HTTP request node of a trace graph. */
+  isTraceEntry?: boolean;
+  /** Selection & highlight state (X2). */
+  dimmed: boolean;
+  selected: boolean;
+  highlighted: boolean;
+}
+
+export type CanvasNode = Node<CanvasNodeData, 'veinNode'>;
+
+export interface CanvasEdgeData extends Record<string, unknown> {
+  kind: VeinGraphEdge['data']['kind'] | 'pattern_link';
+  sqlCount?: number;
+  hasAmbiguous?: boolean;
+  severity?: RuleClass | null;
+  dashed?: boolean;
+  dimmed: boolean;
+  highlighted: boolean;
+}
+
+export type CanvasEdge = Edge<CanvasEdgeData, 'veinEdge'>;
+
+export const HUB_WIDTH = 256;
+export const HUB_HEIGHT = 72;
+export const ICON_BOX_SIZE = 68;
+export const ICON_ELK_WIDTH = 152;
+export const ICON_ELK_HEIGHT = 112;
+export const PATTERN_WIDTH = 216;
+export const PATTERN_HEIGHT = 64;
+
+export interface NodeDimensions {
+  width: number;
+  height: number;
+  elkWidth: number;
+  elkHeight: number;
+  /** Horizontal offset from ELK box left to the rendered SvelteFlow node left. */
+  offsetX: number;
+}
+
+export function nodeDimensionsForKind(kind: CanvasNodeKind): NodeDimensions {
+  if (kind === 'endpoint' || kind === 'background') {
+    return {
+      width: HUB_WIDTH,
+      height: HUB_HEIGHT,
+      elkWidth: HUB_WIDTH,
+      elkHeight: HUB_HEIGHT,
+      offsetX: 0
+    };
+  }
+  if (kind === 'pattern') {
+    return {
+      width: PATTERN_WIDTH,
+      height: PATTERN_HEIGHT,
+      elkWidth: PATTERN_WIDTH,
+      elkHeight: PATTERN_HEIGHT,
+      offsetX: 0
+    };
+  }
+  return {
+    width: ICON_BOX_SIZE,
+    height: ICON_BOX_SIZE,
+    elkWidth: ICON_ELK_WIDTH,
+    elkHeight: ICON_ELK_HEIGHT,
+    offsetX: (ICON_ELK_WIDTH - ICON_BOX_SIZE) / 2
+  };
+}

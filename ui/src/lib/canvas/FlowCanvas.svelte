@@ -1,0 +1,119 @@
+<script lang="ts">
+  import { SvelteFlow, SvelteFlowProvider } from '@xyflow/svelte';
+  import '@xyflow/svelte/dist/style.css';
+  import type { Snippet } from 'svelte';
+  import CanvasControls, { type CanvasApi } from './CanvasControls.svelte';
+  import VeinEdge from './VeinEdge.svelte';
+  import VeinNode from './VeinNode.svelte';
+  import { setCanvasCallbacks } from './context';
+  import type { CanvasEdge, CanvasNode } from './types';
+
+  interface Props {
+    nodes: CanvasNode[];
+    edges: CanvasEdge[];
+    layoutVersion: number;
+    focusNodeId?: string | null;
+    inspectorOpen?: boolean;
+    onNodeClick: (nodeId: string) => void;
+    onPaneClick: () => void;
+    onToggleExpand?: (nodeId: string) => void;
+    onApiReady?: (api: CanvasApi) => void;
+    subbar?: Snippet;
+    inspector?: Snippet;
+    dockExtra?: Snippet;
+  }
+
+  let {
+    nodes = $bindable([]),
+    edges = $bindable([]),
+    layoutVersion,
+    focusNodeId = null,
+    inspectorOpen = false,
+    onNodeClick,
+    onPaneClick,
+    onToggleExpand,
+    onApiReady,
+    subbar,
+    inspector,
+    dockExtra
+  }: Props = $props();
+
+  let viewportEl = $state<HTMLDivElement | null>(null);
+  let containerWidth = $state(0);
+  let containerHeight = $state(0);
+
+  setCanvasCallbacks(() => ({ onToggleExpand }));
+
+  const nodeTypes = { veinNode: VeinNode };
+  const edgeTypes = { veinEdge: VeinEdge };
+
+  $effect(() => {
+    const el = viewportEl;
+    if (!el) return;
+    const pane = el.querySelector('.svelte-flow__pane');
+    if (pane && pane.getAttribute('data-testid') !== 'canvas-pane') {
+      pane.setAttribute('data-testid', 'canvas-pane');
+    }
+  });
+</script>
+
+<SvelteFlowProvider>
+  <div
+    id="canvas-viewport"
+    bind:this={viewportEl}
+    bind:clientWidth={containerWidth}
+    bind:clientHeight={containerHeight}
+    class="vein-flow-root relative h-full w-full overflow-hidden"
+  >
+    <SvelteFlow
+      bind:nodes
+      bind:edges
+      {nodeTypes}
+      {edgeTypes}
+      defaultEdgeOptions={{ type: 'veinEdge' }}
+      nodesDraggable={true}
+      nodesConnectable={false}
+      elementsSelectable={false}
+      edgesFocusable={false}
+      deleteKey={null}
+      selectionKey={null}
+      minZoom={0.25}
+      maxZoom={2}
+      nodeDragThreshold={2}
+      nodeClickDistance={5}
+      zoomOnScroll={true}
+      panOnDrag={true}
+      panOnScroll={false}
+      proOptions={{ hideAttribution: true }}
+      onnodeclick={({ node }) => onNodeClick(node.id)}
+      onpaneclick={() => onPaneClick()}
+    />
+
+    <CanvasControls
+      {layoutVersion}
+      {containerWidth}
+      {containerHeight}
+      {focusNodeId}
+      {inspectorOpen}
+      {dockExtra}
+      onReady={onApiReady}
+    />
+
+    {@render subbar?.()}
+    {@render inspector?.()}
+  </div>
+</SvelteFlowProvider>
+
+<style>
+  .vein-flow-root :global(.svelte-flow) {
+    --xy-background-color: transparent;
+    --xy-background-color-default: transparent;
+    background-color: transparent;
+  }
+
+  .vein-flow-root :global(.svelte-flow__node) {
+    background: transparent;
+    border: none;
+    padding: 0;
+  }
+</style>
