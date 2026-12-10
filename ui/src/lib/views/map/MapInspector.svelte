@@ -131,8 +131,7 @@
       const page = await apiClient.getRequests({ captureId, route: ep.route });
       const match =
         page.items.find((r) => r.endpoint === ep.endpoint) ??
-        page.items.find((r) => r.method === ep.method && r.normalized_route === ep.route) ??
-        page.items[0];
+        page.items.find((r) => r.method === ep.method && r.normalized_route === ep.route);
       if (!match) {
         traceError = 'Belum ada request untuk endpoint ini pada scope aktif.';
         return;

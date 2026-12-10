@@ -95,8 +95,8 @@
       });
       if (seq !== fetchSeq) return;
 
-      const filtered = page.items.filter((r) => matchesEndpoint(r, targetTab));
-      const pool = filtered.length > 0 ? filtered : page.items;
+      // Only runs of this exact endpoint (METHOD + route, K11): `?route=` also returns other methods.
+      const pool = page.items.filter((r) => matchesEndpoint(r, targetTab));
       const asc = [...pool].sort((a, b) => a.start_ts_ms - b.start_ts_ms);
       const numbered: NumberedRun[] = asc.map((item, idx) => ({
         runNumber: idx + 1,
@@ -164,7 +164,7 @@
       if (seq !== compareSeq) return;
       compareOutput = cmp;
       const oppMatch =
-        oppPage.items.find((r) => matchesEndpoint(r, targetTab)) ?? oppPage.items[0] ?? null;
+        oppPage.items.find((r) => matchesEndpoint(r, targetTab)) ?? null;
       oppositeRun = oppMatch ? { capture: oppCap, requestId: oppMatch.id } : null;
     } catch {
       if (seq !== compareSeq) return;
