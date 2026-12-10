@@ -10,7 +10,9 @@ export default defineConfig({
   },
   build: {
     outDir: 'dist',
-    emptyOutDir: true
+    emptyOutDir: true,
+    // The daemon CSP has no font-src/data: allowance: never inline assets as data: URIs.
+    assetsInlineLimit: 0
   },
   server: {
     proxy: {
