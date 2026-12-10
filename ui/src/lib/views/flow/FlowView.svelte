@@ -75,7 +75,6 @@
 
   let layoutVersion = $state(0);
   let canvasApi = $state<CanvasApi | null>(null);
-  let canvasHostEl = $state<HTMLDivElement | null>(null);
   let flowNodes = $state.raw<FlowStepCanvasNode[]>([]);
   let flowEdges = $state.raw<CanvasEdge[]>([]);
   let textLayerRef = $state<{ flushActiveEdit: () => void } | null>(null);
@@ -555,7 +554,6 @@
     </div>
   {:else}
     <div
-      bind:this={canvasHostEl}
       data-testid="flow-canvas"
       class="relative h-full w-full"
       style:cursor={addTextMode ? 'text' : undefined}

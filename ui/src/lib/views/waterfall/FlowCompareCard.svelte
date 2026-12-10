@@ -86,6 +86,8 @@
 
 <div
   data-testid="flow-compare-card"
+  role="region"
+  aria-label="Compare flow"
   title={disabled ? 'Selesaikan rekaman dulu' : undefined}
   onwheel={stopCanvasEvent}
   onpointerdown={stopCanvasEvent}
