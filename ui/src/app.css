@@ -1,0 +1,131 @@
+@import "tailwindcss";
+@import "@fontsource/inter/400.css";
+@import "@fontsource/inter/500.css";
+@import "@fontsource/inter/600.css";
+@import "@fontsource/jetbrains-mono/400.css";
+@import "@fontsource/jetbrains-mono/500.css";
+@import "@fontsource/jetbrains-mono/600.css";
+
+:root {
+  color-scheme: dark;
+  --background: #0F1115;
+  --card: #15181F;
+  --accent: #222733;
+  --border: #252B36;
+  --foreground: #ECEEF2;
+  --muted-foreground: #8A93A5;
+  --perf: #8A93A5;
+  --vein-primary: #EA4B3E;
+  --vein-critical: #EF4444;
+  --vein-high: #F59E0B;
+  --vein-ok: #10B981;
+  --vein-fe: #3B82F6;
+  --hud-top: 60px;
+  --content-top: 60px;
+}
+
+html[data-theme="light"] {
+  color-scheme: light;
+  --background: #F4F5F8;
+  --card: #FFFFFF;
+  --accent: #ECEEF2;
+  --border: #DFE3EB;
+  --foreground: #14171D;
+  --muted-foreground: #5B6474;
+  --perf: #5B6474;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  background-color: var(--background);
+  color: var(--foreground);
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 13px;
+  line-height: 1.45;
+  letter-spacing: -0.011em;
+  -webkit-font-smoothing: antialiased;
+}
+
+.code-font {
+  font-family: "JetBrains Mono", "Cascadia Code", "SF Mono", Menlo, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  font-weight: 450;
+}
+
+.num-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.selectable,
+input,
+textarea,
+pre,
+code {
+  user-select: text;
+}
+
+.canvas-noselect {
+  user-select: none;
+}
+
+.canvas-dot-grid {
+  background-color: var(--background);
+  background-image: radial-gradient(
+    color-mix(in srgb, var(--border) 62%, transparent) 1.1px,
+    transparent 1.1px
+  );
+  background-size: 20px 20px;
+}
+
+.borderless-input:focus,
+.borderless-input:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+button,
+a[href],
+[role="button"] {
+  cursor: pointer;
+}
+
+button:disabled,
+[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+button:focus:not(:focus-visible),
+input:focus:not(:focus-visible),
+[role="button"]:focus:not(:focus-visible) {
+  outline: none;
+}
+
+:focus-visible {
+  outline: 1.5px solid rgba(234, 75, 62, 0.75);
+  outline-offset: 2px;
+}
+
+.hud-overlay {
+  cursor: default;
+  touch-action: auto;
+}
+
+@media (max-width: 1023px) {
+  :root {
+    --content-top: 104px;
+  }
+  .desktop-only-canvas {
+    display: none !important;
+  }
+}

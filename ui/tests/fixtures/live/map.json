@@ -1,0 +1,273 @@
+{
+  "background": {
+    "finding_count": 0,
+    "query_count": 2,
+    "tables": [
+      "sessions"
+    ]
+  },
+  "edges": [
+    {
+      "attribution_mix": {
+        "ambiguous": 0,
+        "background": 0,
+        "exact": 1,
+        "likely": 0
+      },
+      "from": "DELETE /api/cart",
+      "kind": "endpoint_table",
+      "sql_count": 1,
+      "to": "table:cart_items"
+    },
+    {
+      "attribution_mix": {
+        "ambiguous": 2,
+        "background": 0,
+        "exact": 0,
+        "likely": 0
+      },
+      "from": "GET /api/invoices",
+      "kind": "endpoint_table",
+      "sql_count": 2,
+      "to": "table:invoices"
+    },
+    {
+      "attribution_mix": {
+        "ambiguous": 0,
+        "background": 0,
+        "exact": 7,
+        "likely": 0
+      },
+      "from": "GET /api/products",
+      "kind": "endpoint_table",
+      "sql_count": 7,
+      "to": "table:products"
+    },
+    {
+      "attribution_mix": {
+        "ambiguous": 0,
+        "background": 0,
+        "exact": 1,
+        "likely": 0
+      },
+      "from": "GET /api/reports/export",
+      "kind": "endpoint_table",
+      "sql_count": 1,
+      "to": "table:orders"
+    },
+    {
+      "attribution_mix": {
+        "ambiguous": 0,
+        "background": 0,
+        "exact": 2,
+        "likely": 0
+      },
+      "from": "GET /api/search/<script>alert(1)</script>",
+      "kind": "endpoint_table",
+      "sql_count": 2,
+      "to": "table:products"
+    },
+    {
+      "attribution_mix": {
+        "ambiguous": 0,
+        "background": 0,
+        "exact": 2,
+        "likely": 0
+      },
+      "from": "POST /api/orders",
+      "kind": "endpoint_table",
+      "sql_count": 2,
+      "to": "table:inventory"
+    },
+    {
+      "attribution_mix": {
+        "ambiguous": 0,
+        "background": 2,
+        "exact": 0,
+        "likely": 0
+      },
+      "from": "background",
+      "kind": "endpoint_table",
+      "sql_count": 2,
+      "to": "table:sessions"
+    },
+    {
+      "from": "table:cart_items",
+      "kind": "table_finding",
+      "to": "af6c0cd9b0414495df620ac6"
+    },
+    {
+      "from": "table:inventory",
+      "kind": "table_finding",
+      "to": "d36313c1d2b0f6b027a83dbd"
+    },
+    {
+      "from": "table:orders",
+      "kind": "table_finding",
+      "to": "fe2a7d7f1fb4d664597107fe"
+    },
+    {
+      "from": "table:products",
+      "kind": "table_finding",
+      "to": "c9ca621af2dcc636899275e0"
+    }
+  ],
+  "endpoints": [
+    {
+      "avg_db_ms": 7.0,
+      "endpoint": "DELETE /api/cart",
+      "finding_count": 1,
+      "highest_severity": "critical",
+      "method": "DELETE",
+      "request_count": 1,
+      "route": "/api/cart",
+      "total_sql": 1
+    },
+    {
+      "avg_db_ms": 6.0,
+      "endpoint": "GET /api/invoices",
+      "finding_count": 0,
+      "highest_severity": null,
+      "method": "GET",
+      "request_count": 2,
+      "route": "/api/invoices",
+      "total_sql": 2
+    },
+    {
+      "avg_db_ms": 0.0,
+      "endpoint": "GET /api/me",
+      "finding_count": 0,
+      "highest_severity": null,
+      "method": "GET",
+      "request_count": 2,
+      "route": "/api/me",
+      "total_sql": 0
+    },
+    {
+      "avg_db_ms": 11.0,
+      "endpoint": "GET /api/products",
+      "finding_count": 1,
+      "highest_severity": "performance",
+      "method": "GET",
+      "request_count": 2,
+      "route": "/api/products",
+      "total_sql": 7
+    },
+    {
+      "avg_db_ms": 350.0,
+      "endpoint": "GET /api/reports/export",
+      "finding_count": 1,
+      "highest_severity": "performance",
+      "method": "GET",
+      "request_count": 1,
+      "route": "/api/reports/export",
+      "total_sql": 1
+    },
+    {
+      "avg_db_ms": 5.0,
+      "endpoint": "GET /api/search/<script>alert(1)</script>",
+      "finding_count": 0,
+      "highest_severity": null,
+      "method": "GET",
+      "request_count": 2,
+      "route": "/api/search/<script>alert(1)</script>",
+      "total_sql": 2
+    },
+    {
+      "avg_db_ms": 9.0,
+      "endpoint": "POST /api/orders",
+      "finding_count": 1,
+      "highest_severity": "critical",
+      "method": "POST",
+      "request_count": 2,
+      "route": "/api/orders",
+      "total_sql": 2
+    }
+  ],
+  "findings": [
+    {
+      "attribution": "exact",
+      "class": "critical",
+      "endpoint": "DELETE /api/cart",
+      "id": "af6c0cd9b0414495df620ac6",
+      "occurrences": 1,
+      "rule_id": "mass-write",
+      "sql_fingerprint": "DELETE FROM cart_items",
+      "summary": "Mass write on `/api/cart`: DELETE without WHERE clause (320 rows affected)"
+    },
+    {
+      "attribution": "exact",
+      "class": "critical",
+      "endpoint": "POST /api/orders",
+      "id": "d36313c1d2b0f6b027a83dbd",
+      "occurrences": 1,
+      "rule_id": "mass-write",
+      "sql_fingerprint": "UPDATE inventory SET reserved_qty = $1",
+      "summary": "Mass write on `/api/orders`: UPDATE without WHERE clause (1800 rows affected)"
+    },
+    {
+      "attribution": "exact",
+      "class": "performance",
+      "endpoint": "GET /api/reports/export",
+      "id": "fe2a7d7f1fb4d664597107fe",
+      "occurrences": 1,
+      "rule_id": "slow-db",
+      "sql_fingerprint": "SELECT * FROM orders WHERE created_at > $1 LIMIT 1000",
+      "summary": "Slow SQL query (350 ms > 200 ms) on `/api/reports/export`"
+    },
+    {
+      "attribution": "exact",
+      "class": "performance",
+      "endpoint": "GET /api/products",
+      "id": "c9ca621af2dcc636899275e0",
+      "occurrences": 1,
+      "rule_id": "n-plus-one",
+      "sql_fingerprint": "SELECT id, name, price FROM products WHERE id = $1",
+      "summary": "N+1 query burst (6x in 43 ms across 1 connection(s)) on `/api/products`"
+    }
+  ],
+  "tables": [
+    {
+      "finding_count": 1,
+      "query_count": 1,
+      "rows_read": 0,
+      "rows_written": 320,
+      "table": "cart_items"
+    },
+    {
+      "finding_count": 1,
+      "query_count": 2,
+      "rows_read": 0,
+      "rows_written": 1801,
+      "table": "inventory"
+    },
+    {
+      "finding_count": 0,
+      "query_count": 2,
+      "rows_read": 6,
+      "rows_written": 0,
+      "table": "invoices"
+    },
+    {
+      "finding_count": 1,
+      "query_count": 1,
+      "rows_read": 900,
+      "rows_written": 0,
+      "table": "orders"
+    },
+    {
+      "finding_count": 1,
+      "query_count": 9,
+      "rows_read": 16,
+      "rows_written": 0,
+      "table": "products"
+    },
+    {
+      "finding_count": 0,
+      "query_count": 2,
+      "rows_read": 0,
+      "rows_written": 24,
+      "table": "sessions"
+    }
+  ]
+}

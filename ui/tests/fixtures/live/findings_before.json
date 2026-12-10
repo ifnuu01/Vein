@@ -1,0 +1,85 @@
+[
+  {
+    "attribution": "exact",
+    "capture_id": "cap-1796905936887-44629185",
+    "class": "critical",
+    "evidence": {
+      "attribution": "exact",
+      "connection_id": "c2",
+      "max_rows": 50,
+      "missing_where": true,
+      "query_id": "b_q_orders",
+      "rows": 1800,
+      "sql_normalized": "UPDATE inventory SET reserved_qty = $1",
+      "tables": [
+        "inventory"
+      ],
+      "tx_state": "idle"
+    },
+    "first_seen_ts_ms": 1796905937348,
+    "fix_direction": "Add a selective WHERE predicate and cap batch sizes below mass_write.max_rows.",
+    "id": "d36313c1d2b0f6b027a83dbd",
+    "last_seen_ts_ms": 1796905937357,
+    "method": "POST",
+    "occurrences": 1,
+    "route": "/api/orders",
+    "rule_id": "mass-write",
+    "sql_fingerprint": "UPDATE inventory SET reserved_qty = $1",
+    "summary": "Mass write on `/api/orders`: UPDATE without WHERE clause (1800 rows affected)",
+    "why": "An unguarded or high-volume write can corrupt or wipe production data in a single statement."
+  },
+  {
+    "attribution": "exact",
+    "capture_id": "cap-1796905936887-44629185",
+    "class": "performance",
+    "evidence": {
+      "attribution": "exact",
+      "connection_id": "c4",
+      "duration_ms": 350,
+      "query_id": "b_q_export",
+      "rows": 900,
+      "sql_normalized": "SELECT * FROM orders WHERE created_at > $1 LIMIT 1000",
+      "threshold_ms": 200,
+      "tx_state": "idle"
+    },
+    "first_seen_ts_ms": 1796905938058,
+    "fix_direction": "Inspect EXPLAIN ANALYZE for sequential scans, missing indexes, or lock contention.",
+    "id": "fe2a7d7f1fb4d664597107fe",
+    "last_seen_ts_ms": 1796905938408,
+    "method": "GET",
+    "occurrences": 1,
+    "route": "/api/reports/export",
+    "rule_id": "slow-db",
+    "sql_fingerprint": "SELECT * FROM orders WHERE created_at > $1 LIMIT 1000",
+    "summary": "Slow SQL query (350 ms > 200 ms) on `/api/reports/export`",
+    "why": "A single database query exceeded 200 ms, directly inflating request latency and holding pool connections."
+  },
+  {
+    "attribution": "exact",
+    "capture_id": "cap-1796905936887-44629185",
+    "class": "performance",
+    "evidence": {
+      "burst_count": 6,
+      "burst_span_ms": 43,
+      "connections": [
+        "c1"
+      ],
+      "is_row_by_row_insert": false,
+      "query_id": "b_q_products_0",
+      "sql_normalized": "SELECT id, name, price FROM products WHERE id = $1",
+      "total_db_ms": 18,
+      "tx_state": "idle"
+    },
+    "first_seen_ts_ms": 1796905936948,
+    "fix_direction": "Batch lookups with `WHERE id = ANY($1)`, JOINs, or a DataLoader instead of querying inside a loop.",
+    "id": "c9ca621af2dcc636899275e0",
+    "last_seen_ts_ms": 1796905936991,
+    "method": "GET",
+    "occurrences": 1,
+    "route": "/api/products",
+    "rule_id": "n-plus-one",
+    "sql_fingerprint": "SELECT id, name, price FROM products WHERE id = $1",
+    "summary": "N+1 query burst (6x in 43 ms across 1 connection(s)) on `/api/products`",
+    "why": "Executing the same SQL pattern repeatedly in a burst multiplies database round-trip latency."
+  }
+]

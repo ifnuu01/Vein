@@ -1,0 +1,165 @@
+{
+  "aggregates": {
+    "db_total_ms": 6,
+    "final_tx_state": "idle",
+    "http_total_ms": 90,
+    "query_count": 1,
+    "rows_read": 3,
+    "rows_written": 0
+  },
+  "attribution_mix": {
+    "ambiguous": 1,
+    "exact": 0,
+    "likely": 0
+  },
+  "queries": [
+    {
+      "attribution": "ambiguous",
+      "candidates": [
+        {
+          "normalized_route": "/api/invoices",
+          "overlap_ms": 6,
+          "request_id": "b_invoices"
+        },
+        {
+          "normalized_route": "/api/me",
+          "overlap_ms": 6,
+          "request_id": "b_me"
+        }
+      ],
+      "capture_id": "cap-1796905936887-44629185",
+      "command_tag": "SELECT",
+      "connection_id": "c3",
+      "duration_ms": 6,
+      "end_ts_ms": 1796905937764,
+      "error_message": null,
+      "id": "b_q_ambiguous",
+      "meta": {
+        "body_bytes": 0,
+        "field_sizes": [],
+        "json_key_paths": [],
+        "params_hmac": null,
+        "redaction_report": {
+          "hits": [
+            {
+              "location": "$1",
+              "pattern": "sql_bind_param",
+              "target": "sql_params"
+            }
+          ]
+        },
+        "scan_truncated": false,
+        "sql_facts": {
+          "ddl_kind": null,
+          "has_ctes": false,
+          "has_limit": true,
+          "has_where": true,
+          "insert_columns": [],
+          "kind": "select",
+          "tables": [
+            "invoices"
+          ],
+          "where_columns": [
+            "customer_id"
+          ],
+          "write_tables": []
+        },
+        "sqlcommenter": null
+      },
+      "param_count": 1,
+      "param_types": null,
+      "params_redacted": [
+        "[REDACTED]"
+      ],
+      "parse_failed": false,
+      "request_id": "b_invoices",
+      "rows_affected": 3,
+      "sql_fingerprint": "SELECT id, total FROM invoices WHERE customer_id = $1 LIMIT 50",
+      "sql_normalized": "SELECT id, total FROM invoices WHERE customer_id = $1 LIMIT 50",
+      "start_ts_ms": 1796905937758,
+      "traceparent": null,
+      "tx_state": "idle"
+    }
+  ],
+  "request": {
+    "capture_id": "cap-1796905936887-44629185",
+    "duration_ms": 90,
+    "end_ts_ms": 1796905937828,
+    "endpoint": "GET /api/invoices",
+    "id": "b_invoices",
+    "method": "GET",
+    "normalized_route": "/api/invoices",
+    "path": "/api/invoices",
+    "query_string": null,
+    "request_body": null,
+    "request_headers": [
+      [
+        "accept",
+        "application/json"
+      ],
+      [
+        "authorization",
+        "[REDACTED]"
+      ],
+      [
+        "x-tenant-id",
+        "\"><img src=x onerror=alert(1)>"
+      ]
+    ],
+    "request_meta": {
+      "body_bytes": 0,
+      "field_sizes": [],
+      "json_key_paths": [],
+      "params_hmac": null,
+      "redaction_report": {
+        "hits": [
+          {
+            "location": "authorization",
+            "pattern": "sensitive_header",
+            "target": "request_header"
+          }
+        ]
+      },
+      "scan_truncated": false,
+      "sql_facts": null,
+      "sqlcommenter": null
+    },
+    "response_body": "{\"ok\":true}",
+    "response_headers": [
+      [
+        "content-type",
+        "application/json"
+      ]
+    ],
+    "response_meta": {
+      "body_bytes": 11,
+      "field_sizes": [
+        {
+          "bytes": 0,
+          "path": "items"
+        },
+        {
+          "bytes": 18,
+          "path": "items[].name"
+        }
+      ],
+      "json_key_paths": [
+        "items",
+        "items[].id",
+        "items[].name",
+        "items[].price"
+      ],
+      "params_hmac": null,
+      "redaction_report": {
+        "hits": []
+      },
+      "scan_truncated": false,
+      "sql_facts": null,
+      "sqlcommenter": null
+    },
+    "start_ts_ms": 1796905937738,
+    "status": 200,
+    "traceparent": null
+  },
+  "twin": null
+}

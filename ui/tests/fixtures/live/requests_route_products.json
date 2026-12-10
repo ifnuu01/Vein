@@ -1,0 +1,58 @@
+{
+  "background_queries_count": 2,
+  "items": [
+    {
+      "attribution_mix": {
+        "ambiguous": 0,
+        "exact": 1,
+        "likely": 0
+      },
+      "capture_id": "cap-1796905939662-1fd26680",
+      "db_total_ms": 4,
+      "duration_ms": 120,
+      "end_ts_ms": 1796905939833,
+      "endpoint": "GET /api/products",
+      "findings_count": 0,
+      "highest_severity": null,
+      "id": "a_products",
+      "is_noise": false,
+      "method": "GET",
+      "normalized_route": "/api/products",
+      "path": "/api/products",
+      "query_count": 1,
+      "rows_read": 6,
+      "rows_written": 0,
+      "settled": true,
+      "start_ts_ms": 1796905939713,
+      "status": 200,
+      "twin_role": null
+    },
+    {
+      "attribution_mix": {
+        "ambiguous": 0,
+        "exact": 6,
+        "likely": 0
+      },
+      "capture_id": "cap-1796905936887-44629185",
+      "db_total_ms": 18,
+      "duration_ms": 120,
+      "end_ts_ms": 1796905937058,
+      "endpoint": "GET /api/products",
+      "findings_count": 1,
+      "highest_severity": "performance",
+      "id": "b_products",
+      "is_noise": false,
+      "method": "GET",
+      "normalized_route": "/api/products",
+      "path": "/api/products",
+      "query_count": 6,
+      "rows_read": 6,
+      "rows_written": 0,
+      "settled": true,
+      "start_ts_ms": 1796905936938,
+      "status": 200,
+      "twin_role": null
+    }
+  ],
+  "next_cursor": null
+}

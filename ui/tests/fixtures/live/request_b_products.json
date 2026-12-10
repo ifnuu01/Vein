@@ -1,0 +1,428 @@
+{
+  "aggregates": {
+    "db_total_ms": 18,
+    "final_tx_state": "idle",
+    "http_total_ms": 120,
+    "query_count": 6,
+    "rows_read": 6,
+    "rows_written": 0
+  },
+  "attribution_mix": {
+    "ambiguous": 0,
+    "exact": 6,
+    "likely": 0
+  },
+  "queries": [
+    {
+      "attribution": "exact",
+      "capture_id": "cap-1796905936887-44629185",
+      "command_tag": "SELECT",
+      "connection_id": "c1",
+      "duration_ms": 3,
+      "end_ts_ms": 1796905936951,
+      "error_message": null,
+      "id": "b_q_products_0",
+      "meta": {
+        "body_bytes": 0,
+        "field_sizes": [],
+        "json_key_paths": [],
+        "params_hmac": null,
+        "redaction_report": {
+          "hits": [
+            {
+              "location": "$1",
+              "pattern": "sql_bind_param",
+              "target": "sql_params"
+            }
+          ]
+        },
+        "scan_truncated": false,
+        "sql_facts": {
+          "ddl_kind": null,
+          "has_ctes": false,
+          "has_limit": false,
+          "has_where": true,
+          "insert_columns": [],
+          "kind": "select",
+          "tables": [
+            "products"
+          ],
+          "where_columns": [
+            "id"
+          ],
+          "write_tables": []
+        },
+        "sqlcommenter": null
+      },
+      "param_count": 1,
+      "param_types": null,
+      "params_redacted": [
+        "[REDACTED]"
+      ],
+      "parse_failed": false,
+      "request_id": "b_products",
+      "rows_affected": 1,
+      "sql_fingerprint": "SELECT id, name, price FROM products WHERE id = $1",
+      "sql_normalized": "SELECT id, name, price FROM products WHERE id = $1",
+      "start_ts_ms": 1796905936948,
+      "traceparent": "00-00000000000000000000000000000002-0000000000000002-01",
+      "tx_state": "idle"
+    },
+    {
+      "attribution": "exact",
+      "capture_id": "cap-1796905936887-44629185",
+      "command_tag": "SELECT",
+      "connection_id": "c1",
+      "duration_ms": 3,
+      "end_ts_ms": 1796905936959,
+      "error_message": null,
+      "id": "b_q_products_1",
+      "meta": {
+        "body_bytes": 0,
+        "field_sizes": [],
+        "json_key_paths": [],
+        "params_hmac": null,
+        "redaction_report": {
+          "hits": [
+            {
+              "location": "$1",
+              "pattern": "sql_bind_param",
+              "target": "sql_params"
+            }
+          ]
+        },
+        "scan_truncated": false,
+        "sql_facts": {
+          "ddl_kind": null,
+          "has_ctes": false,
+          "has_limit": false,
+          "has_where": true,
+          "insert_columns": [],
+          "kind": "select",
+          "tables": [
+            "products"
+          ],
+          "where_columns": [
+            "id"
+          ],
+          "write_tables": []
+        },
+        "sqlcommenter": null
+      },
+      "param_count": 1,
+      "param_types": null,
+      "params_redacted": [
+        "[REDACTED]"
+      ],
+      "parse_failed": false,
+      "request_id": "b_products",
+      "rows_affected": 1,
+      "sql_fingerprint": "SELECT id, name, price FROM products WHERE id = $1",
+      "sql_normalized": "SELECT id, name, price FROM products WHERE id = $1",
+      "start_ts_ms": 1796905936956,
+      "traceparent": "00-00000000000000000000000000000002-0000000000000002-01",
+      "tx_state": "idle"
+    },
+    {
+      "attribution": "exact",
+      "capture_id": "cap-1796905936887-44629185",
+      "command_tag": "SELECT",
+      "connection_id": "c1",
+      "duration_ms": 3,
+      "end_ts_ms": 1796905936967,
+      "error_message": null,
+      "id": "b_q_products_2",
+      "meta": {
+        "body_bytes": 0,
+        "field_sizes": [],
+        "json_key_paths": [],
+        "params_hmac": null,
+        "redaction_report": {
+          "hits": [
+            {
+              "location": "$1",
+              "pattern": "sql_bind_param",
+              "target": "sql_params"
+            }
+          ]
+        },
+        "scan_truncated": false,
+        "sql_facts": {
+          "ddl_kind": null,
+          "has_ctes": false,
+          "has_limit": false,
+          "has_where": true,
+          "insert_columns": [],
+          "kind": "select",
+          "tables": [
+            "products"
+          ],
+          "where_columns": [
+            "id"
+          ],
+          "write_tables": []
+        },
+        "sqlcommenter": null
+      },
+      "param_count": 1,
+      "param_types": null,
+      "params_redacted": [
+        "[REDACTED]"
+      ],
+      "parse_failed": false,
+      "request_id": "b_products",
+      "rows_affected": 1,
+      "sql_fingerprint": "SELECT id, name, price FROM products WHERE id = $1",
+      "sql_normalized": "SELECT id, name, price FROM products WHERE id = $1",
+      "start_ts_ms": 1796905936964,
+      "traceparent": "00-00000000000000000000000000000002-0000000000000002-01",
+      "tx_state": "idle"
+    },
+    {
+      "attribution": "exact",
+      "capture_id": "cap-1796905936887-44629185",
+      "command_tag": "SELECT",
+      "connection_id": "c1",
+      "duration_ms": 3,
+      "end_ts_ms": 1796905936975,
+      "error_message": null,
+      "id": "b_q_products_3",
+      "meta": {
+        "body_bytes": 0,
+        "field_sizes": [],
+        "json_key_paths": [],
+        "params_hmac": null,
+        "redaction_report": {
+          "hits": [
+            {
+              "location": "$1",
+              "pattern": "sql_bind_param",
+              "target": "sql_params"
+            }
+          ]
+        },
+        "scan_truncated": false,
+        "sql_facts": {
+          "ddl_kind": null,
+          "has_ctes": false,
+          "has_limit": false,
+          "has_where": true,
+          "insert_columns": [],
+          "kind": "select",
+          "tables": [
+            "products"
+          ],
+          "where_columns": [
+            "id"
+          ],
+          "write_tables": []
+        },
+        "sqlcommenter": null
+      },
+      "param_count": 1,
+      "param_types": null,
+      "params_redacted": [
+        "[REDACTED]"
+      ],
+      "parse_failed": false,
+      "request_id": "b_products",
+      "rows_affected": 1,
+      "sql_fingerprint": "SELECT id, name, price FROM products WHERE id = $1",
+      "sql_normalized": "SELECT id, name, price FROM products WHERE id = $1",
+      "start_ts_ms": 1796905936972,
+      "traceparent": "00-00000000000000000000000000000002-0000000000000002-01",
+      "tx_state": "idle"
+    },
+    {
+      "attribution": "exact",
+      "capture_id": "cap-1796905936887-44629185",
+      "command_tag": "SELECT",
+      "connection_id": "c1",
+      "duration_ms": 3,
+      "end_ts_ms": 1796905936983,
+      "error_message": null,
+      "id": "b_q_products_4",
+      "meta": {
+        "body_bytes": 0,
+        "field_sizes": [],
+        "json_key_paths": [],
+        "params_hmac": null,
+        "redaction_report": {
+          "hits": [
+            {
+              "location": "$1",
+              "pattern": "sql_bind_param",
+              "target": "sql_params"
+            }
+          ]
+        },
+        "scan_truncated": false,
+        "sql_facts": {
+          "ddl_kind": null,
+          "has_ctes": false,
+          "has_limit": false,
+          "has_where": true,
+          "insert_columns": [],
+          "kind": "select",
+          "tables": [
+            "products"
+          ],
+          "where_columns": [
+            "id"
+          ],
+          "write_tables": []
+        },
+        "sqlcommenter": null
+      },
+      "param_count": 1,
+      "param_types": null,
+      "params_redacted": [
+        "[REDACTED]"
+      ],
+      "parse_failed": false,
+      "request_id": "b_products",
+      "rows_affected": 1,
+      "sql_fingerprint": "SELECT id, name, price FROM products WHERE id = $1",
+      "sql_normalized": "SELECT id, name, price FROM products WHERE id = $1",
+      "start_ts_ms": 1796905936980,
+      "traceparent": "00-00000000000000000000000000000002-0000000000000002-01",
+      "tx_state": "idle"
+    },
+    {
+      "attribution": "exact",
+      "capture_id": "cap-1796905936887-44629185",
+      "command_tag": "SELECT",
+      "connection_id": "c1",
+      "duration_ms": 3,
+      "end_ts_ms": 1796905936991,
+      "error_message": null,
+      "id": "b_q_products_5",
+      "meta": {
+        "body_bytes": 0,
+        "field_sizes": [],
+        "json_key_paths": [],
+        "params_hmac": null,
+        "redaction_report": {
+          "hits": [
+            {
+              "location": "$1",
+              "pattern": "sql_bind_param",
+              "target": "sql_params"
+            }
+          ]
+        },
+        "scan_truncated": false,
+        "sql_facts": {
+          "ddl_kind": null,
+          "has_ctes": false,
+          "has_limit": false,
+          "has_where": true,
+          "insert_columns": [],
+          "kind": "select",
+          "tables": [
+            "products"
+          ],
+          "where_columns": [
+            "id"
+          ],
+          "write_tables": []
+        },
+        "sqlcommenter": null
+      },
+      "param_count": 1,
+      "param_types": null,
+      "params_redacted": [
+        "[REDACTED]"
+      ],
+      "parse_failed": false,
+      "request_id": "b_products",
+      "rows_affected": 1,
+      "sql_fingerprint": "SELECT id, name, price FROM products WHERE id = $1",
+      "sql_normalized": "SELECT id, name, price FROM products WHERE id = $1",
+      "start_ts_ms": 1796905936988,
+      "traceparent": "00-00000000000000000000000000000002-0000000000000002-01",
+      "tx_state": "idle"
+    }
+  ],
+  "request": {
+    "capture_id": "cap-1796905936887-44629185",
+    "duration_ms": 120,
+    "end_ts_ms": 1796905937058,
+    "endpoint": "GET /api/products",
+    "id": "b_products",
+    "method": "GET",
+    "normalized_route": "/api/products",
+    "path": "/api/products",
+    "query_string": null,
+    "request_body": null,
+    "request_headers": [
+      [
+        "accept",
+        "application/json"
+      ],
+      [
+        "authorization",
+        "[REDACTED]"
+      ],
+      [
+        "x-tenant-id",
+        "\"><img src=x onerror=alert(1)>"
+      ]
+    ],
+    "request_meta": {
+      "body_bytes": 0,
+      "field_sizes": [],
+      "json_key_paths": [],
+      "params_hmac": null,
+      "redaction_report": {
+        "hits": [
+          {
+            "location": "authorization",
+            "pattern": "sensitive_header",
+            "target": "request_header"
+          }
+        ]
+      },
+      "scan_truncated": false,
+      "sql_facts": null,
+      "sqlcommenter": null
+    },
+    "response_body": "{\"items\":[{\"id\":1,\"name\":\"Kopi\",\"price\":12000}]}",
+    "response_headers": [
+      [
+        "content-type",
+        "application/json"
+      ]
+    ],
+    "response_meta": {
+      "body_bytes": 48,
+      "field_sizes": [
+        {
+          "bytes": 36,
+          "path": "items"
+        },
+        {
+          "bytes": 18,
+          "path": "items[].name"
+        }
+      ],
+      "json_key_paths": [
+        "items",
+        "items[].id",
+        "items[].name",
+        "items[].price"
+      ],
+      "params_hmac": null,
+      "redaction_report": {
+        "hits": []
+      },
+      "scan_truncated": false,
+      "sql_facts": null,
+      "sqlcommenter": null
+    },
+    "start_ts_ms": 1796905936938,
+    "status": 200,
+    "traceparent": "00-00000000000000000000000000000002-0000000000000002-01"
+  },
+  "twin": null
+}

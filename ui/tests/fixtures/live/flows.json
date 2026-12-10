@@ -1,0 +1,96 @@
+[
+  {
+    "capture_id": "cap-1796905939662-1fd26680",
+    "capture_status": "available",
+    "created_ts_ms": 1796905942441,
+    "id": "flow_cap-1796905939662-1fd26680",
+    "layout": null,
+    "steps": [
+      {
+        "hit_count": 1,
+        "method": "GET",
+        "normalized_route": "/api/products",
+        "order": 1
+      },
+      {
+        "hit_count": 1,
+        "method": "POST",
+        "normalized_route": "/api/orders",
+        "order": 2
+      },
+      {
+        "hit_count": 1,
+        "method": "GET",
+        "normalized_route": "/api/invoices",
+        "order": 3
+      },
+      {
+        "hit_count": 1,
+        "method": "GET",
+        "normalized_route": "/api/me",
+        "order": 4
+      },
+      {
+        "hit_count": 1,
+        "method": "DELETE",
+        "normalized_route": "/api/cart",
+        "order": 5
+      },
+      {
+        "hit_count": 1,
+        "method": "GET",
+        "normalized_route": "/api/search/<script>alert(1)</script>",
+        "order": 6
+      }
+    ],
+    "title": "after-fix",
+    "updated_ts_ms": 1796905942441
+  },
+  {
+    "capture_id": "cap-1796905936887-44629185",
+    "capture_status": "available",
+    "created_ts_ms": 1796905939660,
+    "id": "flow_cap-1796905936887-44629185",
+    "layout": null,
+    "steps": [
+      {
+        "hit_count": 1,
+        "method": "GET",
+        "normalized_route": "/api/products",
+        "order": 1
+      },
+      {
+        "hit_count": 1,
+        "method": "POST",
+        "normalized_route": "/api/orders",
+        "order": 2
+      },
+      {
+        "hit_count": 1,
+        "method": "GET",
+        "normalized_route": "/api/invoices",
+        "order": 3
+      },
+      {
+        "hit_count": 1,
+        "method": "GET",
+        "normalized_route": "/api/me",
+        "order": 4
+      },
+      {
+        "hit_count": 1,
+        "method": "GET",
+        "normalized_route": "/api/reports/export",
+        "order": 5
+      },
+      {
+        "hit_count": 1,
+        "method": "GET",
+        "normalized_route": "/api/search/<script>alert(1)</script>",
+        "order": 6
+      }
+    ],
+    "title": "before-fix",
+    "updated_ts_ms": 1796905939660
+  }
+]

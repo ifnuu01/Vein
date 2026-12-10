@@ -12,8 +12,13 @@ use axum::extract::Path as AxumPath;
 use axum::http::{HeaderValue, StatusCode, header::CONTENT_TYPE};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::get;
-use std::path::{Component, Path, PathBuf};
-use tokio::fs;
+use rust_embed::RustEmbed;
+use std::path::{Component, Path};
+
+#[derive(RustEmbed)]
+#[folder = "../../ui/dist"]
+#[allow_missing = true]
+struct UiAssets;
 
 const FALLBACK_HTML: &str = r#"<!doctype html>
 <html lang="en">
@@ -58,11 +63,12 @@ pub(crate) fn ui_routes() -> Router<ApiState> {
 }
 
 async fn handle_index() -> Response {
-    if let Some(dist_root) = find_ui_dist_dir().await {
-        let index_path = dist_root.join("index.html");
-        if let Ok(bytes) = fs::read(&index_path).await {
-            return binary_response(StatusCode::OK, "text/html; charset=utf-8", bytes);
-        }
+    if let Some(asset) = UiAssets::get("index.html") {
+        return binary_response(
+            StatusCode::OK,
+            "text/html; charset=utf-8",
+            asset.data.into_owned(),
+        );
     }
     (StatusCode::OK, Html(FALLBACK_HTML)).into_response()
 }
@@ -71,46 +77,15 @@ async fn handle_asset(AxumPath(rel_path): AxumPath<String>) -> Response {
     if !is_safe_relative_path(&rel_path) {
         return StatusCode::BAD_REQUEST.into_response();
     }
-    let Some(dist_root) = find_ui_dist_dir().await else {
+    let key = format!("assets/{rel_path}");
+    let Some(asset) = UiAssets::get(&key) else {
         return StatusCode::NOT_FOUND.into_response();
     };
-    let assets_root = match fs::canonicalize(dist_root.join("assets")).await {
-        Ok(p) => p,
-        Err(_) => return StatusCode::NOT_FOUND.into_response(),
-    };
-    let candidate = assets_root.join(&rel_path);
-    let Ok(canonical) = fs::canonicalize(&candidate).await else {
-        return StatusCode::NOT_FOUND.into_response();
-    };
-    if !canonical.starts_with(&assets_root) {
-        return StatusCode::BAD_REQUEST.into_response();
-    }
-    let Ok(bytes) = fs::read(&canonical).await else {
-        return StatusCode::NOT_FOUND.into_response();
-    };
-    binary_response(StatusCode::OK, guess_content_type(&canonical), bytes)
-}
-
-async fn find_ui_dist_dir() -> Option<PathBuf> {
-    let cwd_dist = PathBuf::from("ui").join("dist");
-    if fs::try_exists(cwd_dist.join("index.html"))
-        .await
-        .unwrap_or(false)
-    {
-        return Some(cwd_dist);
-    }
-    if let Ok(exe) = std::env::current_exe()
-        && let Some(dir) = exe.parent()
-    {
-        let beside = dir.join("ui").join("dist");
-        if fs::try_exists(beside.join("index.html"))
-            .await
-            .unwrap_or(false)
-        {
-            return Some(beside);
-        }
-    }
-    None
+    binary_response(
+        StatusCode::OK,
+        guess_content_type(Path::new(&rel_path)),
+        asset.data.into_owned(),
+    )
 }
 
 fn is_safe_relative_path(raw: &str) -> bool {
@@ -138,6 +113,7 @@ fn guess_content_type(path: &Path) -> &'static str {
         Some("css") => "text/css; charset=utf-8",
         Some("svg") => "image/svg+xml",
         Some("png") => "image/png",
+        Some("woff") => "font/woff",
         Some("woff2") => "font/woff2",
         Some("json") => "application/json; charset=utf-8",
         Some("html") => "text/html; charset=utf-8",

@@ -227,7 +227,11 @@ async fn ui_auth_dual_workspace_cookies_csp_and_path_traversal_work() {
         .to_owned();
     assert!(cookie_a.starts_with(&format!("vein_{}=", daemon_a.info.workspace_id)));
     let body_a = login_a.text().await.unwrap();
-    assert!(body_a.contains("Vein daemon is running"));
+    // Embedded Svelte bundle when `ui/dist` was built, plain fallback page otherwise (07b-1).
+    assert!(
+        body_a.contains("<div id=\"app\">") || body_a.contains("Vein daemon is running"),
+        "unexpected index body: {body_a}"
+    );
 
     let login_b = client
         .get(format!(
