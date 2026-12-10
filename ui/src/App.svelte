@@ -7,14 +7,20 @@
     extractTokenFromUrl,
     stripTokenFromUrl
   } from './lib/api/client';
-  import type { CaptureListItem, DaemonStatusResponse, Finding } from './lib/api/types';
+  import type { CaptureListItem, DaemonStatusResponse, Finding, UiEvent } from './lib/api/types';
+  import { createLiveBus } from './lib/recording/bus';
   import AuthGate from './lib/components/AuthGate.svelte';
   import TopHud, { type UiTheme, type WorkspaceTab } from './lib/components/TopHud.svelte';
   import {
+    closeFlow,
     closeTrace,
     defaultScope,
+    finishRecording,
     initialNav,
+    openFlow,
     openTrace,
+    startRecording,
+    updateFlowTab,
     type NavActions,
     type NavState,
     type Scope,
@@ -26,6 +32,10 @@
   import TraceView from './lib/views/trace/TraceView.svelte';
   import CapturesView from './lib/views/captures/CapturesView.svelte';
   import ShellOverlays, { type Overlay } from './lib/views/shell/ShellOverlays.svelte';
+  import CapturePopover from './lib/views/recording/CapturePopover.svelte';
+  import RecordingView from './lib/views/recording/RecordingView.svelte';
+  import FlowView from './lib/views/flow/FlowView.svelte';
+  import FlowMenu from './lib/views/flow/FlowMenu.svelte';
 
   let loading = $state(true);
   let authRequired = $state(false);
@@ -47,6 +57,9 @@
   /** K10: below 1024px the app is read-only (Findings + Captures & Diff); canvases are not rendered. */
   let narrow = $state(false);
   let listOpen = $state(false);
+  let captureMenuOpen = $state(false);
+  /** One WS connection (in ShellOverlays), fanned out to the live recording canvas. */
+  const bus = createLiveBus();
 
   const fixedTab = $derived<WorkspaceTab | null>(
     navState.active === 'map' || navState.active === 'captures' || navState.active === 'findings'
@@ -54,6 +67,7 @@
       : null
   );
   const activeTrace = $derived(navState.traces.find((t) => t.key === navState.active) ?? null);
+  const activeFlow = $derived(navState.flows.find((f) => f.key === navState.active) ?? null);
 
   const nav: NavActions = {
     openTrace: (t) => (navState = openTrace(navState, t)),
@@ -61,8 +75,20 @@
     openDiff: (before, after) =>
       (navState = { ...navState, active: 'captures', diffPair: { before, after } }),
     select: (tab) => (navState = { ...navState, active: tab }),
-    closeTrace: (key) => (navState = closeTrace(navState, key))
+    closeTrace: (key) => (navState = closeTrace(navState, key)),
+    openFlow: (f) => (navState = openFlow(navState, f)),
+    startRecording: (captureId, label) => (navState = startRecording(navState, captureId, label)),
+    finishRecording: (captureId, flowId) =>
+      (navState = finishRecording(navState, captureId, flowId)),
+    updateFlowTab: (key, patch) => (navState = updateFlowTab(navState, key, patch)),
+    closeFlow: (key) => (navState = closeFlow(navState, key))
   };
+
+  /** A capture stopped anywhere (banner, CLI, MCP, timeout) ends its recording tab (K6). */
+  function handleUiEvent(event: UiEvent): void {
+    if (event.type === 'capture_stopped') nav.finishRecording(event.capture_id, event.flow_id);
+    bus.emit(event);
+  }
 
   function loadInitialTheme(): UiTheme {
     try {
@@ -196,7 +222,7 @@
     <TopHud
       {status}
       activeTab={fixedTab}
-      extraTabs={navState.traces.length > 0 ? traceTabs : undefined}
+      extraTabs={workTabs}
       {theme}
       findingsCount={findingsLoaded && findingsError === null ? findings.length : null}
       capturesCount={captures.length}
@@ -210,10 +236,25 @@
       }}
       onOpenSearch={() => (overlay = 'search')}
       onOpenExport={() => (overlay = 'export')}
-      onToggleCapture={() => (overlay = 'setup')}
+      onToggleCapture={() => (captureMenuOpen = !captureMenuOpen)}
     />
 
-    {#snippet traceTabs()}
+    <CapturePopover
+      open={captureMenuOpen}
+      activeCapture={status?.active_capture ?? null}
+      onStarted={(captureId, label) => {
+        captureMenuOpen = false;
+        nav.startRecording(captureId, label);
+        void refreshWorkspace();
+      }}
+      onOpenSetup={() => {
+        captureMenuOpen = false;
+        overlay = 'setup';
+      }}
+      onClose={() => (captureMenuOpen = false)}
+    />
+
+    {#snippet workTabs()}
       {#each navState.traces as t (t.key)}
         {@const active = t.key === navState.active}
         <div
@@ -239,6 +280,38 @@
           {/if}
         </div>
       {/each}
+      {#each navState.flows as f (f.key)}
+        {@const active = f.key === navState.active}
+        <div
+          class="relative flex max-w-[200px] items-center gap-1 px-2 text-xs"
+          style="color: {active ? 'var(--foreground)' : 'var(--muted-foreground)'};"
+          data-testid="flow-tab"
+          data-recording={f.recording ? 'true' : 'false'}
+        >
+          {#if f.recording}
+            <span class="h-1.5 w-1.5 shrink-0 rounded-full" style="background-color: var(--vein-critical);"></span>
+          {/if}
+          <button
+            type="button"
+            class="truncate"
+            aria-current={active ? 'page' : undefined}
+            title={f.title}
+            onclick={() => nav.select(f.key)}>{f.title}</button
+          >
+          {#if !f.recording}
+            <button type="button" aria-label="Close flow tab" onclick={() => nav.closeFlow(f.key)}>
+              <X class="h-3 w-3" />
+            </button>
+          {/if}
+          {#if active}
+            <span
+              class="absolute right-1 bottom-0 left-1 h-0.5 rounded-full"
+              style="background-color: var(--vein-primary);"
+            ></span>
+          {/if}
+        </div>
+      {/each}
+      <FlowMenu {nav} />
     {/snippet}
 
     <RequestsDrawer open={listOpen} {scope} {findings} {nav} onClose={() => (listOpen = false)} />
@@ -251,6 +324,7 @@
       {nav}
       {narrow}
       onClose={() => (overlay = null)}
+      onUiEvent={handleUiEvent}
       onLiveChange={() => {
         void refreshWorkspace().catch((err: unknown) => {
           connectionError = err instanceof Error ? err.message : 'Gagal memuat ulang workspace.';
@@ -260,7 +334,7 @@
     />
 
     <main class="h-full w-full overflow-hidden" style="padding-top: var(--content-top);">
-      {#if narrow && (activeTrace || navState.active === 'map')}
+      {#if narrow && (activeTrace || activeFlow || navState.active === 'map')}
         <FindingsView
           {findings}
           {findingsError}
@@ -274,6 +348,16 @@
             scopeTouched = true;
           }}
         />
+      {:else if activeFlow}
+        {@const showsRecording = activeFlow.recording || (activeFlow.captureId !== null && activeFlow.flowId === null)}
+        {#key activeFlow.key + (showsRecording ? ':rec' : ':flow')}
+          <!-- A recording that ended without a flow (empty capture) keeps its recording view and message. -->
+          {#if showsRecording}
+            <RecordingView tab={activeFlow} {bus} {nav} onCapturesChanged={refreshWorkspace} />
+          {:else}
+            <FlowView tab={activeFlow} {captures} {nav} onCapturesChanged={refreshWorkspace} />
+          {/if}
+        {/key}
       {:else if activeTrace}
         {#key activeTrace.key}
           <TraceView tab={activeTrace} {captures} {nav} />

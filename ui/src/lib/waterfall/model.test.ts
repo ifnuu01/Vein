@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { EnrichedQueryEvent, UiRequestDetail } from '../api/types';
-import { buildWaterfall, mergeIntervals, waterfallFrames } from './model';
+import { buildWaterfall, mergeIntervals, stepFrames, waterfallFrames } from './model';
 
 function live(name: string): UiRequestDetail {
   const url = new URL(`../../../tests/fixtures/live/${name}`, import.meta.url);
@@ -95,8 +95,27 @@ describe('waterfall model (C2)', () => {
   it('frames play every tick in time order across lanes with a caption', () => {
     const m = buildWaterfall([q('late', 'c1', 50, 5), q('early', 'c2', 10, 3, { tx_state: 'in_transaction' })]);
     const frames = waterfallFrames(m);
-    expect(frames.map((f) => f.tick.queryId)).toEqual(['early', 'late']);
+    expect(frames.map((f) => f.tickIds[0])).toEqual(['early', 'late']);
     expect(frames[0]?.caption).toBe('Step 1/2 · PG conn-1 · products · 3 ms · Tx T');
+  });
+
+  it('step frames light the ticks of each step and focus the step', () => {
+    const m = buildWaterfall([
+      q('a', 'c1', 0, 5, { request_id: 'r1' }),
+      q('b', 'c2', 10, 5, { request_id: 'r2' }),
+      q('c', 'c1', 2000, 5, { request_id: 'r3' })
+    ]);
+    const frames = stepFrames(
+      [
+        { key: 's1', label: 'GET /a', start: 0, end: 50, requestIds: ['r1', 'r2'] },
+        { key: 's2', label: 'POST /b', start: 2000, end: 2050, requestIds: ['r3'] }
+      ],
+      m
+    );
+    expect(frames.map((f) => [f.caption, f.tickIds, f.focusKey])).toEqual([
+      ['Step 1/2 · GET /a', ['a', 'b'], 's1'],
+      ['Step 2/2 · POST /b', ['c'], 's2']
+    ]);
   });
 
   it('mergeIntervals joins touching and overlapping spans', () => {

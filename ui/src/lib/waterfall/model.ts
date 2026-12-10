@@ -148,12 +148,18 @@ export function mergeIntervals(intervals: readonly Interval[]): Interval[] {
   return out;
 }
 
-/** Step Play over a waterfall: every tick in time order is one frame. */
+/**
+ * One Step Play position. Trace plays every query (`waterfallFrames`); Feature Flow plays every
+ * step (`stepFrames`). `tickIds` are the ticks to light up; `focusKey` is the canvas item to
+ * highlight (a step key in a flow, `null` for a query frame: the view maps the tick to its node).
+ */
 export interface PlayFrame {
   index: number;
-  tick: WaterfallTick;
-  laneLabel: string;
+  start: number;
+  end: number;
   caption: string;
+  tickIds: string[];
+  focusKey: string | null;
 }
 
 export function waterfallFrames(model: WaterfallModel): PlayFrame[] {
@@ -164,9 +170,35 @@ export function waterfallFrames(model: WaterfallModel): PlayFrame[] {
     const table = tick.tables[0] ?? 'SQL';
     return {
       index: i,
-      tick,
-      laneLabel: connLabel,
-      caption: `Step ${i + 1}/${all.length} · ${connLabel} · ${table} · ${tick.durationMs} ms · Tx ${tick.tx}`
+      start: tick.start,
+      end: tick.end,
+      caption: `Step ${i + 1}/${all.length} · ${connLabel} · ${table} · ${tick.durationMs} ms · Tx ${tick.tx}`,
+      tickIds: [tick.queryId],
+      focusKey: null
+    };
+  });
+}
+
+export interface PlayableStep {
+  key: string;
+  label: string;
+  start: number;
+  end: number;
+  requestIds: readonly string[];
+}
+
+/** Feature Flow: one frame per step, lighting the ticks of that step's requests. */
+export function stepFrames(steps: readonly PlayableStep[], model: WaterfallModel): PlayFrame[] {
+  const ticks = model.lanes.flatMap((l) => l.ticks);
+  return steps.map((step, i) => {
+    const ids = new Set(step.requestIds);
+    return {
+      index: i,
+      start: step.start,
+      end: step.end,
+      caption: `Step ${i + 1}/${steps.length} · ${step.label}`,
+      tickIds: ticks.filter((t) => t.requestId !== null && ids.has(t.requestId)).map((t) => t.queryId),
+      focusKey: step.key
     };
   });
 }
