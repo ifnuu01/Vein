@@ -11,6 +11,14 @@ mod settlement;
 mod sqlite;
 
 pub use sqlite::SqliteStore;
+pub use sqlite::flows::{FeatureFlowRecord, FlowCaptureStatus, UpsertFeatureFlow};
+pub use sqlite::ui_queries::{
+    AttributionMix, RequestListItem, RequestListQuery, RequestsPage, StatusClass, UiRequestDetail,
+};
+pub use sqlite::workspace_map::{
+    BackgroundMapNode, EdgeAttributionMix, EndpointMapNode, MapEdge, MapEdgeKind, MapFindingNode,
+    TableMapNode, WorkspaceMap,
+};
 
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
@@ -25,7 +33,7 @@ use vein_core::view::{CandidateScore, RequestAggregates, TwinMetadata};
 /// Non-null sentinel stored in `findings.capture_id` for rolling-buffer findings.
 ///
 /// SQLite treats `NULL != NULL` inside `UNIQUE` constraints, which would break
-/// `ON CONFLICT(capture_id, rule_id, route, sql_fingerprint) DO UPDATE`
+/// `ON CONFLICT(capture_id, rule_id, method, route, sql_fingerprint) DO UPDATE`
 /// idempotency if rolling-buffer findings used `NULL`.
 pub const ROLLING_CAPTURE_SENTINEL: &str = "";
 
@@ -54,6 +62,10 @@ pub enum StoreError {
     IntConversion(#[from] std::num::TryFromIntError),
     #[error("corrupt enum value `{value}` in column `{column}`")]
     InvalidEnum { column: &'static str, value: String },
+    #[error("capture `{id}` is pinned; unpin first")]
+    CapturePinned { id: String },
+    #[error("invalid pagination cursor")]
+    InvalidCursor,
 }
 
 /// Retention policy enforced by [`Store::prune`].
@@ -200,6 +212,8 @@ pub trait Store: Send + Sync {
     fn get_capture(&self, capture_id: &str) -> Result<Option<Capture>, StoreError>;
     fn get_active_capture(&self) -> Result<Option<Capture>, StoreError>;
     fn set_capture_pinned(&self, capture_id: &str, pinned: bool) -> Result<bool, StoreError>;
+    fn rename_capture(&self, capture_id: &str, label: &str) -> Result<Option<Capture>, StoreError>;
+    fn delete_capture(&self, capture_id: &str) -> Result<bool, StoreError>;
     fn list_captures(&self, limit: usize) -> Result<Vec<Capture>, StoreError>;
     fn list_findings(&self, capture_id: Option<&str>) -> Result<Vec<Finding>, StoreError>;
     fn list_findings_filtered(
@@ -209,6 +223,13 @@ pub trait Store: Send + Sync {
     ) -> Result<Vec<Finding>, StoreError>;
     fn get_request(&self, id: &str) -> Result<Option<HttpEvent>, StoreError>;
     fn get_request_detail(&self, id: &str) -> Result<Option<StoredRequestDetail>, StoreError>;
+    fn get_ui_request_detail(&self, id: &str) -> Result<Option<UiRequestDetail>, StoreError>;
+    fn list_requests_page(&self, query: &RequestListQuery) -> Result<RequestsPage, StoreError>;
+    fn build_workspace_map(&self, capture_id: Option<&str>) -> Result<WorkspaceMap, StoreError>;
+    fn list_flows(&self, limit: usize) -> Result<Vec<FeatureFlowRecord>, StoreError>;
+    fn get_flow(&self, id: &str) -> Result<Option<FeatureFlowRecord>, StoreError>;
+    fn upsert_flow(&self, flow: &UpsertFeatureFlow) -> Result<FeatureFlowRecord, StoreError>;
+    fn delete_flow(&self, id: &str) -> Result<bool, StoreError>;
     fn capture_summary(&self, capture_id: &str) -> Result<Option<CaptureSummary>, StoreError>;
     fn load_capture_snapshot(
         &self,

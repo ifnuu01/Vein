@@ -100,6 +100,7 @@ fn capture_lifecycle_summary_snapshot_and_filtered_findings_roundtrip() {
         capture_id: Some("cap-1".to_owned()),
         rule_id: "mass-write".to_owned(),
         class: RuleClass::Critical,
+        method: "GET".to_owned(),
         route: "/api/orders/:id".to_owned(),
         sql_fingerprint: "fp1".to_owned(),
         attribution: Some(Attribution::Likely),

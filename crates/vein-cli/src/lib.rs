@@ -8,8 +8,10 @@ pub mod daemon;
 pub mod findings;
 pub mod mcp;
 pub mod ports;
+pub mod report;
 pub mod settlement;
 pub mod status;
+pub mod ui_server;
 pub mod workspace;
 
 /// Returns the linked workspace component crate versions.

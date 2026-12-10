@@ -138,6 +138,7 @@ fn make_sample_backend(num_findings: usize, num_captures: usize, num_routes: usi
             capture_id: Some("cap-000".to_owned()),
             rule_id: "n-plus-one".to_owned(),
             class: RuleClass::Performance,
+            method: "GET".to_owned(),
             route: format!("/api/resource/{i}/items"),
             sql_fingerprint: format!("fp-{i:03}"),
             attribution: Some(Attribution::Likely),
@@ -157,16 +158,20 @@ fn make_sample_backend(num_findings: usize, num_captures: usize, num_routes: usi
 
     let before_reqs: Vec<CompareRequestSample> = (0..num_routes)
         .map(|i| CompareRequestSample {
+            method: "GET".to_owned(),
             normalized_route: format!("/api/v1/route-{i:03}/details"),
             duration_ms: 120,
+            db_total_ms: 80,
             query_count: 15,
             rows_written: 1,
         })
         .collect();
     let after_reqs: Vec<CompareRequestSample> = (0..num_routes)
         .map(|i| CompareRequestSample {
+            method: "GET".to_owned(),
             normalized_route: format!("/api/v1/route-{i:03}/details"),
             duration_ms: 25,
+            db_total_ms: 12,
             query_count: 2,
             rows_written: 1,
         })

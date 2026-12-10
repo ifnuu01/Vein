@@ -5,243 +5,147 @@
 
 #[cfg(test)]
 mod tests;
+pub mod types;
 
-use crate::event::{Finding, RuleClass};
-use serde::{Deserialize, Serialize};
+pub use types::{
+    CaptureCompareSide, CaptureSnapshot, CompareOutput, CompareRequestSample, CompareStatus,
+    CompareTotals, FindingDiffItem, RouteComparison, RoutePresence,
+};
+
+use crate::event::{Attribution, Finding, format_endpoint};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// Minimal settled per-request sample required for baseline comparison.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct CompareRequestSample {
-    pub normalized_route: String,
-    pub duration_ms: u64,
-    pub query_count: u64,
-    pub rows_written: u64,
-}
-
-/// Snapshot of a single capture used as input to [`compare_captures`].
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct CaptureSnapshot {
-    pub capture_id: String,
-    pub label: String,
-    pub requests: Vec<CompareRequestSample>,
-    pub findings: Vec<Finding>,
-}
-
-/// Summary metadata for one side of a comparison.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct CaptureCompareSide {
-    pub capture_id: String,
-    pub label: String,
-    pub request_count: u64,
-    pub query_count: u64,
-    pub finding_count: usize,
-}
-
-/// High-level status of a capture comparison (handles empty captures explicitly).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum CompareStatus {
-    Ok,
-    BeforeEmpty,
-    AfterEmpty,
-    BothEmpty,
-}
-
-impl CompareStatus {
-    #[must_use]
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Ok => "ok",
-            Self::BeforeEmpty => "before_empty",
-            Self::AfterEmpty => "after_empty",
-            Self::BothEmpty => "both_empty",
-        }
-    }
-}
-
-/// Indicates whether a normalized route appeared in both captures or only one.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum RoutePresence {
-    Both,
-    BeforeOnly,
-    AfterOnly,
-}
-
-impl RoutePresence {
-    #[must_use]
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Both => "both",
-            Self::BeforeOnly => "before_only",
-            Self::AfterOnly => "after_only",
-        }
-    }
-}
-
-/// Compact reference to a finding that was resolved or newly introduced.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct FindingDiffItem {
-    pub rule_id: String,
-    pub class: RuleClass,
-    pub route: String,
-    pub sql_fingerprint: String,
-    pub summary: String,
-    pub occurrences: u64,
-}
-
-/// Per-route comparison metrics between `before` and `after`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct RouteComparison {
-    pub route: String,
-    pub presence: RoutePresence,
-    pub before_requests: u64,
-    pub after_requests: u64,
-    pub before_avg_queries_per_req: f64,
-    pub after_avg_queries_per_req: f64,
-    pub delta_avg_queries_per_req: f64,
-    pub before_p50_ms: u64,
-    pub after_p50_ms: u64,
-    pub delta_p50_ms: i64,
-    pub before_max_ms: u64,
-    pub after_max_ms: u64,
-    pub delta_max_ms: i64,
-    pub before_rows_written: u64,
-    pub after_rows_written: u64,
-    pub delta_rows_written: i64,
-    pub findings_resolved: Vec<FindingDiffItem>,
-    pub findings_new: Vec<FindingDiffItem>,
-}
-
-/// Workspace-wide totals across all requests and findings in both captures.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct CompareTotals {
-    pub before_requests: u64,
-    pub after_requests: u64,
-    pub before_queries: u64,
-    pub after_queries: u64,
-    pub before_avg_queries_per_req: f64,
-    pub after_avg_queries_per_req: f64,
-    pub delta_avg_queries_per_req: f64,
-    pub before_p50_ms: u64,
-    pub after_p50_ms: u64,
-    pub delta_p50_ms: i64,
-    pub before_max_ms: u64,
-    pub after_max_ms: u64,
-    pub delta_max_ms: i64,
-    pub before_rows_written: u64,
-    pub after_rows_written: u64,
-    pub delta_rows_written: i64,
-    pub findings_resolved_count: usize,
-    pub findings_new_count: usize,
-}
-
-/// Full deterministic result returned by [`compare_captures`].
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct CompareOutput {
-    pub status: CompareStatus,
-    pub message: Option<String>,
-    pub before: CaptureCompareSide,
-    pub after: CaptureCompareSide,
-    pub totals: CompareTotals,
-    pub only_in_before: Vec<String>,
-    pub only_in_after: Vec<String>,
-    pub routes: Vec<RouteComparison>,
-    pub findings_resolved: Vec<FindingDiffItem>,
-    pub findings_new: Vec<FindingDiffItem>,
-}
-
 #[derive(Default)]
-struct RouteStatsAccumulator {
+struct EndpointStatsAccumulator {
+    method: String,
+    route: String,
     requests: u64,
     queries: u64,
     rows_written: u64,
     durations_ms: Vec<u64>,
+    db_totals_ms: Vec<u64>,
 }
 
-impl RouteStatsAccumulator {
+impl EndpointStatsAccumulator {
     fn push(&mut self, sample: &CompareRequestSample) {
+        if self.route.is_empty() {
+            self.method = sample.method.trim().to_ascii_uppercase();
+            self.route.clone_from(&sample.normalized_route);
+        }
         self.requests = self.requests.saturating_add(1);
         self.queries = self.queries.saturating_add(sample.query_count);
         self.rows_written = self.rows_written.saturating_add(sample.rows_written);
         self.durations_ms.push(sample.duration_ms);
+        self.db_totals_ms.push(sample.db_total_ms);
     }
 
-    fn finalize(mut self) -> RouteAgg {
+    fn finalize(mut self) -> EndpointAgg {
         self.durations_ms.sort_unstable();
+        self.db_totals_ms.sort_unstable();
         let p50_ms = median_u64(&self.durations_ms);
         let max_ms = self.durations_ms.last().copied().unwrap_or(0);
+        let p95_db_ms = p95_u64(&self.db_totals_ms);
         let avg_queries_per_req = safe_avg(self.queries, self.requests);
-        RouteAgg {
+        EndpointAgg {
+            method: self.method,
+            route: self.route,
             requests: self.requests,
             queries: self.queries,
             rows_written: self.rows_written,
             p50_ms,
             max_ms,
+            p95_db_ms,
             avg_queries_per_req,
         }
     }
 }
 
-#[derive(Default, Clone, Copy)]
-struct RouteAgg {
+#[derive(Default, Clone)]
+struct EndpointAgg {
+    method: String,
+    route: String,
     requests: u64,
     queries: u64,
     rows_written: u64,
     p50_ms: u64,
     max_ms: u64,
+    p95_db_ms: u64,
     avg_queries_per_req: f64,
 }
 
 type FindingIdentity = (String, String, String);
+
+struct DiffBuckets {
+    resolved: Vec<FindingDiffItem>,
+    open: Vec<FindingDiffItem>,
+    untested: Vec<FindingDiffItem>,
+    introduced: Vec<FindingDiffItem>,
+}
 
 /// Compares a `before` capture snapshot against an `after` capture snapshot.
 #[must_use]
 pub fn compare_captures(before: &CaptureSnapshot, after: &CaptureSnapshot) -> CompareOutput {
     let (status, message) = classify_empty_status(before.requests.len(), after.requests.len());
 
-    let before_by_route = accumulate_routes(&before.requests);
-    let after_by_route = accumulate_routes(&after.requests);
+    let before_by_ep = accumulate_endpoints(&before.requests);
+    let after_by_ep = accumulate_endpoints(&after.requests);
 
-    let all_routes: BTreeSet<&str> = before_by_route
+    let all_endpoints: BTreeSet<&str> = before_by_ep
         .keys()
-        .chain(after_by_route.keys())
+        .chain(after_by_ep.keys())
         .map(String::as_str)
         .collect();
 
-    let (findings_resolved, findings_new) = diff_findings(&before.findings, &after.findings);
-    let resolved_by_route = group_findings_by_route(&findings_resolved);
-    let new_by_route = group_findings_by_route(&findings_new);
+    let buckets = diff_findings(
+        &before.findings,
+        &after.findings,
+        &after_by_ep,
+        after.requests.is_empty(),
+    );
+    let resolved_by_ep = group_findings_by_endpoint(&buckets.resolved);
+    let open_by_ep = group_findings_by_endpoint(&buckets.open);
+    let untested_by_ep = group_findings_by_endpoint(&buckets.untested);
+    let new_by_ep = group_findings_by_endpoint(&buckets.introduced);
 
     let mut only_in_before = Vec::new();
     let mut only_in_after = Vec::new();
-    let mut routes = Vec::with_capacity(all_routes.len());
+    let mut both_count = 0_u64;
+    let mut routes = Vec::with_capacity(all_endpoints.len());
 
-    for route in all_routes {
-        let b_opt = before_by_route.get(route).copied();
-        let a_opt = after_by_route.get(route).copied();
+    for ep in &all_endpoints {
+        let b_opt = before_by_ep.get(*ep);
+        let a_opt = after_by_ep.get(*ep);
         let presence = match (b_opt, a_opt) {
-            (Some(_), Some(_)) => RoutePresence::Both,
+            (Some(_), Some(_)) => {
+                both_count = both_count.saturating_add(1);
+                RoutePresence::Both
+            }
             (Some(_), None) => {
-                only_in_before.push(route.to_owned());
+                only_in_before.push((*ep).to_owned());
                 RoutePresence::BeforeOnly
             }
             (None, Some(_)) => {
-                only_in_after.push(route.to_owned());
+                only_in_after.push((*ep).to_owned());
                 RoutePresence::AfterOnly
             }
             (None, None) => continue,
         };
 
-        let b = b_opt.unwrap_or_default();
-        let a = a_opt.unwrap_or_default();
+        let meta = b_opt.or(a_opt);
+        let method = meta.map_or_else(String::new, |m| m.method.clone());
+        let route = meta.map_or_else(String::new, |m| m.route.clone());
+        let b = b_opt.cloned().unwrap_or_default();
+        let a = a_opt.cloned().unwrap_or_default();
 
         routes.push(RouteComparison {
-            route: route.to_owned(),
+            endpoint: (*ep).to_owned(),
+            method,
+            route,
             presence,
             before_requests: b.requests,
             after_requests: a.requests,
+            before_queries: b.queries,
+            after_queries: a.queries,
             before_avg_queries_per_req: b.avg_queries_per_req,
             after_avg_queries_per_req: a.avg_queries_per_req,
             delta_avg_queries_per_req: round2(a.avg_queries_per_req - b.avg_queries_per_req),
@@ -251,16 +155,23 @@ pub fn compare_captures(before: &CaptureSnapshot, after: &CaptureSnapshot) -> Co
             before_max_ms: b.max_ms,
             after_max_ms: a.max_ms,
             delta_max_ms: signed_delta(a.max_ms, b.max_ms),
+            before_p95_db_ms: b.p95_db_ms,
+            after_p95_db_ms: a.p95_db_ms,
+            delta_p95_db_ms: signed_delta(a.p95_db_ms, b.p95_db_ms),
             before_rows_written: b.rows_written,
             after_rows_written: a.rows_written,
             delta_rows_written: signed_delta(a.rows_written, b.rows_written),
-            findings_resolved: resolved_by_route.get(route).cloned().unwrap_or_default(),
-            findings_new: new_by_route.get(route).cloned().unwrap_or_default(),
+            findings_resolved: resolved_by_ep.get(*ep).cloned().unwrap_or_default(),
+            findings_open: open_by_ep.get(*ep).cloned().unwrap_or_default(),
+            findings_untested: untested_by_ep.get(*ep).cloned().unwrap_or_default(),
+            findings_new: new_by_ep.get(*ep).cloned().unwrap_or_default(),
         });
     }
 
     let b_total = accumulate_all(&before.requests);
     let a_total = accumulate_all(&after.requests);
+    let endpoint_overlap_ratio =
+        safe_avg(both_count, u64::try_from(all_endpoints.len()).unwrap_or(0));
 
     let totals = CompareTotals {
         before_requests: b_total.requests,
@@ -278,11 +189,16 @@ pub fn compare_captures(before: &CaptureSnapshot, after: &CaptureSnapshot) -> Co
         before_max_ms: b_total.max_ms,
         after_max_ms: a_total.max_ms,
         delta_max_ms: signed_delta(a_total.max_ms, b_total.max_ms),
+        before_p95_db_ms: b_total.p95_db_ms,
+        after_p95_db_ms: a_total.p95_db_ms,
+        delta_p95_db_ms: signed_delta(a_total.p95_db_ms, b_total.p95_db_ms),
         before_rows_written: b_total.rows_written,
         after_rows_written: a_total.rows_written,
         delta_rows_written: signed_delta(a_total.rows_written, b_total.rows_written),
-        findings_resolved_count: findings_resolved.len(),
-        findings_new_count: findings_new.len(),
+        findings_resolved_count: buckets.resolved.len(),
+        findings_open_count: buckets.open.len(),
+        findings_untested_count: buckets.untested.len(),
+        findings_new_count: buckets.introduced.len(),
     };
 
     CompareOutput {
@@ -302,12 +218,15 @@ pub fn compare_captures(before: &CaptureSnapshot, after: &CaptureSnapshot) -> Co
             query_count: a_total.queries,
             finding_count: after.findings.len(),
         },
+        endpoint_overlap_ratio,
         totals,
         only_in_before,
         only_in_after,
         routes,
-        findings_resolved,
-        findings_new,
+        findings_resolved: buckets.resolved,
+        findings_open: buckets.open,
+        findings_untested: buckets.untested,
+        findings_new: buckets.introduced,
     }
 }
 
@@ -338,20 +257,19 @@ fn classify_empty_status(before_len: usize, after_len: usize) -> (CompareStatus,
     }
 }
 
-fn accumulate_routes(samples: &[CompareRequestSample]) -> BTreeMap<String, RouteAgg> {
-    let mut map: BTreeMap<String, RouteStatsAccumulator> = BTreeMap::new();
+fn accumulate_endpoints(samples: &[CompareRequestSample]) -> BTreeMap<String, EndpointAgg> {
+    let mut map: BTreeMap<String, EndpointStatsAccumulator> = BTreeMap::new();
     for sample in samples {
-        map.entry(sample.normalized_route.clone())
-            .or_default()
-            .push(sample);
+        let ep = format_endpoint(&sample.method, &sample.normalized_route);
+        map.entry(ep).or_default().push(sample);
     }
     map.into_iter()
-        .map(|(route, acc)| (route, acc.finalize()))
+        .map(|(ep, acc)| (ep, acc.finalize()))
         .collect()
 }
 
-fn accumulate_all(samples: &[CompareRequestSample]) -> RouteAgg {
-    let mut acc = RouteStatsAccumulator::default();
+fn accumulate_all(samples: &[CompareRequestSample]) -> EndpointAgg {
+    let mut acc = EndpointStatsAccumulator::default();
     for sample in samples {
         acc.push(sample);
     }
@@ -361,7 +279,9 @@ fn accumulate_all(samples: &[CompareRequestSample]) -> RouteAgg {
 fn diff_findings(
     before: &[Finding],
     after: &[Finding],
-) -> (Vec<FindingDiffItem>, Vec<FindingDiffItem>) {
+    after_endpoints: &BTreeMap<String, EndpointAgg>,
+    after_empty: bool,
+) -> DiffBuckets {
     let mut before_map: BTreeMap<FindingIdentity, &Finding> = BTreeMap::new();
     for f in before {
         before_map.insert(finding_identity(f), f);
@@ -372,11 +292,27 @@ fn diff_findings(
         after_map.insert(finding_identity(f), f);
     }
 
-    let mut resolved: Vec<FindingDiffItem> = before_map
-        .iter()
-        .filter(|(k, _)| !after_map.contains_key(*k))
-        .map(|(_, f)| to_diff_item(f))
-        .collect();
+    let mut resolved = Vec::new();
+    let mut open = Vec::new();
+    let mut untested = Vec::new();
+
+    for (key, f) in &before_map {
+        let ep = &key.1;
+        let item = to_diff_item(f);
+        if after_map.contains_key(key) {
+            open.push(item);
+        } else if ep == Attribution::Background.as_str() {
+            if after_empty {
+                untested.push(item);
+            } else {
+                resolved.push(item);
+            }
+        } else if after_endpoints.contains_key(ep) {
+            resolved.push(item);
+        } else {
+            untested.push(item);
+        }
+    }
 
     let mut introduced: Vec<FindingDiffItem> = after_map
         .iter()
@@ -385,22 +321,27 @@ fn diff_findings(
         .collect();
 
     sort_diff_items(&mut resolved);
+    sort_diff_items(&mut open);
+    sort_diff_items(&mut untested);
     sort_diff_items(&mut introduced);
-    (resolved, introduced)
+
+    DiffBuckets {
+        resolved,
+        open,
+        untested,
+        introduced,
+    }
 }
 
 fn finding_identity(f: &Finding) -> FindingIdentity {
-    (
-        f.rule_id.clone(),
-        f.route.clone(),
-        f.sql_fingerprint.clone(),
-    )
+    (f.rule_id.clone(), f.endpoint(), f.sql_fingerprint.clone())
 }
 
 fn to_diff_item(f: &Finding) -> FindingDiffItem {
     FindingDiffItem {
         rule_id: f.rule_id.clone(),
         class: f.class,
+        endpoint: f.endpoint(),
         route: f.route.clone(),
         sql_fingerprint: f.sql_fingerprint.clone(),
         summary: f.summary.clone(),
@@ -413,23 +354,23 @@ fn sort_diff_items(items: &mut [FindingDiffItem]) {
         (
             a.class,
             a.rule_id.as_str(),
-            a.route.as_str(),
+            a.endpoint.as_str(),
             a.sql_fingerprint.as_str(),
         )
             .cmp(&(
                 b.class,
                 b.rule_id.as_str(),
-                b.route.as_str(),
+                b.endpoint.as_str(),
                 b.sql_fingerprint.as_str(),
             ))
     });
 }
 
-fn group_findings_by_route(items: &[FindingDiffItem]) -> BTreeMap<&str, Vec<FindingDiffItem>> {
+fn group_findings_by_endpoint(items: &[FindingDiffItem]) -> BTreeMap<&str, Vec<FindingDiffItem>> {
     let mut grouped: BTreeMap<&str, Vec<FindingDiffItem>> = BTreeMap::new();
     for item in items {
         grouped
-            .entry(item.route.as_str())
+            .entry(item.endpoint.as_str())
             .or_default()
             .push(item.clone());
     }
@@ -449,6 +390,19 @@ fn median_u64(sorted: &[u64]) -> u64 {
         let b = sorted[mid];
         (a / 2) + (b / 2) + ((a % 2 + b % 2) / 2)
     }
+}
+
+fn p95_u64(sorted: &[u64]) -> u64 {
+    let len = sorted.len();
+    if len == 0 {
+        return 0;
+    }
+    let idx = len
+        .saturating_mul(95)
+        .div_ceil(100)
+        .saturating_sub(1)
+        .min(len.saturating_sub(1));
+    sorted[idx]
 }
 
 fn safe_avg(total: u64, count: u64) -> f64 {

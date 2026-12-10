@@ -3,11 +3,12 @@
 use super::{ApiState, DaemonStatusResponse};
 use crate::mcp::mcp_and_query_routes;
 use crate::settlement::{SettlementError, SettlementReport};
+use crate::ui_server::ui_routes;
 use axum::extract::{DefaultBodyLimit, Query, Request, State};
-use axum::http::header::{AUTHORIZATION, COOKIE, SET_COOKIE};
-use axum::http::{HeaderMap, HeaderValue, StatusCode};
+use axum::http::header::{ACCEPT, AUTHORIZATION, COOKIE, SET_COOKIE};
+use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
 use axum::middleware::{self, Next};
-use axum::response::{IntoResponse, Response};
+use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::Deserialize;
@@ -18,6 +19,15 @@ use tokio::task::JoinHandle;
 use vein_core::redact::redact_url_credentials;
 
 const API_BODY_LIMIT_BYTES: usize = 1024 * 1024;
+const UI_CSP: &str = "default-src 'self'; script-src 'self'; connect-src 'self' ws://127.0.0.1:*; img-src 'self' data:; style-src 'self' 'unsafe-inline'";
+const UNAUTHORIZED_HTML: &str = r#"<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8" /><title>Vein — Unauthorized</title></head>
+<body>
+  <h1>Authentication required</h1>
+  <p>Run <code>vein status</code> in your workspace to print the authenticated UI URL with token.</p>
+</body>
+</html>"#;
 
 #[derive(Deserialize)]
 struct TokenQuery {
@@ -34,6 +44,7 @@ pub(super) fn spawn_api_server(
         .route("/api/stop", post(handle_stop))
         .route("/api/flush", post(handle_flush))
         .merge(mcp_and_query_routes())
+        .merge(ui_routes())
         .layer(DefaultBodyLimit::max(API_BODY_LIMIT_BYTES))
         .layer(middleware::from_fn_with_state(
             state.clone(),
@@ -61,6 +72,11 @@ async fn auth_middleware(
 ) -> Response {
     let cookie_name = format!("vein_{}", state.info.workspace_id);
     let mut came_from_query = false;
+    let accepts_html = request
+        .headers()
+        .get(ACCEPT)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.contains("text/html"));
 
     let provided = extract_bearer_token(request.headers())
         .or_else(|| extract_header_token(request.headers()))
@@ -71,11 +87,11 @@ async fn auth_middleware(
         });
 
     let Some(candidate) = provided else {
-        return unauthorized_response();
+        return with_csp(unauthorized_response(accepts_html));
     };
 
     if !constant_time_eq(candidate.as_bytes(), state.info.token.as_bytes()) {
-        return unauthorized_response();
+        return with_csp(unauthorized_response(accepts_html));
     }
 
     let mut response = next.run(request).await;
@@ -88,13 +104,27 @@ async fn auth_middleware(
             response.headers_mut().append(SET_COOKIE, hdr);
         }
     }
+    with_csp(response)
+}
+
+fn with_csp(mut response: Response) -> Response {
+    let csp_name = HeaderName::from_static("content-security-policy");
+    if let Ok(val) = HeaderValue::from_str(UI_CSP) {
+        response.headers_mut().insert(csp_name, val);
+    }
     response
 }
 
-fn unauthorized_response() -> Response {
+fn unauthorized_response(accepts_html: bool) -> Response {
+    if accepts_html {
+        return (StatusCode::UNAUTHORIZED, Html(UNAUTHORIZED_HTML)).into_response();
+    }
     (
         StatusCode::UNAUTHORIZED,
-        Json(serde_json::json!({ "error": "unauthorized" })),
+        Json(serde_json::json!({
+            "error": "unauthorized",
+            "hint": "run `vein status` to get the authenticated UI URL with token",
+        })),
     )
         .into_response()
 }

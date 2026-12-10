@@ -5,6 +5,7 @@
 pub mod app_overhead;
 pub mod client_field_leak;
 mod common;
+mod dedup;
 pub mod double_submit;
 pub mod duplicate_fetch;
 pub mod mass_write;
@@ -26,7 +27,8 @@ pub use common::TrackedFinding;
 use crate::config::VeinConfig;
 use crate::event::{Attribution, Finding, RuleClass};
 use crate::view::{RequestView, WindowView};
-use common::{deduplicate_findings, enrich_ambiguous_finding, sorted_effective_queries};
+use common::{sorted_effective_queries, stamp_finding_method};
+use dedup::{deduplicate_findings, enrich_ambiguous_finding};
 
 /// All known v0.1 rule IDs ordered Critical -> High -> Performance.
 pub const KNOWN_RULE_IDS: [&str; 17] = [
@@ -151,14 +153,24 @@ impl RuleEngine {
         for req in &window.requests {
             for rule in &self.request_rules {
                 if is_rule_enabled(rule.id(), config) {
-                    raw.extend(rule.check(req, config));
+                    let mut findings = rule.check(req, config);
+                    for f in &mut findings {
+                        stamp_finding_method(f, &req.request.method);
+                    }
+                    raw.extend(findings);
                 }
             }
         }
 
         for rule in &self.window_rules {
             if is_rule_enabled(rule.id(), config) {
-                raw.extend(rule.check(window, config));
+                let mut findings = rule.check(window, config);
+                for f in &mut findings {
+                    if let Some(method) = resolve_window_finding_method(f, window) {
+                        stamp_finding_method(f, method);
+                    }
+                }
+                raw.extend(findings);
             }
         }
 
@@ -180,10 +192,20 @@ impl RuleEngine {
         let mut tracked = Vec::new();
 
         for req in &window.requests {
+            let start_idx = tracked.len();
             evaluate_tracked_request(req, config, &mut tracked);
+            for item in &mut tracked[start_idx..] {
+                stamp_finding_method(&mut item.finding, &req.request.method);
+            }
         }
 
+        let win_start_idx = tracked.len();
         evaluate_tracked_window(window, config, &mut tracked);
+        for item in &mut tracked[win_start_idx..] {
+            if let Some(method) = resolve_window_finding_method(&item.finding, window) {
+                stamp_finding_method(&mut item.finding, method);
+            }
+        }
 
         for item in &mut tracked {
             enrich_ambiguous_finding(&mut item.finding, window);
@@ -344,5 +366,133 @@ fn evaluate_tracked_window(
                 out.push(tf);
             }
         }
+    }
+}
+
+fn resolve_window_finding_method<'a>(finding: &Finding, window: &'a WindowView) -> Option<&'a str> {
+    if !finding.method.is_empty() || finding.route == Attribution::Background.as_str() {
+        return None;
+    }
+
+    let req_id = finding
+        .evidence
+        .get("request_id")
+        .and_then(serde_json::Value::as_str)
+        .or_else(|| {
+            finding
+                .evidence
+                .get("request_ids")
+                .and_then(serde_json::Value::as_array)
+                .and_then(|arr| arr.first())
+                .and_then(serde_json::Value::as_str)
+        });
+
+    if let Some(rid) = req_id
+        && let Some(rv) = window.requests.iter().find(|r| r.request.id == rid)
+    {
+        return Some(rv.request.method.as_str());
+    }
+
+    let qry_id = finding
+        .evidence
+        .get("query_id")
+        .and_then(serde_json::Value::as_str)
+        .or_else(|| {
+            finding
+                .evidence
+                .get("query_ids")
+                .and_then(serde_json::Value::as_array)
+                .and_then(|arr| arr.first())
+                .and_then(serde_json::Value::as_str)
+        });
+
+    if let Some(qid) = qry_id
+        && let Some(rv) = window
+            .requests
+            .iter()
+            .find(|r| r.queries.iter().any(|q| q.id == qid))
+    {
+        return Some(rv.request.method.as_str());
+    }
+
+    window
+        .requests
+        .iter()
+        .find(|r| r.request.normalized_route == finding.route)
+        .map(|r| r.request.method.as_str())
+}
+
+#[cfg(test)]
+mod method_identity_tests {
+    use super::*;
+    use crate::event::{HttpEvent, IngestMeta};
+    use crate::view::RequestAggregates;
+
+    #[test]
+    fn stamps_distinct_method_and_id_for_get_and_post_on_same_path() {
+        let mk = |id: &str, method: &str, status: u16| RequestView {
+            request: HttpEvent {
+                id: id.to_owned(),
+                capture_id: Some("cap-1".to_owned()),
+                method: method.to_owned(),
+                path: "/api/orders".to_owned(),
+                normalized_route: "/api/orders".to_owned(),
+                query_string: None,
+                status,
+                start_ts_ms: 100,
+                end_ts_ms: 250,
+                duration_ms: 150,
+                request_headers: Vec::new(),
+                response_headers: Vec::new(),
+                request_body: None,
+                response_body: Some(r#"{"vendor_cost":99}"#.to_owned()),
+                request_meta: IngestMeta {
+                    json_key_paths: Vec::new(),
+                    ..IngestMeta::default()
+                },
+                response_meta: IngestMeta {
+                    json_key_paths: vec!["vendor_cost".to_owned()],
+                    ..IngestMeta::default()
+                },
+                traceparent: None,
+            },
+            queries: Vec::new(),
+            twin: None,
+            deduplicated_query_ids: Default::default(),
+            aggregates: RequestAggregates {
+                http_total_ms: 150,
+                db_total_ms: 0,
+                query_count: 0,
+                rows_read: 0,
+                rows_written: 0,
+                final_tx_state: crate::event::TxState::Idle,
+            },
+        };
+
+        let window = WindowView {
+            window_start_ms: 0,
+            window_end_ms: 1_000,
+            requests: vec![mk("r1", "GET", 200), mk("r2", "POST", 201)],
+            queries: Vec::new(),
+            connection_states: Vec::new(),
+            twin_links: Vec::new(),
+            deduplicated_query_ids: Default::default(),
+            attribution_details: Default::default(),
+        };
+
+        let mut cfg = VeinConfig::default();
+        cfg.client_facing.routes = vec!["/api/orders".to_owned()];
+        cfg.client_facing.forbidden_fields = vec!["vendor_cost".to_owned()];
+
+        let findings = RuleEngine::new().evaluate(&window, &cfg);
+        let leaks: Vec<&Finding> = findings
+            .iter()
+            .filter(|f| f.rule_id == "client-field-leak")
+            .collect();
+        assert_eq!(leaks.len(), 2);
+        assert_ne!(leaks[0].id, leaks[1].id);
+        let endpoints: Vec<String> = leaks.iter().map(|f| f.endpoint()).collect();
+        assert!(endpoints.contains(&"GET /api/orders".to_owned()));
+        assert!(endpoints.contains(&"POST /api/orders".to_owned()));
     }
 }

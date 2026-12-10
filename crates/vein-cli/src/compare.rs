@@ -79,7 +79,7 @@ pub fn format_compare_output(diff: &CompareOutput) -> String {
 
     let t = &diff.totals;
     lines.push(format!(
-        "totals: reqs {} -> {}, queries {} -> {}, avg_q/req {:.2} -> {:.2} ({:+.2}), p50 {}ms -> {}ms ({:+}ms), max {}ms -> {}ms ({:+}ms), rows_written {} -> {} ({:+})",
+        "totals: reqs {} -> {}, queries {} -> {}, avg_q/req {:.2} -> {:.2} ({:+.2}), p95_db {}ms -> {}ms ({:+}ms), p50 {}ms -> {}ms ({:+}ms), max {}ms -> {}ms ({:+}ms), rows_written {} -> {} ({:+})",
         t.before_requests,
         t.after_requests,
         t.before_queries,
@@ -87,6 +87,9 @@ pub fn format_compare_output(diff: &CompareOutput) -> String {
         t.before_avg_queries_per_req,
         t.after_avg_queries_per_req,
         t.delta_avg_queries_per_req,
+        t.before_p95_db_ms,
+        t.after_p95_db_ms,
+        t.delta_p95_db_ms,
         t.before_p50_ms,
         t.after_p50_ms,
         t.delta_p50_ms,
@@ -98,8 +101,11 @@ pub fn format_compare_output(diff: &CompareOutput) -> String {
         t.delta_rows_written,
     ));
     lines.push(format!(
-        "findings: resolved={}, new={}",
-        t.findings_resolved_count, t.findings_new_count
+        "findings: resolved={}, open={}, untested={}, new={}",
+        t.findings_resolved_count,
+        t.findings_open_count,
+        t.findings_untested_count,
+        t.findings_new_count
     ));
 
     if !diff.only_in_before.is_empty() {
@@ -121,14 +127,16 @@ pub fn format_compare_output(diff: &CompareOutput) -> String {
                 RoutePresence::AfterOnly => " [after-only]",
             };
             lines.push(format!(
-                "  {}{}  reqs: {}->{}, avg_q/req: {:.2}->{:.2} ({:+.2}), p50: {}->{}ms, max: {}->{}ms, rows_written: {}->{}, resolved: {}, new: {}",
-                r.route,
+                "  {}{}  reqs: {}->{}, avg_q/req: {:.2}->{:.2} ({:+.2}), p95_db: {}->{}ms, p50: {}->{}ms, max: {}->{}ms, rows_written: {}->{}, resolved: {}, open: {}, untested: {}, new: {}",
+                r.endpoint,
                 tag,
                 r.before_requests,
                 r.after_requests,
                 r.before_avg_queries_per_req,
                 r.after_avg_queries_per_req,
                 r.delta_avg_queries_per_req,
+                r.before_p95_db_ms,
+                r.after_p95_db_ms,
                 r.before_p50_ms,
                 r.after_p50_ms,
                 r.before_max_ms,
@@ -136,6 +144,8 @@ pub fn format_compare_output(diff: &CompareOutput) -> String {
                 r.before_rows_written,
                 r.after_rows_written,
                 r.findings_resolved.len(),
+                r.findings_open.len(),
+                r.findings_untested.len(),
                 r.findings_new.len(),
             ));
         }

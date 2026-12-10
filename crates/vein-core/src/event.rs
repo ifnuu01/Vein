@@ -254,6 +254,8 @@ pub struct Finding {
     pub capture_id: Option<String>,
     pub rule_id: String,
     pub class: RuleClass,
+    #[serde(default)]
+    pub method: String,
     pub route: String,
     pub sql_fingerprint: String,
     pub attribution: Option<Attribution>,
@@ -264,6 +266,31 @@ pub struct Finding {
     pub occurrences: u64,
     pub first_seen_ts_ms: i64,
     pub last_seen_ts_ms: i64,
+}
+
+impl Finding {
+    /// Canonical endpoint label (`"METHOD /route"` or `route` for background findings).
+    #[must_use]
+    pub fn endpoint(&self) -> String {
+        format_endpoint(&self.method, &self.route)
+    }
+}
+
+/// Formats an HTTP method and normalized route into a canonical endpoint key (`"METHOD /route"`).
+/// When `method` is empty (e.g. background queries or legacy rows), returns `route`.
+#[must_use]
+pub fn format_endpoint(method: &str, route: &str) -> String {
+    let trimmed = method.trim();
+    if trimmed.is_empty() {
+        route.to_owned()
+    } else {
+        let upper = trimmed.to_ascii_uppercase();
+        if route.starts_with(&upper) && route.as_bytes().get(upper.len()) == Some(&b' ') {
+            route.to_owned()
+        } else {
+            format!("{upper} {route}")
+        }
+    }
 }
 
 /// Lifecycle status of a capture window.
