@@ -5,7 +5,8 @@
 //! - `--dump <dir>`: writes every JSON response the UI consumes, so `ui/` contract tests compare
 //!   TypeScript types with what the daemon actually serves (not with a hand-written fixture);
 //! - `--hold`: prints `{"ui_port":..,"token":..}` on one stdout line and keeps serving until killed
-//!   (Playwright end-to-end runs use this).
+//!   (Playwright end-to-end runs use this). While holding, a capture started with a label that
+//!   begins with `e2e-live` gets the live scenario of `ui_seed/live.rs` recorded into it.
 //!
 //! Usage: `cargo run -p vein-cli --example ui_seed -- [--dump ui/tests/fixtures/live] [--hold]`
 
@@ -13,12 +14,16 @@ use chrono::Utc;
 use reqwest::Client;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 use vein_cli::daemon::{DaemonOptions, RunningDaemon, StartOutcome, start_daemon};
 use vein_core::event::{
     Attribution, EventSink, FieldSize, HttpEvent, IngestMeta, QueryEvent, TxState,
 };
 use vein_core::sql::extract_sql_facts;
+
+#[path = "ui_seed/live.rs"]
+mod live;
 
 const XSS_ROUTE: &str = "/api/search/<script>alert(1)</script>";
 
@@ -547,6 +552,7 @@ async fn main() {
     }
 
     if hold {
+        tokio::spawn(live::drive(Arc::clone(&d.sink), Arc::clone(&d.store)));
         println!(
             "{}",
             json!({
