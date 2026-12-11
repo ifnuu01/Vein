@@ -6,7 +6,7 @@
  * 100 ms (one step, five lanes); 3) a clean GET /api/health; 4) POST /api/orders mass-write
  * (Critical). A label containing `empty` gets no traffic.
  */
-import { expect, stopActiveCapture, test } from './fixtures';
+import { api, expect, seed, stopActiveCapture, test } from './fixtures';
 import type { Page } from '@playwright/test';
 
 test.afterEach(async ({ request }) => {
@@ -84,6 +84,107 @@ test('an empty recording says no flow was made, and a hostile label stays text (
   await app.getByRole('button', { name: 'Stop & Save' }).click();
   const view = app.getByTestId('recording-view');
   await expect(view.getByTestId('recording-empty')).toContainText('tidak ada request');
-  await expect(app.getByTestId('flow-view')).toHaveCount(0);
+  await expect(view.getByTestId('flow-view')).toHaveCount(0);
+  expect(dialogs).toEqual([]);
+});
+
+test('WS disconnect during recording shows sync banner and resyncs missed steps (edge case 2)', async ({
+  page,
+  request,
+  dialogs
+}) => {
+  page.on('dialog', async (d) => {
+    dialogs.push(d.message());
+    await d.dismiss();
+  });
+
+  let dropped = false;
+  let allowReconnect = false;
+  let firstWs: { close: () => void } | null = null;
+  let gateResync = false;
+  let resyncHit = false;
+  let releaseResync: () => void = () => {};
+  const resyncGate = new Promise<void>((resolve) => {
+    releaseResync = resolve;
+  });
+
+  await page.route('**/api/requests*', async (route) => {
+    if (!gateResync) {
+      await route.continue();
+      return;
+    }
+    gateResync = false;
+    resyncHit = true;
+    await resyncGate;
+    await route.continue();
+  });
+
+  await page.routeWebSocket(/\/api\/ws$/, (ws) => {
+    if (dropped && !allowReconnect) {
+      ws.close();
+      return;
+    }
+    if (!firstWs) firstWs = ws;
+    const server = ws.connectToServer();
+    server.onMessage((msg) => {
+      if (!dropped || allowReconnect) ws.send(msg);
+    });
+    ws.onMessage((msg) => server.send(msg));
+  });
+
+  await page.goto(`${seed.appUrl()}/?token=${seed.token()}`);
+  await startRecording(page, 'e2e-live-resync');
+  const view = page.getByTestId('recording-view');
+  await expect(view).toBeVisible();
+  const captureId = await view.getAttribute('data-capture-id');
+  if (!captureId) throw new Error('recording-view missing data-capture-id');
+
+  const steps = view.getByTestId('live-step');
+  await expect(steps).toHaveCount(1, { timeout: 15_000 });
+  await expect(steps.first().getByTestId('step-label')).toHaveText(/Step 1 · GET \/api\/products/);
+
+  // Drop the WebSocket while ui_seed/live.rs keeps recording steps 2, 3, and 4 on the daemon.
+  dropped = true;
+  if (!firstWs) throw new Error('expected active WS before drop');
+  (firstWs as { close: () => void }).close();
+
+  await expect
+    .poll(
+      async () => {
+        const res = await api<{ items: { settled: boolean }[] }>(
+          request,
+          'GET',
+          `/api/requests?capture_id=${encodeURIComponent(captureId)}`
+        );
+        return res.items.length === 8 && res.items.every((item) => item.settled);
+      },
+      { timeout: 15_000 }
+    )
+    .toBe(true);
+
+  // Allow reconnect and hold the resync GET /api/requests response long enough to observe the banner.
+  gateResync = true;
+  allowReconnect = true;
+
+  const banner = view.getByTestId('recording-banner');
+  await expect(banner).toContainText('koneksi terputus, menyinkronkan', { timeout: 15_000 });
+
+  await expect.poll(() => resyncHit, { timeout: 10_000 }).toBe(true);
+  releaseResync();
+
+  await expect(banner).not.toContainText('koneksi terputus, menyinkronkan', { timeout: 10_000 });
+  await expect(steps).toHaveCount(4, { timeout: 10_000 });
+  await expect(steps.nth(1).getByTestId('live-lane')).toHaveCount(5);
+
+  const health = view.getByTestId('live-lane').filter({ hasText: '/api/health' });
+  await expect(health).toHaveAttribute('data-phase', 'settled');
+  await expect(health).toContainText('0 findings');
+  await expect(view.getByTestId('live-lane').filter({ hasText: 'POST /api/orders' })).toHaveAttribute(
+    'data-severity',
+    'critical'
+  );
+
+  await page.getByRole('button', { name: 'Stop & Save' }).click();
+  await expect(page.getByTestId('flow-view')).toHaveAttribute('data-flow-id', /^flow_/);
   expect(dialogs).toEqual([]);
 });
