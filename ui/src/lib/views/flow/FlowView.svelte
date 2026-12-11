@@ -9,7 +9,6 @@
     Finding,
     FlowCaptureStatus,
     FlowStep,
-    FlowWrite,
     WorkspaceMap
   } from '../../api/types';
   import type { CanvasApi } from '../../canvas/CanvasControls.svelte';
@@ -40,7 +39,7 @@
     removeStepAndRenumber,
     snapshotNodePositions
   } from './flowGraph';
-  import { createManualFlowId, fetchFlowBundle } from './flowPersistence';
+  import { createFlowSaver, fetchFlowBundle } from './flowPersistence';
   import {
     createDefaultHeaders,
     normalizeCanvasTexts,
@@ -113,9 +112,27 @@
 
   let fetchSeq = 0;
   let endpointsSeq = 0;
-  let saveTimer: ReturnType<typeof setTimeout> | null = null;
-  let saveInFlight = false;
-  let saveQueued = false;
+
+  const saver = createFlowSaver({
+    getFlowId: () => currentFlowId,
+    onAssignFlowId: (nextId) => {
+      currentFlowId = nextId;
+      loadedFlowId = nextId;
+      nav.updateFlowTab(tab.key, { flowId: nextId });
+    },
+    buildPayload: () => ({
+      title,
+      capture_id: captureId,
+      steps,
+      layout: {
+        nodes: layoutNodes,
+        canvas_texts: canvasTexts
+      }
+    }),
+    onError: (msg) => {
+      saveError = msg;
+    }
+  });
 
   async function loadSavedFlow(flowId: string): Promise<void> {
     const seq = ++fetchSeq;
@@ -180,75 +197,14 @@
     }
   });
 
-  $effect(() => {
-    return () => {
-      if (saveTimer) {
-        clearTimeout(saveTimer);
-        saveTimer = null;
-      }
-    };
-  });
-
-  async function flushSave(): Promise<void> {
-    if (saveTimer) {
-      clearTimeout(saveTimer);
-      saveTimer = null;
-    }
-    if (saveInFlight) {
-      saveQueued = true;
-      return;
-    }
-    saveInFlight = true;
-    try {
-      if (currentFlowId === null) {
-        const nextId = createManualFlowId();
-        currentFlowId = nextId;
-        loadedFlowId = nextId;
-        nav.updateFlowTab(tab.key, { flowId: nextId });
-      }
-      const payload: FlowWrite = {
-        title,
-        capture_id: captureId,
-        steps,
-        layout: {
-          nodes: layoutNodes,
-          canvas_texts: canvasTexts
-        }
-      };
-      await apiClient.saveFlow(currentFlowId, payload);
-      saveError = null;
-    } catch (err: unknown) {
-      saveError = err instanceof Error ? err.message : 'Gagal menyimpan Feature Flow.';
-    } finally {
-      saveInFlight = false;
-      if (saveQueued) {
-        saveQueued = false;
-        void flushSave();
-      }
-    }
-  }
-
-  function scheduleSave(immediate = false): void {
-    if (saveTimer) {
-      clearTimeout(saveTimer);
-      saveTimer = null;
-    }
-    if (immediate) {
-      void flushSave();
-      return;
-    }
-    saveTimer = setTimeout(() => {
-      saveTimer = null;
-      void flushSave();
-    }, 400);
-  }
+  $effect(() => () => saver.dispose());
 
   function removeManualStep(order: number): void {
     const next = removeStepAndRenumber(steps, layoutNodes, order);
     if (selectedNodeId === stepNodeKey(order)) selectedNodeId = null;
     steps = next.steps;
     layoutNodes = next.layoutNodes;
-    scheduleSave(true);
+    saver.schedule(true);
   }
 
   $effect(() => {
@@ -272,7 +228,7 @@
   function handleRenameTitle(nextTitle: string): void {
     title = nextTitle;
     nav.updateFlowTab(tab.key, { title: nextTitle });
-    scheduleSave(true);
+    saver.schedule(true);
   }
 
   async function loadManualEndpoints(): Promise<void> {
@@ -303,7 +259,7 @@
       layoutNodes = { ...layoutNodes, [key]: defaults[key] };
     }
     steps = nextSteps;
-    scheduleSave(true);
+    saver.schedule(true);
   }
 
   function handleNodeDragStop(nodeId: string, position: { x: number; y: number }): void {
@@ -311,20 +267,20 @@
       ...layoutNodes,
       [nodeId]: { x: Math.round(position.x), y: Math.round(position.y) }
     };
-    scheduleSave(true);
+    saver.schedule(true);
   }
 
   function handleTidy(): void {
     tidyUndoSnapshot = snapshotNodePositions(flowNodes);
     layoutNodes = computeColumnLayout(steps, findings, captureMap);
-    scheduleSave(true);
+    saver.schedule(true);
   }
 
   function handleUndo(): void {
     if (!tidyUndoSnapshot) return;
     layoutNodes = tidyUndoSnapshot;
     tidyUndoSnapshot = null;
-    scheduleSave(true);
+    saver.schedule(true);
   }
 
   function toggleAddTextMode(): void {
@@ -380,29 +336,29 @@
     canvasTexts = res.texts;
     if (!res.kept) {
       if (selectedTextId === id) selectedTextId = null;
-      if (res.removedWithContent) scheduleSave(true);
+      if (res.removedWithContent) saver.schedule(true);
       return;
     }
     selectedTextId = id;
-    scheduleSave(true);
+    saver.schedule(true);
   }
 
   function handleMoveText(id: string, x: number, y: number, commit: boolean): void {
     canvasTexts = moveCanvasText(canvasTexts, id, x, y);
-    if (commit) scheduleSave(true);
+    if (commit) saver.schedule(true);
   }
 
   function updateSelectedText(updater: (item: CanvasTextAnnotation) => CanvasTextAnnotation): void {
     if (!selectedTextId) return;
     canvasTexts = updateCanvasTextStyle(canvasTexts, selectedTextId, updater);
-    scheduleSave(false);
+    saver.schedule(false);
   }
 
   function deleteCanvasText(id: string): void {
     canvasTexts = removeCanvasText(canvasTexts, id);
     if (editingTextId === id) editingTextId = null;
     if (selectedTextId === id) selectedTextId = null;
-    scheduleSave(true);
+    saver.schedule(true);
   }
 
   const windowHandlersCtx: FlowWindowHandlersContext = {
