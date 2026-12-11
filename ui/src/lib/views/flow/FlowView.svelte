@@ -1,7 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import type { NodeTypes } from '@xyflow/svelte';
-  import { AlignLeft, Play, RefreshCw, ShieldAlert } from 'lucide-svelte';
   import { apiClient } from '../../api/client';
   import type {
     CanvasTextAnnotation,
@@ -10,24 +9,43 @@
     Finding,
     FlowCaptureStatus,
     FlowStep,
-    FlowWrite
+    FlowWrite,
+    WorkspaceMap
   } from '../../api/types';
   import type { CanvasApi } from '../../canvas/CanvasControls.svelte';
   import FlowCanvas from '../../canvas/FlowCanvas.svelte';
   import type { CanvasEdge } from '../../canvas/types';
   import type { FlowTab, NavActions } from '../../state/nav';
   import CanvasTextLayer from './CanvasTextLayer.svelte';
+  import FlowDbNode from './FlowDbNode.svelte';
   import FlowDockActions from './FlowDockActions.svelte';
+  import FlowFindingNode from './FlowFindingNode.svelte';
+  import FlowLoadState from './FlowLoadState.svelte';
   import FlowStepNode from './FlowStepNode.svelte';
   import FlowSubbar from './FlowSubbar.svelte';
   import FlowWaterfall from './FlowWaterfall.svelte';
   import {
+    commitCanvasTextEdit,
+    createCanvasTextAnnotation,
+    handleFlowKeyDown,
+    handleFlowPointerDown,
+    moveCanvasText,
+    removeCanvasText,
+    updateCanvasTextStyle,
+    type FlowWindowHandlersContext
+  } from './canvasTextController';
+  import {
     buildFlowGraph,
     computeColumnLayout,
+    removeStepAndRenumber,
+    snapshotNodePositions
+  } from './flowGraph';
+  import { createManualFlowId, fetchFlowBundle } from './flowPersistence';
+  import {
     createDefaultHeaders,
     normalizeCanvasTexts,
     stepNodeKey,
-    type FlowStepCanvasNode
+    type FlowCanvasNode
   } from './flowTypes';
 
   interface Props {
@@ -40,7 +58,9 @@
   let { tab, captures, nav }: Props = $props();
 
   const extraNodeTypes: NodeTypes = {
-    flowStep: FlowStepNode
+    flowStep: FlowStepNode,
+    flowDb: FlowDbNode,
+    flowFinding: FlowFindingNode
   } as unknown as NodeTypes;
 
   let currentFlowId = $state<string | null>(untrack(() => tab.flowId));
@@ -55,6 +75,7 @@
   );
   let steps = $state<FlowStep[]>([]);
   let findings = $state<Finding[]>([]);
+  let captureMap = $state<WorkspaceMap | null>(null);
   let layoutNodes = $state<Record<string, { x: number; y: number }>>({});
   let canvasTexts = $state<CanvasTextAnnotation[]>([]);
 
@@ -63,7 +84,7 @@
   let saveError = $state<string | null>(null);
 
   let collapseClean = $state(false);
-  let selectedStepKey = $state<string | null>(null);
+  let selectedNodeId = $state<string | null>(null);
   let selectedTextId = $state<string | null>(null);
   let editingTextId = $state<string | null>(null);
   let addTextMode = $state(false);
@@ -75,15 +96,19 @@
 
   let layoutVersion = $state(0);
   let canvasApi = $state<CanvasApi | null>(null);
-  let flowNodes = $state.raw<FlowStepCanvasNode[]>([]);
+  let flowNodes = $state.raw<FlowCanvasNode[]>([]);
   let flowEdges = $state.raw<CanvasEdge[]>([]);
   let textLayerRef = $state<{ flushActiveEdit: () => void } | null>(null);
   let waterfallRef = $state<FlowWaterfall | null>(null);
   let playStepKey = $state<string | null>(null);
+
   const canPlay = $derived(
     captureId !== null &&
       captureStatus !== 'expired' &&
       steps.some((s) => typeof s.start_ts_ms === 'number')
+  );
+  const selectedText = $derived(
+    selectedTextId ? (canvasTexts.find((t) => t.id === selectedTextId) ?? null) : null
   );
 
   let fetchSeq = 0;
@@ -92,24 +117,14 @@
   let saveInFlight = false;
   let saveQueued = false;
 
-  const selectedText = $derived(
-    selectedTextId ? (canvasTexts.find((t) => t.id === selectedTextId) ?? null) : null
-  );
-
   async function loadSavedFlow(flowId: string): Promise<void> {
     const seq = ++fetchSeq;
     loadingFlowId = flowId;
     loading = true;
     loadError = null;
     try {
-      const flow = await apiClient.getFlow(flowId);
+      const { flow, findings: loadedFindings, captureMap: loadedMap } = await fetchFlowBundle(flowId);
       if (seq !== fetchSeq) return;
-
-      let loadedFindings: Finding[] = [];
-      if (flow.capture_id && flow.capture_status !== 'expired') {
-        loadedFindings = await apiClient.getFindings(flow.capture_id);
-        if (seq !== fetchSeq) return;
-      }
 
       currentFlowId = flow.id;
       loadedFlowId = flow.id;
@@ -119,12 +134,13 @@
       captureStatus = flow.capture_status;
       steps = flow.steps;
       findings = loadedFindings;
+      captureMap = loadedMap;
       layoutNodes = flow.layout?.nodes ? { ...flow.layout.nodes } : {};
       canvasTexts = flow.layout?.canvas_texts
         ? normalizeCanvasTexts(flow.layout.canvas_texts)
         : createDefaultHeaders();
       tidyUndoSnapshot = null;
-      selectedStepKey = null;
+      selectedNodeId = null;
       selectedTextId = null;
       editingTextId = null;
       addTextMode = false;
@@ -156,6 +172,7 @@
       captureStatus = 'none';
       steps = [];
       findings = [];
+      captureMap = null;
       layoutNodes = {};
       canvasTexts = createDefaultHeaders();
       loading = false;
@@ -184,7 +201,7 @@
     saveInFlight = true;
     try {
       if (currentFlowId === null) {
-        const nextId = `manual_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+        const nextId = createManualFlowId();
         currentFlowId = nextId;
         loadedFlowId = nextId;
         nav.updateFlowTab(tab.key, { flowId: nextId });
@@ -227,28 +244,10 @@
   }
 
   function removeManualStep(order: number): void {
-    const remaining = steps.filter((s) => s.order !== order);
-    const nextNodes: Record<string, { x: number; y: number }> = {};
-    const defaultPos = computeColumnLayout(remaining);
-
-    const renumbered = remaining.map((step, idx) => {
-      const nextOrder = idx + 1;
-      const oldKey = stepNodeKey(step.order);
-      const newKey = stepNodeKey(nextOrder);
-      const saved = layoutNodes[oldKey];
-      if (saved) {
-        nextNodes[newKey] = saved;
-      } else if (defaultPos[newKey]) {
-        nextNodes[newKey] = defaultPos[newKey];
-      }
-      return { ...step, order: nextOrder };
-    });
-
-    if (selectedStepKey === stepNodeKey(order)) {
-      selectedStepKey = null;
-    }
-    steps = renumbered;
-    layoutNodes = nextNodes;
+    const next = removeStepAndRenumber(steps, layoutNodes, order);
+    if (selectedNodeId === stepNodeKey(order)) selectedNodeId = null;
+    steps = next.steps;
+    layoutNodes = next.layoutNodes;
     scheduleSave(true);
   }
 
@@ -257,16 +256,16 @@
     const graph = buildFlowGraph({
       steps,
       findings,
+      captureMap,
       layoutNodes,
       collapseClean,
-      selectedStepKey,
+      selectedNodeId,
+      playStepKey,
       isManual,
       interactive: !addTextMode,
       onRemoveStep: isManual ? removeManualStep : undefined
     });
-    flowNodes = graph.nodes.map((n) =>
-      n.id === playStepKey ? { ...n, data: { ...n.data, playActive: true } } : n
-    );
+    flowNodes = graph.nodes;
     flowEdges = graph.edges;
   });
 
@@ -296,12 +295,7 @@
     const nextOrder = steps.length + 1;
     const nextSteps: FlowStep[] = [
       ...steps,
-      {
-        order: nextOrder,
-        method: ep.method,
-        normalized_route: ep.route,
-        hit_count: 1
-      }
+      { order: nextOrder, method: ep.method, normalized_route: ep.route, hit_count: 1 }
     ];
     const defaults = computeColumnLayout(nextSteps);
     const key = stepNodeKey(nextOrder);
@@ -321,17 +315,8 @@
   }
 
   function handleTidy(): void {
-    const currentPositions: Record<string, { x: number; y: number }> = {};
-    const defaults = computeColumnLayout(steps);
-    for (const step of steps) {
-      const key = stepNodeKey(step.order);
-      const rendered = flowNodes.find((n) => n.id === key);
-      currentPositions[key] = rendered
-        ? { x: Math.round(rendered.position.x), y: Math.round(rendered.position.y) }
-        : (layoutNodes[key] ?? defaults[key] ?? { x: 70, y: 110 });
-    }
-    tidyUndoSnapshot = currentPositions;
-    layoutNodes = defaults;
+    tidyUndoSnapshot = snapshotNodePositions(flowNodes);
+    layoutNodes = computeColumnLayout(steps, findings, captureMap);
     scheduleSave(true);
   }
 
@@ -344,18 +329,14 @@
 
   function toggleAddTextMode(): void {
     addTextMode = !addTextMode;
-    if (addTextMode) {
-      selectedStepKey = null;
-    }
+    if (addTextMode) selectedNodeId = null;
   }
 
   function handleNodeClick(nodeId: string): void {
     if (addTextMode) return;
-    if (editingTextId) {
-      textLayerRef?.flushActiveEdit();
-    }
+    if (editingTextId) textLayerRef?.flushActiveEdit();
     selectedTextId = null;
-    selectedStepKey = nodeId;
+    selectedNodeId = nodeId;
   }
 
   function handlePaneClick(event: MouseEvent): void {
@@ -368,157 +349,82 @@
       const pt = canvasApi
         ? canvasApi.screenToFlow(event.clientX, event.clientY)
         : { x: event.offsetX, y: event.offsetY };
-      const id = `txt_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
-      const nextItem: CanvasTextAnnotation = {
-        id,
-        x: Math.round(pt.x),
-        y: Math.round(pt.y),
-        text: '',
-        fontSize: 13,
-        fontWeight: 400,
-        color: ''
-      };
+      const nextItem = createCanvasTextAnnotation(pt);
       canvasTexts = [...canvasTexts, nextItem];
       addTextMode = false;
-      selectedStepKey = null;
-      selectedTextId = id;
-      editingTextId = id;
+      selectedNodeId = null;
+      selectedTextId = nextItem.id;
+      editingTextId = nextItem.id;
       return;
     }
-    selectedStepKey = null;
+    selectedNodeId = null;
     selectedTextId = null;
   }
 
   function handleSelectText(id: string): void {
-    if (editingTextId && editingTextId !== id) {
-      textLayerRef?.flushActiveEdit();
-    }
-    selectedStepKey = null;
+    if (editingTextId && editingTextId !== id) textLayerRef?.flushActiveEdit();
+    selectedNodeId = null;
     selectedTextId = id;
   }
 
   function handleStartTextEdit(id: string): void {
-    if (editingTextId && editingTextId !== id) {
-      textLayerRef?.flushActiveEdit();
-    }
-    selectedStepKey = null;
+    if (editingTextId && editingTextId !== id) textLayerRef?.flushActiveEdit();
+    selectedNodeId = null;
     selectedTextId = id;
     editingTextId = id;
   }
 
   function handleCommitTextEdit(id: string, rawText: string): void {
-    const clean = rawText.replace(/\s+$/, '');
-    const current = canvasTexts.find((t) => t.id === id);
+    const res = commitCanvasTextEdit(canvasTexts, id, rawText);
     editingTextId = null;
-
-    if (!clean.trim()) {
-      const existedWithContent = Boolean(current && current.text.trim().length > 0);
-      canvasTexts = canvasTexts.filter((t) => t.id !== id);
+    canvasTexts = res.texts;
+    if (!res.kept) {
       if (selectedTextId === id) selectedTextId = null;
-      if (existedWithContent) scheduleSave(true);
+      if (res.removedWithContent) scheduleSave(true);
       return;
     }
-
-    canvasTexts = canvasTexts.map((t) => {
-      if (t.id !== id) return t;
-      const changed = t.text !== clean;
-      return {
-        ...t,
-        text: clean,
-        ...(changed && t.isHeader ? { isHeader: false } : t.isHeader ? { isHeader: true } : {})
-      };
-    });
     selectedTextId = id;
     scheduleSave(true);
   }
 
   function handleMoveText(id: string, x: number, y: number, commit: boolean): void {
-    canvasTexts = canvasTexts.map((t) => (t.id === id ? { ...t, x, y } : t));
+    canvasTexts = moveCanvasText(canvasTexts, id, x, y);
     if (commit) scheduleSave(true);
   }
 
-  function updateSelectedTextStyle(
-    updater: (item: CanvasTextAnnotation) => CanvasTextAnnotation
-  ): void {
+  function updateSelectedText(updater: (item: CanvasTextAnnotation) => CanvasTextAnnotation): void {
     if (!selectedTextId) return;
-    canvasTexts = canvasTexts.map((t) => (t.id === selectedTextId ? updater(t) : t));
+    canvasTexts = updateCanvasTextStyle(canvasTexts, selectedTextId, updater);
     scheduleSave(false);
   }
 
   function deleteCanvasText(id: string): void {
-    canvasTexts = canvasTexts.filter((t) => t.id !== id);
+    canvasTexts = removeCanvasText(canvasTexts, id);
     if (editingTextId === id) editingTextId = null;
     if (selectedTextId === id) selectedTextId = null;
     scheduleSave(true);
   }
 
-  function isTypingTarget(target: EventTarget | null): boolean {
-    if (!(target instanceof HTMLElement)) return false;
-    const tag = target.tagName;
-    return tag === 'INPUT' || tag === 'TEXTAREA' || target.isContentEditable;
-  }
-
-  function handleWindowPointerDown(e: PointerEvent): void {
-    if (!editingTextId) return;
-    const target = e.target;
-    if (target instanceof Element) {
-      if (target.closest(`[data-canvas-text-id="${editingTextId}"]`)) return;
-      if (target.closest('[data-testid="text-style-toolbar"]')) return;
-    }
-    textLayerRef?.flushActiveEdit();
-    if (
-      target instanceof Element &&
-      !target.closest('[data-testid="canvas-text"]') &&
-      !target.closest('[data-testid="text-style-toolbar"]')
-    ) {
-      selectedTextId = null;
-    }
-  }
-
-  function handleWindowKeyDown(e: KeyboardEvent): void {
-    if (e.key === 'Escape') {
-      if (addTextMode) {
-        addTextMode = false;
-        return;
-      }
-      if (editingTextId) {
-        textLayerRef?.flushActiveEdit();
-        return;
-      }
-      if (selectedTextId) {
-        selectedTextId = null;
-        return;
-      }
-      if (selectedStepKey) {
-        selectedStepKey = null;
-      }
-      return;
-    }
-
-    if (isTypingTarget(e.target) || editingTextId !== null) return;
-
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
-      if (tidyUndoSnapshot) {
-        e.preventDefault();
-        handleUndo();
-      }
-      return;
-    }
-
-    if ((e.key === 'Delete' || e.key === 'Backspace') && selectedTextId) {
-      e.preventDefault();
-      deleteCanvasText(selectedTextId);
-      return;
-    }
-
-    if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 't') {
-      e.preventDefault();
-      toggleAddTextMode();
-    }
-  }
+  const windowHandlersCtx: FlowWindowHandlersContext = {
+    getAddTextMode: () => addTextMode,
+    setAddTextMode: (next) => (addTextMode = next),
+    getEditingTextId: () => editingTextId,
+    getSelectedTextId: () => selectedTextId,
+    setSelectedTextId: (next) => (selectedTextId = next),
+    getSelectedNodeId: () => selectedNodeId,
+    setSelectedNodeId: (next) => (selectedNodeId = next),
+    canUndoTidy: () => tidyUndoSnapshot !== null,
+    flushActiveEdit: () => textLayerRef?.flushActiveEdit(),
+    onUndo: handleUndo,
+    onDeleteText: deleteCanvasText,
+    onToggleAddTextMode: toggleAddTextMode
+  };
 </script>
 
-<svelte:window onpointerdowncapture={handleWindowPointerDown} onkeydown={handleWindowKeyDown} />
+<svelte:window
+  onpointerdowncapture={(e) => handleFlowPointerDown(e, windowHandlersCtx)}
+  onkeydown={(e) => handleFlowKeyDown(e, windowHandlersCtx)}
+/>
 
 <section
   data-testid="flow-view"
@@ -526,41 +432,15 @@
   aria-label="Feature Flow"
   class="relative h-full w-full overflow-hidden"
 >
-  {#if loading}
-    <div class="flex h-full w-full items-center justify-center p-6">
-      <div
-        class="rounded-xl border px-4 py-3 text-xs"
-        style="background-color: var(--card); border-color: var(--border); color: var(--muted-foreground);"
-      >
-        Memuat Feature Flow&hellip;
-      </div>
-    </div>
-  {:else if loadError}
-    <div class="flex h-full w-full items-center justify-center p-6">
-      <div
-        class="w-full max-w-md rounded-xl border p-5"
-        style="background-color: var(--card); border-color: var(--border);"
-      >
-        <div class="mb-2 flex items-center gap-2">
-          <ShieldAlert class="h-4 w-4" style="color: var(--vein-critical);" />
-          <h2 class="text-sm font-semibold">Gagal Memuat Feature Flow</h2>
-        </div>
-        <p class="mb-4 text-xs" style="color: var(--muted-foreground);">{loadError}</p>
-        {#if tab.flowId}
-          <button
-            type="button"
-            onclick={() => {
-              if (tab.flowId) void loadSavedFlow(tab.flowId);
-            }}
-            class="inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-medium text-white"
-            style="background-color: var(--vein-primary);"
-          >
-            <RefreshCw class="h-3.5 w-3.5" />
-            <span>Coba Lagi</span>
-          </button>
-        {/if}
-      </div>
-    </div>
+  {#if loading || loadError}
+    <FlowLoadState
+      {loading}
+      {loadError}
+      canRetry={Boolean(tab.flowId)}
+      onRetry={() => {
+        if (tab.flowId) void loadSavedFlow(tab.flowId);
+      }}
+    />
   {:else}
     <div
       data-testid="flow-canvas"
@@ -611,40 +491,22 @@
             onOpenEndpointPicker={() => void loadManualEndpoints()}
             onAddManualStep={addManualStep}
             onChangeTextFontSize={(nextSize) =>
-              updateSelectedTextStyle((t) => ({ ...t, fontSize: nextSize }))}
+              updateSelectedText((t) => ({ ...t, fontSize: nextSize }))}
             onToggleTextBold={() =>
-              updateSelectedTextStyle((t) => ({ ...t, fontWeight: t.fontWeight >= 700 ? 400 : 700 }))}
-            onSetTextColor={(color) => updateSelectedTextStyle((t) => ({ ...t, color }))}
+              updateSelectedText((t) => ({ ...t, fontWeight: t.fontWeight >= 700 ? 400 : 700 }))}
+            onSetTextColor={(color) => updateSelectedText((t) => ({ ...t, color }))}
             onDeleteText={deleteCanvasText}
           />
         {/snippet}
 
         {#snippet dockExtra()}
-          <button
-            type="button"
-            disabled={!canPlay}
-            onclick={() => void waterfallRef?.toggleStepPlay()}
-            title={canPlay ? 'Step Play' : 'Butuh flow hasil rekaman dengan capture yang masih ada'}
-            class="inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors hover:bg-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-50"
-            style="color: var(--foreground);"
-          >
-            <Play class="h-3.5 w-3.5" />
-            <span>Step Play</span>
-          </button>
-          <button
-            type="button"
-            onclick={() => void waterfallRef?.toggleWaterfall()}
-            title="Connection Waterfall"
-            class="inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors hover:bg-[var(--accent)]"
-            style="color: var(--muted-foreground);"
-          >
-            <AlignLeft class="h-3.5 w-3.5" />
-            <span>Waterfall</span>
-          </button>
           <FlowDockActions
+            {canPlay}
             {collapseClean}
             {addTextMode}
             canUndoTidy={tidyUndoSnapshot !== null}
+            onToggleStepPlay={() => void waterfallRef?.toggleStepPlay()}
+            onToggleWaterfall={() => void waterfallRef?.toggleWaterfall()}
             onToggleCollapseClean={() => (collapseClean = !collapseClean)}
             onToggleAddText={toggleAddTextMode}
             onTidy={handleTidy}
@@ -667,7 +529,7 @@
         bind:this={waterfallRef}
         {steps}
         captureAvailable={captureId !== null && captureStatus !== 'expired'}
-        onSelectStep={(key) => (selectedStepKey = key)}
+        onSelectStep={(key) => (selectedNodeId = key)}
         onPlayStepChange={(key) => (playStepKey = key)}
       />
     </div>

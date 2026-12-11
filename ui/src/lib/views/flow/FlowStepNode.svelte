@@ -42,14 +42,23 @@
   {/if}
 
   <Handle
+    id="top"
     type="target"
     position={Position.Top}
     isConnectable={false}
     style="width:8px;height:8px;background:var(--card);border:1px solid var(--muted-foreground);pointer-events:none;"
   />
   <Handle
+    id="bottom"
     type="source"
     position={Position.Bottom}
+    isConnectable={false}
+    style="width:8px;height:8px;background:var(--card);border:1px solid var(--muted-foreground);pointer-events:none;"
+  />
+  <Handle
+    id="right"
+    type="source"
+    position={Position.Right}
     isConnectable={false}
     style="width:8px;height:8px;background:var(--card);border:1px solid var(--muted-foreground);pointer-events:none;"
   />

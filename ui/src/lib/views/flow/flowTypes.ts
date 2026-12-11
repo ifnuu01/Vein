@@ -1,6 +1,5 @@
 import type { Node } from '@xyflow/svelte';
 import type { CanvasTextAnnotation, Finding, FlowStep, RuleClass } from '../../api/types';
-import type { CanvasEdge } from '../../canvas/types';
 import { formatEndpoint, severityRank } from '../../domain/severity';
 import { stepLanes } from '../../flow/steps';
 
@@ -30,6 +29,50 @@ export interface FlowStepNodeData extends Record<string, unknown> {
 
 export type FlowStepCanvasNode = Node<FlowStepNodeData, 'flowStep'>;
 
+export interface FlowDbTableView {
+  table: string;
+  sqlCount: number;
+  hasAmbiguous: boolean;
+}
+
+export interface FlowDbNodeData extends Record<string, unknown> {
+  kind: 'db';
+  order: number;
+  stepKey: string;
+  tables: FlowDbTableView[];
+  totalSql: number;
+  hasAmbiguous: boolean;
+  hasFindings: boolean;
+  selected: boolean;
+  interactive: boolean;
+  playActive?: boolean;
+}
+
+export type FlowDbCanvasNode = Node<FlowDbNodeData, 'flowDb'>;
+
+export interface FlowFindingItemView {
+  id: string;
+  ruleId: string;
+  severity: RuleClass;
+  summary: string;
+  occurrences: number;
+}
+
+export interface FlowFindingNodeData extends Record<string, unknown> {
+  kind: 'finding';
+  order: number;
+  stepKey: string;
+  findings: FlowFindingItemView[];
+  highestSeverity: RuleClass;
+  selected: boolean;
+  interactive: boolean;
+  playActive?: boolean;
+}
+
+export type FlowFindingCanvasNode = Node<FlowFindingNodeData, 'flowFinding'>;
+
+export type FlowCanvasNode = FlowStepCanvasNode | FlowDbCanvasNode | FlowFindingCanvasNode;
+
 export const FONT_SIZE_STEPS = [10, 11, 12, 13, 15, 18, 22, 28, 36, 48] as const;
 
 export const TEXT_COLOR_SWATCHES: readonly { value: string; label: string; bg: string }[] = [
@@ -41,6 +84,8 @@ export const TEXT_COLOR_SWATCHES: readonly { value: string; label: string; bg: s
 ];
 
 export const stepNodeKey = (order: number): string => `step-${order}`;
+export const stepDbNodeKey = (order: number): string => `step-${order}:db`;
+export const stepFindingNodeKey = (order: number): string => `step-${order}:findings`;
 
 export function highestSeverityOf(items: readonly { class: RuleClass }[]): RuleClass | null {
   let best: RuleClass | null = null;
@@ -72,19 +117,6 @@ export function buildLaneViews(step: FlowStep, findings: readonly Finding[]): Fl
 
 export function isStepClean(lanes: readonly FlowStepLaneView[]): boolean {
   return lanes.every((lane) => lane.findingCount === 0);
-}
-
-export function computeColumnLayout(
-  steps: readonly FlowStep[]
-): Record<string, { x: number; y: number }> {
-  const out: Record<string, { x: number; y: number }> = {};
-  let y = 110;
-  for (const step of steps) {
-    const lanes = stepLanes(step);
-    out[stepNodeKey(step.order)] = { x: 70, y };
-    y += 54 + Math.max(1, lanes.length) * 40 + 36;
-  }
-  return out;
 }
 
 export function createDefaultHeaders(): CanvasTextAnnotation[] {
@@ -133,68 +165,4 @@ export function normalizeCanvasTexts(items: readonly CanvasTextAnnotation[]): Ca
     color: item.color ?? '',
     ...(item.isHeader ? { isHeader: true } : {})
   }));
-}
-
-export function buildFlowGraph(params: {
-  steps: readonly FlowStep[];
-  findings: readonly Finding[];
-  layoutNodes: Readonly<Record<string, { x: number; y: number }>>;
-  collapseClean: boolean;
-  selectedStepKey: string | null;
-  isManual: boolean;
-  interactive: boolean;
-  onRemoveStep?: (order: number) => void;
-}): { nodes: FlowStepCanvasNode[]; edges: CanvasEdge[] } {
-  const defaultPos = computeColumnLayout(params.steps);
-  const nodes: FlowStepCanvasNode[] = [];
-  const edges: CanvasEdge[] = [];
-
-  for (const step of params.steps) {
-    const key = stepNodeKey(step.order);
-    const lanes = buildLaneViews(step, params.findings);
-    if (params.collapseClean && isStepClean(lanes)) continue;
-
-    const pos = params.layoutNodes[key] ?? defaultPos[key] ?? { x: 70, y: 110 };
-    const stepSev = highestSeverityOf(
-      lanes.flatMap((l) => (l.highestSeverity ? [{ class: l.highestSeverity }] : []))
-    );
-    const firstEndpoint =
-      lanes[0]?.endpoint ?? formatEndpoint(step.method, step.normalized_route);
-
-    nodes.push({
-      id: key,
-      type: 'flowStep',
-      position: { x: pos.x, y: pos.y },
-      data: {
-        kind: 'endpoint',
-        order: step.order,
-        stepKey: key,
-        firstLaneEndpoint: firstEndpoint,
-        lanes,
-        isManual: params.isManual,
-        selected: params.selectedStepKey === key,
-        highestSeverity: stepSev,
-        interactive: params.interactive,
-        onRemoveStep: params.onRemoveStep
-      }
-    });
-  }
-
-  for (let i = 1; i < nodes.length; i++) {
-    const prev = nodes[i - 1];
-    const curr = nodes[i];
-    edges.push({
-      id: `flow-seq:${prev.id}->${curr.id}`,
-      type: 'veinEdge',
-      source: prev.id,
-      target: curr.id,
-      data: {
-        kind: 'endpoint_table',
-        dimmed: false,
-        highlighted: false
-      }
-    });
-  }
-
-  return { nodes, edges };
 }

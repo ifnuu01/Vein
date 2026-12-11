@@ -1,10 +1,13 @@
 <script lang="ts">
-  import { LayoutGrid, Minimize2, Network, RotateCcw, Type } from 'lucide-svelte';
+  import { AlignLeft, LayoutGrid, Minimize2, Network, Play, RotateCcw, Type } from 'lucide-svelte';
 
   interface Props {
+    canPlay: boolean;
     collapseClean: boolean;
     addTextMode: boolean;
     canUndoTidy: boolean;
+    onToggleStepPlay: () => void;
+    onToggleWaterfall: () => void;
     onToggleCollapseClean: () => void;
     onToggleAddText: () => void;
     onTidy: () => void;
@@ -12,15 +15,40 @@
   }
 
   let {
+    canPlay,
     collapseClean,
     addTextMode,
     canUndoTidy,
+    onToggleStepPlay,
+    onToggleWaterfall,
     onToggleCollapseClean,
     onToggleAddText,
     onTidy,
     onUndo
   }: Props = $props();
 </script>
+
+<button
+  type="button"
+  disabled={!canPlay}
+  onclick={onToggleStepPlay}
+  title={canPlay ? 'Step Play' : 'Butuh flow hasil rekaman dengan capture yang masih ada'}
+  class="inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors hover:bg-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-50"
+  style="color: var(--foreground);"
+>
+  <Play class="h-3.5 w-3.5" aria-hidden="true" />
+  <span>Step Play</span>
+</button>
+<button
+  type="button"
+  onclick={onToggleWaterfall}
+  title="Connection Waterfall"
+  class="inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors hover:bg-[var(--accent)]"
+  style="color: var(--muted-foreground);"
+>
+  <AlignLeft class="h-3.5 w-3.5" aria-hidden="true" />
+  <span>Waterfall</span>
+</button>
 
 <button
   type="button"

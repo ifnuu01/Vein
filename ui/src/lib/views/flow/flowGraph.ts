@@ -1,0 +1,319 @@
+import type { Finding, FlowStep, WorkspaceMap } from '../../api/types';
+import type { CanvasEdge } from '../../canvas/types';
+import { formatEndpoint, severityRank } from '../../domain/severity';
+import { stepLanes } from '../../flow/steps';
+import {
+  buildLaneViews,
+  highestSeverityOf,
+  isStepClean,
+  stepDbNodeKey,
+  stepFindingNodeKey,
+  stepNodeKey,
+  type FlowCanvasNode,
+  type FlowDbTableView,
+  type FlowFindingItemView,
+  type FlowStepCanvasNode
+} from './flowTypes';
+
+export const FLOW_STEP_X = 70;
+export const FLOW_DB_X = 438;
+export const FLOW_FINDING_X = 748;
+const STEP_TOP_Y = 110;
+const STEP_GAP_Y = 36;
+
+function normalizeEndpointKey(method: string, route: string): string {
+  return `${method.trim().toUpperCase()} ${route.trim()}`;
+}
+
+function parseEndpointFromEdge(from: string): string {
+  const spaceIdx = from.indexOf(' ');
+  if (spaceIdx <= 0) return from.trim();
+  const method = from.slice(0, spaceIdx).trim().toUpperCase();
+  const route = from.slice(spaceIdx + 1).trim();
+  return `${method} ${route}`;
+}
+
+function stepEndpointKeySet(step: FlowStep): Set<string> {
+  const keys = new Set<string>();
+  for (const lane of stepLanes(step)) {
+    keys.add(normalizeEndpointKey(lane.method, lane.normalized_route));
+  }
+  return keys;
+}
+
+export function stepTablesFor(step: FlowStep, captureMap: WorkspaceMap | null): FlowDbTableView[] {
+  if (!captureMap) return [];
+  const stepKeys = stepEndpointKeySet(step);
+  const byTable = new Map<string, FlowDbTableView>();
+
+  for (const edge of captureMap.edges) {
+    if (edge.kind !== 'endpoint_table') continue;
+    if (!stepKeys.has(parseEndpointFromEdge(edge.from))) continue;
+
+    const table = edge.to.replace(/^table:/, '');
+    const sqlCount = edge.sql_count ?? 0;
+    const hasAmbiguous = (edge.attribution_mix?.ambiguous ?? 0) > 0;
+    const prev = byTable.get(table);
+    if (prev) {
+      prev.sqlCount += sqlCount;
+      prev.hasAmbiguous = prev.hasAmbiguous || hasAmbiguous;
+    } else {
+      byTable.set(table, { table, sqlCount, hasAmbiguous });
+    }
+  }
+
+  return Array.from(byTable.values()).sort(
+    (a, b) => b.sqlCount - a.sqlCount || a.table.localeCompare(b.table)
+  );
+}
+
+export function stepFindingsFor(
+  step: FlowStep,
+  findings: readonly Finding[]
+): FlowFindingItemView[] {
+  const stepKeys = stepEndpointKeySet(step);
+  const seen = new Set<string>();
+  const matched: FlowFindingItemView[] = [];
+
+  for (const f of findings) {
+    if (!stepKeys.has(normalizeEndpointKey(f.method, f.route))) continue;
+    if (seen.has(f.id)) continue;
+    seen.add(f.id);
+    matched.push({
+      id: f.id,
+      ruleId: f.rule_id,
+      severity: f.class,
+      summary: f.summary,
+      occurrences: f.occurrences
+    });
+  }
+
+  return matched.sort(
+    (a, b) => severityRank(a.severity) - severityRank(b.severity) || a.ruleId.localeCompare(b.ruleId)
+  );
+}
+
+export function computeColumnLayout(
+  steps: readonly FlowStep[],
+  findings: readonly Finding[] = [],
+  captureMap: WorkspaceMap | null = null
+): Record<string, { x: number; y: number }> {
+  const out: Record<string, { x: number; y: number }> = {};
+  let y = STEP_TOP_Y;
+
+  for (const step of steps) {
+    const lanes = stepLanes(step);
+    const tables = stepTablesFor(step, captureMap);
+    const stepFindings = stepFindingsFor(step, findings);
+
+    out[stepNodeKey(step.order)] = { x: FLOW_STEP_X, y };
+    if (tables.length > 0) {
+      out[stepDbNodeKey(step.order)] = { x: FLOW_DB_X, y };
+    }
+    if (stepFindings.length > 0) {
+      out[stepFindingNodeKey(step.order)] = { x: FLOW_FINDING_X, y };
+    }
+
+    const stepH = 54 + Math.max(1, lanes.length) * 40;
+    const dbH = tables.length > 0 ? 42 + tables.length * 32 : 0;
+    const findingH = stepFindings.length > 0 ? 40 + stepFindings.length * 60 : 0;
+    y += Math.max(stepH, dbH, findingH) + STEP_GAP_Y;
+  }
+
+  return out;
+}
+
+export function buildFlowGraph(params: {
+  steps: readonly FlowStep[];
+  findings: readonly Finding[];
+  captureMap: WorkspaceMap | null;
+  layoutNodes: Readonly<Record<string, { x: number; y: number }>>;
+  collapseClean: boolean;
+  selectedNodeId: string | null;
+  playStepKey: string | null;
+  isManual: boolean;
+  interactive: boolean;
+  onRemoveStep?: (order: number) => void;
+}): { nodes: FlowCanvasNode[]; edges: CanvasEdge[] } {
+  const defaultPos = computeColumnLayout(params.steps, params.findings, params.captureMap);
+  const nodes: FlowCanvasNode[] = [];
+  const stepNodes: FlowStepCanvasNode[] = [];
+  const edges: CanvasEdge[] = [];
+
+  for (const step of params.steps) {
+    const stepKey = stepNodeKey(step.order);
+    const lanes = buildLaneViews(step, params.findings);
+    if (params.collapseClean && isStepClean(lanes)) continue;
+
+    const dbId = stepDbNodeKey(step.order);
+    const findingId = stepFindingNodeKey(step.order);
+    const tables = stepTablesFor(step, params.captureMap);
+    const stepFindings = stepFindingsFor(step, params.findings);
+    const isPlayActive = params.playStepKey === stepKey;
+    const isRowHighlighted =
+      isPlayActive ||
+      params.selectedNodeId === stepKey ||
+      params.selectedNodeId === dbId ||
+      params.selectedNodeId === findingId;
+
+    const pos = params.layoutNodes[stepKey] ?? defaultPos[stepKey] ?? { x: FLOW_STEP_X, y: STEP_TOP_Y };
+    const stepSev = highestSeverityOf(
+      lanes.flatMap((l) => (l.highestSeverity ? [{ class: l.highestSeverity }] : []))
+    );
+    const firstEndpoint =
+      lanes[0]?.endpoint ?? formatEndpoint(step.method, step.normalized_route);
+
+    const stepNode: FlowStepCanvasNode = {
+      id: stepKey,
+      type: 'flowStep',
+      position: { x: pos.x, y: pos.y },
+      data: {
+        kind: 'endpoint',
+        order: step.order,
+        stepKey,
+        firstLaneEndpoint: firstEndpoint,
+        lanes,
+        isManual: params.isManual,
+        selected: params.selectedNodeId === stepKey,
+        highestSeverity: stepSev,
+        interactive: params.interactive,
+        playActive: isPlayActive,
+        onRemoveStep: params.onRemoveStep
+      }
+    };
+    nodes.push(stepNode);
+    stepNodes.push(stepNode);
+
+    if (tables.length > 0) {
+      const dbPos = params.layoutNodes[dbId] ?? defaultPos[dbId] ?? { x: FLOW_DB_X, y: pos.y };
+      const totalSql = tables.reduce((sum, t) => sum + t.sqlCount, 0);
+      const hasAmbiguous = tables.some((t) => t.hasAmbiguous);
+      nodes.push({
+        id: dbId,
+        type: 'flowDb',
+        position: { x: dbPos.x, y: dbPos.y },
+        data: {
+          kind: 'db',
+          order: step.order,
+          stepKey,
+          tables,
+          totalSql,
+          hasAmbiguous,
+          hasFindings: stepFindings.length > 0,
+          selected: params.selectedNodeId === dbId,
+          interactive: params.interactive,
+          playActive: isPlayActive
+        }
+      });
+      edges.push({
+        id: `flow-db:${stepKey}->${dbId}`,
+        type: 'veinEdge',
+        source: stepKey,
+        sourceHandle: 'right',
+        target: dbId,
+        targetHandle: 'left',
+        label: `${totalSql} SQL`,
+        data: {
+          kind: 'endpoint_table',
+          sqlCount: totalSql,
+          hasAmbiguous,
+          dimmed: false,
+          highlighted: isRowHighlighted
+        }
+      });
+    }
+
+    if (stepFindings.length > 0) {
+      const findingPos =
+        params.layoutNodes[findingId] ?? defaultPos[findingId] ?? { x: FLOW_FINDING_X, y: pos.y };
+      const highestSev = stepFindings[0].severity;
+      const sourceId = tables.length > 0 ? dbId : stepKey;
+      nodes.push({
+        id: findingId,
+        type: 'flowFinding',
+        position: { x: findingPos.x, y: findingPos.y },
+        data: {
+          kind: 'finding',
+          order: step.order,
+          stepKey,
+          findings: stepFindings,
+          highestSeverity: highestSev,
+          selected: params.selectedNodeId === findingId,
+          interactive: params.interactive,
+          playActive: isPlayActive
+        }
+      });
+      edges.push({
+        id: `flow-finding:${sourceId}->${findingId}`,
+        type: 'veinEdge',
+        source: sourceId,
+        sourceHandle: 'right',
+        target: findingId,
+        targetHandle: 'left',
+        data: {
+          kind: 'table_finding',
+          severity: highestSev,
+          dashed: true,
+          dimmed: false,
+          highlighted: isRowHighlighted
+        }
+      });
+    }
+  }
+
+  for (let i = 1; i < stepNodes.length; i++) {
+    const prev = stepNodes[i - 1];
+    const curr = stepNodes[i];
+    edges.push({
+      id: `flow-seq:${prev.id}->${curr.id}`,
+      type: 'veinEdge',
+      source: prev.id,
+      sourceHandle: 'bottom',
+      target: curr.id,
+      targetHandle: 'top',
+      data: {
+        kind: 'endpoint_table',
+        dimmed: false,
+        highlighted: false
+      }
+    });
+  }
+
+  return { nodes, edges };
+}
+
+export function snapshotNodePositions(
+  nodes: readonly FlowCanvasNode[]
+): Record<string, { x: number; y: number }> {
+  const out: Record<string, { x: number; y: number }> = {};
+  for (const node of nodes) {
+    out[node.id] = { x: Math.round(node.position.x), y: Math.round(node.position.y) };
+  }
+  return out;
+}
+
+export function removeStepAndRenumber(
+  steps: readonly FlowStep[],
+  layoutNodes: Readonly<Record<string, { x: number; y: number }>>,
+  order: number
+): { steps: FlowStep[]; layoutNodes: Record<string, { x: number; y: number }> } {
+  const remaining = steps.filter((s) => s.order !== order);
+  const nextNodes: Record<string, { x: number; y: number }> = {};
+  const defaultPos = computeColumnLayout(remaining);
+
+  const renumbered = remaining.map((step, idx) => {
+    const nextOrder = idx + 1;
+    const oldKey = stepNodeKey(step.order);
+    const newKey = stepNodeKey(nextOrder);
+    const saved = layoutNodes[oldKey];
+    if (saved) {
+      nextNodes[newKey] = saved;
+    } else if (defaultPos[newKey]) {
+      nextNodes[newKey] = defaultPos[newKey];
+    }
+    return { ...step, order: nextOrder };
+  });
+
+  return { steps: renumbered, layoutNodes: nextNodes };
+}
+

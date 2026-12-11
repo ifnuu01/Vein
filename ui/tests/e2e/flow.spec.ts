@@ -214,3 +214,35 @@ test('capture cards show request and finding counts from the API (AC#2)', async 
   await expect(card).toContainText('6 reqs');
   await expect(card).toContainText('3 findings');
 });
+
+test('Feature Flow populates Database Activity and Findings columns per step (V2)', async ({
+  app
+}) => {
+  const view = await openFromMenu(app, 'before-fix');
+  const dbNodes = view.getByTestId('flow-db-node');
+  const findingNodes = view.getByTestId('flow-finding-node');
+
+  await expect(dbNodes).toHaveCount(5);
+  await expect(findingNodes).toHaveCount(3);
+  await expect(dbNodes.nth(0)).toContainText('products');
+  await expect(dbNodes.nth(0)).toContainText('6 SQL');
+  await expect(dbNodes.nth(1)).toContainText('inventory');
+  await expect(dbNodes.nth(2)).toContainText('invoices');
+  await expect(dbNodes.nth(3)).toContainText('orders');
+
+  await expect(findingNodes.nth(0)).toContainText('n-plus-one');
+  await expect(findingNodes.nth(1)).toContainText('mass-write');
+  await expect(findingNodes.nth(2)).toContainText('slow-db');
+
+  await view.getByRole('button', { name: 'Collapse clean' }).click();
+  await expect(dbNodes).toHaveCount(3);
+  await expect(findingNodes).toHaveCount(3);
+  await view.getByRole('button', { name: 'Collapse clean' }).click();
+  await expect(dbNodes).toHaveCount(5);
+
+  await app.getByTestId('flow-menu-button').click();
+  await app.getByRole('menuitem', { name: 'Flow manual baru' }).click();
+  await expect(view).toContainText('Manual flow');
+  await expect(view.getByTestId('flow-db-node')).toHaveCount(0);
+  await expect(view.getByTestId('flow-finding-node')).toHaveCount(0);
+});
