@@ -413,6 +413,39 @@ async fn ui_api_ws_flows_capture_lifecycle_and_report_end_to_end() {
     let flow_id = stop_resp["flow_id"].as_str().unwrap().to_owned();
     assert!(!flow_id.is_empty());
 
+    // 07b-2 C0: the stored flow uses the shared step rule (lanes + request ids), and the capture
+    // list carries its totals.
+    let created_flow: Value = client
+        .get(format!("{base}/api/flows/{flow_id}"))
+        .header("Authorization", &auth)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let lane = &created_flow["steps"][0]["lanes"][0];
+    assert_eq!(lane["endpoint"], "GET /api/products");
+    assert_eq!(lane["request_ids"], json!(["req-clean"]));
+    assert_eq!(created_flow["steps"][0]["start_ts_ms"], t0);
+    let caps: Value = client
+        .get(format!("{base}/api/captures"))
+        .header("Authorization", &auth)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let listed = caps
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["id"] == cap_before.as_str())
+        .expect("stopped capture is listed");
+    assert_eq!(listed["request_count"], 1);
+    assert_eq!(listed["findings_count"], 0);
+
     // Query /api/requests, /api/requests/{id}, and /api/map
     let reqs_page: Value = client
         .get(format!("{base}/api/requests?capture_id={cap_before}"))

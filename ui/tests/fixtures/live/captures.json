@@ -1,20 +1,24 @@
 [
   {
-    "id": "cap-1796905939662-1fd26680",
+    "findings_count": 1,
+    "id": "cap-1796910810337-478c5fe7",
     "label": "after-fix",
     "pinned": false,
-    "started_ts_ms": 1796905939662,
+    "request_count": 6,
+    "started_ts_ms": 1796910810337,
     "status": "stopped",
-    "stopped_ts_ms": 1796905942438,
+    "stopped_ts_ms": 1796910817899,
     "timeout_s": 300
   },
   {
-    "id": "cap-1796905936887-44629185",
+    "findings_count": 3,
+    "id": "cap-1796910802762-84e38ce0",
     "label": "before-fix",
     "pinned": true,
-    "started_ts_ms": 1796905936887,
+    "request_count": 6,
+    "started_ts_ms": 1796910802762,
     "status": "stopped",
-    "stopped_ts_ms": 1796905939658,
+    "stopped_ts_ms": 1796910810331,
     "timeout_s": 300
   }
 ]

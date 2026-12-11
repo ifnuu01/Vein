@@ -1,0 +1,101 @@
+{
+  "rule": "Sort by start_ts_ms then id. A request joins the running step when it repeats the previous request's METHOD route (any gap), or when it starts less than 1000 ms after the latest end_ts_ms seen in that step (overlap counts). Otherwise it opens a new step. Inside a step there is one lane per METHOD route, in first-seen order, with hit_count.",
+  "gap_ms": 1000,
+  "cases": [
+    {
+      "name": "empty capture has no steps",
+      "requests": [],
+      "expect": []
+    },
+    {
+      "name": "five different requests within 100 ms are one step with five lanes",
+      "requests": [
+        { "id": "r1", "method": "GET", "route": "/a", "start": 0, "end": 40 },
+        { "id": "r2", "method": "GET", "route": "/b", "start": 20, "end": 60 },
+        { "id": "r3", "method": "GET", "route": "/c", "start": 40, "end": 80 },
+        { "id": "r4", "method": "POST", "route": "/d", "start": 60, "end": 90 },
+        { "id": "r5", "method": "GET", "route": "/e", "start": 100, "end": 130 }
+      ],
+      "expect": [["GET /a x1", "GET /b x1", "GET /c x1", "POST /d x1", "GET /e x1"]]
+    },
+    {
+      "name": "A, B, A two seconds apart are three steps",
+      "requests": [
+        { "id": "r1", "method": "GET", "route": "/a", "start": 0, "end": 50 },
+        { "id": "r2", "method": "GET", "route": "/b", "start": 2050, "end": 2100 },
+        { "id": "r3", "method": "GET", "route": "/a", "start": 4100, "end": 4150 }
+      ],
+      "expect": [["GET /a x1"], ["GET /b x1"], ["GET /a x1"]]
+    },
+    {
+      "name": "A, A, A in a row are one step 3x whatever the gap",
+      "requests": [
+        { "id": "r1", "method": "GET", "route": "/a", "start": 0, "end": 50 },
+        { "id": "r2", "method": "GET", "route": "/a", "start": 5000, "end": 5050 },
+        { "id": "r3", "method": "GET", "route": "/a", "start": 20000, "end": 20050 }
+      ],
+      "expect": [["GET /a x3"]]
+    },
+    {
+      "name": "same route with another method is a different request",
+      "requests": [
+        { "id": "r1", "method": "GET", "route": "/orders", "start": 0, "end": 50 },
+        { "id": "r2", "method": "POST", "route": "/orders", "start": 3000, "end": 3050 }
+      ],
+      "expect": [["GET /orders x1"], ["POST /orders x1"]]
+    },
+    {
+      "name": "order follows start_ts_ms, not arrival order",
+      "requests": [
+        { "id": "r2", "method": "GET", "route": "/second", "start": 3000, "end": 3050 },
+        { "id": "r1", "method": "GET", "route": "/first", "start": 0, "end": 50 }
+      ],
+      "expect": [["GET /first x1"], ["GET /second x1"]]
+    },
+    {
+      "name": "a gap of 999 ms stays in the step, 1000 ms opens a new one",
+      "requests": [
+        { "id": "r1", "method": "GET", "route": "/a", "start": 0, "end": 100 },
+        { "id": "r2", "method": "GET", "route": "/b", "start": 1099, "end": 1200 },
+        { "id": "r3", "method": "GET", "route": "/c", "start": 2200, "end": 2300 }
+      ],
+      "expect": [["GET /a x1", "GET /b x1"], ["GET /c x1"]]
+    },
+    {
+      "name": "the gap is measured from the latest end in the step, not the last request",
+      "requests": [
+        { "id": "r1", "method": "GET", "route": "/slow", "start": 0, "end": 3000 },
+        { "id": "r2", "method": "GET", "route": "/fast", "start": 100, "end": 150 },
+        { "id": "r3", "method": "GET", "route": "/c", "start": 3500, "end": 3600 },
+        { "id": "r4", "method": "GET", "route": "/d", "start": 4700, "end": 4800 }
+      ],
+      "expect": [["GET /slow x1", "GET /fast x1", "GET /c x1"], ["GET /d x1"]]
+    },
+    {
+      "name": "a repeat merged after a long gap keeps the step open for a close follower",
+      "requests": [
+        { "id": "r1", "method": "GET", "route": "/a", "start": 0, "end": 50 },
+        { "id": "r2", "method": "GET", "route": "/a", "start": 5000, "end": 5050 },
+        { "id": "r3", "method": "GET", "route": "/b", "start": 5250, "end": 5300 }
+      ],
+      "expect": [["GET /a x2", "GET /b x1"]]
+    },
+    {
+      "name": "a repeat lane inside a burst counts hits in first-seen lane order",
+      "requests": [
+        { "id": "r1", "method": "GET", "route": "/a", "start": 0, "end": 20 },
+        { "id": "r2", "method": "GET", "route": "/b", "start": 10, "end": 30 },
+        { "id": "r3", "method": "GET", "route": "/a", "start": 20, "end": 40 }
+      ],
+      "expect": [["GET /a x2", "GET /b x1"]]
+    },
+    {
+      "name": "equal start times are ordered by id",
+      "requests": [
+        { "id": "r-b", "method": "GET", "route": "/b", "start": 0, "end": 10 },
+        { "id": "r-a", "method": "GET", "route": "/a", "start": 0, "end": 10 }
+      ],
+      "expect": [["GET /a x1", "GET /b x1"]]
+    }
+  ]
+}

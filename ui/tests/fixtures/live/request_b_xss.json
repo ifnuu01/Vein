@@ -15,11 +15,11 @@
   "queries": [
     {
       "attribution": "exact",
-      "capture_id": "cap-1796905936887-44629185",
+      "capture_id": "cap-1796910802762-84e38ce0",
       "command_tag": "SELECT",
       "connection_id": "c6",
       "duration_ms": 5,
-      "end_ts_ms": 1796905938648,
+      "end_ts_ms": 1796910808823,
       "error_message": null,
       "id": "b_q_xss",
       "meta": {
@@ -64,15 +64,15 @@
       "rows_affected": 2,
       "sql_fingerprint": "SELECT id FROM products WHERE name ILIKE $1 LIMIT 20",
       "sql_normalized": "SELECT id FROM products WHERE name ILIKE $1 LIMIT 20",
-      "start_ts_ms": 1796905938643,
+      "start_ts_ms": 1796910808818,
       "traceparent": "00-00000000000000000000000000000007-0000000000000007-01",
       "tx_state": "idle"
     }
   ],
   "request": {
-    "capture_id": "cap-1796905936887-44629185",
+    "capture_id": "cap-1796910802762-84e38ce0",
     "duration_ms": 40,
-    "end_ts_ms": 1796905938678,
+    "end_ts_ms": 1796910808853,
     "endpoint": "GET /api/search/<script>alert(1)</script>",
     "id": "b_xss",
     "method": "GET",
@@ -145,7 +145,7 @@
       "sql_facts": null,
       "sqlcommenter": null
     },
-    "start_ts_ms": 1796905938638,
+    "start_ts_ms": 1796910808813,
     "status": 200,
     "traceparent": "00-00000000000000000000000000000007-0000000000000007-01"
   },

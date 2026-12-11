@@ -1,96 +1,232 @@
 [
   {
-    "capture_id": "cap-1796905939662-1fd26680",
+    "capture_id": "cap-1796910810337-478c5fe7",
     "capture_status": "available",
-    "created_ts_ms": 1796905942441,
-    "id": "flow_cap-1796905939662-1fd26680",
+    "created_ts_ms": 1796910817902,
+    "id": "flow_cap-1796910810337-478c5fe7",
     "layout": null,
     "steps": [
       {
+        "end_ts_ms": 1796910810508,
         "hit_count": 1,
+        "lanes": [
+          {
+            "endpoint": "GET /api/products",
+            "hit_count": 1,
+            "method": "GET",
+            "normalized_route": "/api/products",
+            "request_ids": [
+              "a_products"
+            ]
+          }
+        ],
         "method": "GET",
         "normalized_route": "/api/products",
-        "order": 1
+        "order": 1,
+        "start_ts_ms": 1796910810388
       },
       {
+        "end_ts_ms": 1796910811968,
         "hit_count": 1,
+        "lanes": [
+          {
+            "endpoint": "POST /api/orders",
+            "hit_count": 1,
+            "method": "POST",
+            "normalized_route": "/api/orders",
+            "request_ids": [
+              "a_orders"
+            ]
+          }
+        ],
         "method": "POST",
         "normalized_route": "/api/orders",
-        "order": 2
+        "order": 2,
+        "start_ts_ms": 1796910811888
       },
       {
+        "end_ts_ms": 1796910813478,
         "hit_count": 1,
+        "lanes": [
+          {
+            "endpoint": "GET /api/invoices",
+            "hit_count": 1,
+            "method": "GET",
+            "normalized_route": "/api/invoices",
+            "request_ids": [
+              "a_invoices"
+            ]
+          },
+          {
+            "endpoint": "GET /api/me",
+            "hit_count": 1,
+            "method": "GET",
+            "normalized_route": "/api/me",
+            "request_ids": [
+              "a_me"
+            ]
+          }
+        ],
         "method": "GET",
         "normalized_route": "/api/invoices",
-        "order": 3
+        "order": 3,
+        "start_ts_ms": 1796910813388
       },
       {
+        "end_ts_ms": 1796910814948,
         "hit_count": 1,
-        "method": "GET",
-        "normalized_route": "/api/me",
-        "order": 4
-      },
-      {
-        "hit_count": 1,
+        "lanes": [
+          {
+            "endpoint": "DELETE /api/cart",
+            "hit_count": 1,
+            "method": "DELETE",
+            "normalized_route": "/api/cart",
+            "request_ids": [
+              "a_cart"
+            ]
+          }
+        ],
         "method": "DELETE",
         "normalized_route": "/api/cart",
-        "order": 5
+        "order": 4,
+        "start_ts_ms": 1796910814888
       },
       {
+        "end_ts_ms": 1796910816428,
         "hit_count": 1,
+        "lanes": [
+          {
+            "endpoint": "GET /api/search/<script>alert(1)</script>",
+            "hit_count": 1,
+            "method": "GET",
+            "normalized_route": "/api/search/<script>alert(1)</script>",
+            "request_ids": [
+              "a_xss"
+            ]
+          }
+        ],
         "method": "GET",
         "normalized_route": "/api/search/<script>alert(1)</script>",
-        "order": 6
+        "order": 5,
+        "start_ts_ms": 1796910816388
       }
     ],
     "title": "after-fix",
-    "updated_ts_ms": 1796905942441
+    "updated_ts_ms": 1796910817902
   },
   {
-    "capture_id": "cap-1796905936887-44629185",
+    "capture_id": "cap-1796910802762-84e38ce0",
     "capture_status": "available",
-    "created_ts_ms": 1796905939660,
-    "id": "flow_cap-1796905936887-44629185",
+    "created_ts_ms": 1796910810334,
+    "id": "flow_cap-1796910802762-84e38ce0",
     "layout": null,
     "steps": [
       {
+        "end_ts_ms": 1796910802933,
         "hit_count": 1,
+        "lanes": [
+          {
+            "endpoint": "GET /api/products",
+            "hit_count": 1,
+            "method": "GET",
+            "normalized_route": "/api/products",
+            "request_ids": [
+              "b_products"
+            ]
+          }
+        ],
         "method": "GET",
         "normalized_route": "/api/products",
-        "order": 1
+        "order": 1,
+        "start_ts_ms": 1796910802813
       },
       {
+        "end_ts_ms": 1796910804393,
         "hit_count": 1,
+        "lanes": [
+          {
+            "endpoint": "POST /api/orders",
+            "hit_count": 1,
+            "method": "POST",
+            "normalized_route": "/api/orders",
+            "request_ids": [
+              "b_orders"
+            ]
+          }
+        ],
         "method": "POST",
         "normalized_route": "/api/orders",
-        "order": 2
+        "order": 2,
+        "start_ts_ms": 1796910804313
       },
       {
+        "end_ts_ms": 1796910805903,
         "hit_count": 1,
+        "lanes": [
+          {
+            "endpoint": "GET /api/invoices",
+            "hit_count": 1,
+            "method": "GET",
+            "normalized_route": "/api/invoices",
+            "request_ids": [
+              "b_invoices"
+            ]
+          },
+          {
+            "endpoint": "GET /api/me",
+            "hit_count": 1,
+            "method": "GET",
+            "normalized_route": "/api/me",
+            "request_ids": [
+              "b_me"
+            ]
+          }
+        ],
         "method": "GET",
         "normalized_route": "/api/invoices",
-        "order": 3
+        "order": 3,
+        "start_ts_ms": 1796910805813
       },
       {
+        "end_ts_ms": 1796910807733,
         "hit_count": 1,
-        "method": "GET",
-        "normalized_route": "/api/me",
-        "order": 4
-      },
-      {
-        "hit_count": 1,
+        "lanes": [
+          {
+            "endpoint": "GET /api/reports/export",
+            "hit_count": 1,
+            "method": "GET",
+            "normalized_route": "/api/reports/export",
+            "request_ids": [
+              "b_export"
+            ]
+          }
+        ],
         "method": "GET",
         "normalized_route": "/api/reports/export",
-        "order": 5
+        "order": 4,
+        "start_ts_ms": 1796910807313
       },
       {
+        "end_ts_ms": 1796910808853,
         "hit_count": 1,
+        "lanes": [
+          {
+            "endpoint": "GET /api/search/<script>alert(1)</script>",
+            "hit_count": 1,
+            "method": "GET",
+            "normalized_route": "/api/search/<script>alert(1)</script>",
+            "request_ids": [
+              "b_xss"
+            ]
+          }
+        ],
         "method": "GET",
         "normalized_route": "/api/search/<script>alert(1)</script>",
-        "order": 6
+        "order": 5,
+        "start_ts_ms": 1796910808813
       }
     ],
     "title": "before-fix",
-    "updated_ts_ms": 1796905939660
+    "updated_ts_ms": 1796910810334
   }
 ]

@@ -29,6 +29,10 @@ function shape<O>() {
 
 const S = {
   capture: shape<T.Capture>()(['id', 'label', 'started_ts_ms', 'stopped_ts_ms', 'status', 'timeout_s', 'pinned']),
+  captureItem: shape<T.CaptureListItem>()([
+    'id', 'label', 'started_ts_ms', 'stopped_ts_ms', 'status', 'timeout_s', 'pinned', 'request_count',
+    'findings_count'
+  ]),
   status: shape<T.DaemonStatusResponse>()([
     'version', 'pid', 'workspace_id', 'ports', 'started_at', 'upstream_app', 'upstream_postgres',
     'upstream_tls', 'active_capture', 'rolling_buffer_events', 'rolling_buffer_live_bytes',
@@ -111,7 +115,11 @@ const S = {
   flow: shape<T.FeatureFlow>()([
     'id', 'title', 'capture_id', 'capture_status', 'steps', 'layout', 'created_ts_ms', 'updated_ts_ms'
   ]),
-  flowStep: shape<T.FlowStep>()(['order', 'method', 'normalized_route'], ['hit_count'])
+  flowStep: shape<T.FlowStep>()(
+    ['order', 'method', 'normalized_route'],
+    ['hit_count', 'start_ts_ms', 'end_ts_ms', 'lanes']
+  ),
+  flowLane: shape<T.FlowLane>()(['method', 'normalized_route', 'endpoint', 'hit_count', 'request_ids'])
 } as const;
 
 type Json = null | boolean | number | string | Json[] | { [k: string]: Json };
@@ -154,7 +162,7 @@ describe('07a contract vs live daemon JSON (ui_seed)', () => {
   it('status and captures', () => {
     const st = expectShape(load('status.json'), S.status, 'status');
     expect(st.active_capture).toBeNull();
-    each(load('captures.json'), S.capture, 'captures');
+    each(load('captures.json'), S.captureItem, 'captures');
   });
 
   it('findings (per capture)', () => {
@@ -225,7 +233,9 @@ describe('07a contract vs live daemon JSON (ui_seed)', () => {
 
   it('flows', () => {
     for (const fl of each(load('flows.json'), S.flow, 'flows')) {
-      each(fl.steps, S.flowStep, 'flows.steps');
+      for (const step of each(fl.steps, S.flowStep, 'flows.steps')) {
+        each(step.lanes, S.flowLane, 'flows.steps.lanes');
+      }
     }
   });
 });

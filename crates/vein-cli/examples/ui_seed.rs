@@ -5,7 +5,8 @@
 //! - `--dump <dir>`: writes every JSON response the UI consumes, so `ui/` contract tests compare
 //!   TypeScript types with what the daemon actually serves (not with a hand-written fixture);
 //! - `--hold`: prints `{"ui_port":..,"token":..}` on one stdout line and keeps serving until killed
-//!   (Playwright end-to-end runs use this).
+//!   (Playwright end-to-end runs use this). While holding, a capture started with a label that
+//!   begins with `e2e-live` gets the live scenario of `ui_seed/live.rs` recorded into it.
 //!
 //! Usage: `cargo run -p vein-cli --example ui_seed -- [--dump ui/tests/fixtures/live] [--hold]`
 
@@ -13,12 +14,16 @@ use chrono::Utc;
 use reqwest::Client;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 use vein_cli::daemon::{DaemonOptions, RunningDaemon, StartOutcome, start_daemon};
 use vein_core::event::{
     Attribution, EventSink, FieldSize, HttpEvent, IngestMeta, QueryEvent, TxState,
 };
 use vein_core::sql::extract_sql_facts;
+
+#[path = "ui_seed/live.rs"]
+mod live;
 
 const XSS_ROUTE: &str = "/api/search/<script>alert(1)</script>";
 
@@ -246,7 +251,7 @@ async fn record_scenario(d: &RunningDaemon, prefix: &str, fixed: bool) -> i64 {
     }
 
     // 2. POST /api/orders: UPDATE without WHERE (mass-write, Critical) before; guarded after.
-    let t2 = t + 400;
+    let t2 = t + 1_500;
     let tp2 = tp(if fixed { 12 } else { 2 });
     sink.record_http(http(
         &format!("{prefix}_orders"),
@@ -278,7 +283,7 @@ async fn record_scenario(d: &RunningDaemon, prefix: &str, fixed: bool) -> i64 {
     .unwrap_or_else(|e| panic!("{e}"));
 
     // 3. Ambiguous: two overlapping requests on different routes share one untagged query.
-    let t3 = t + 800;
+    let t3 = t + 3_000;
     for (rid, route) in [("invoices", "/api/invoices"), ("me", "/api/me")] {
         sink.record_http(http(
             &format!("{prefix}_{rid}"),
@@ -307,7 +312,7 @@ async fn record_scenario(d: &RunningDaemon, prefix: &str, fixed: bool) -> i64 {
 
     // 4. Before only: slow export (slow-db, Performance). Not exercised in the after capture.
     if !fixed {
-        let t4 = t + 1_100;
+        let t4 = t + 4_500;
         let tp4 = tp(4);
         sink.record_http(http(
             &format!("{prefix}_export"),
@@ -336,7 +341,7 @@ async fn record_scenario(d: &RunningDaemon, prefix: &str, fixed: bool) -> i64 {
 
     // 5. After only: new route with a fresh regression (unbounded DELETE).
     if fixed {
-        let t5 = t + 1_100;
+        let t5 = t + 4_500;
         let tp5 = tp(15);
         sink.record_http(http(
             &format!("{prefix}_cart"),
@@ -364,7 +369,7 @@ async fn record_scenario(d: &RunningDaemon, prefix: &str, fixed: bool) -> i64 {
     }
 
     // 6. Hostile route text (XSS fixture): must render as inert text in the UI.
-    let t6 = t + 1_700;
+    let t6 = t + 6_000;
     let tp6 = tp(if fixed { 16 } else { 6 });
     sink.record_http(http(
         &format!("{prefix}_xss"),
@@ -395,7 +400,7 @@ async fn record_scenario(d: &RunningDaemon, prefix: &str, fixed: bool) -> i64 {
         &format!("{prefix}_q_bg"),
         "c9",
         "DELETE FROM sessions WHERE expires_at < $1",
-        t + 2_200,
+        t + 7_000,
         4,
         12,
         None,
@@ -403,7 +408,7 @@ async fn record_scenario(d: &RunningDaemon, prefix: &str, fixed: bool) -> i64 {
     .await
     .unwrap_or_else(|e| panic!("{e}"));
 
-    t + 2_300
+    t + 7_100
 }
 
 async fn wait_until(ts_ms: i64) {
@@ -547,6 +552,7 @@ async fn main() {
     }
 
     if hold {
+        tokio::spawn(live::drive(Arc::clone(&d.sink), Arc::clone(&d.store)));
         println!(
             "{}",
             json!({

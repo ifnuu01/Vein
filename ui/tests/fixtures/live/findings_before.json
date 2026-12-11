@@ -1,7 +1,7 @@
 [
   {
     "attribution": "exact",
-    "capture_id": "cap-1796905936887-44629185",
+    "capture_id": "cap-1796910802762-84e38ce0",
     "class": "critical",
     "evidence": {
       "attribution": "exact",
@@ -16,10 +16,10 @@
       ],
       "tx_state": "idle"
     },
-    "first_seen_ts_ms": 1796905937348,
+    "first_seen_ts_ms": 1796910804323,
     "fix_direction": "Add a selective WHERE predicate and cap batch sizes below mass_write.max_rows.",
-    "id": "d36313c1d2b0f6b027a83dbd",
-    "last_seen_ts_ms": 1796905937357,
+    "id": "9662398897d97ff3f04a9685",
+    "last_seen_ts_ms": 1796910804332,
     "method": "POST",
     "occurrences": 1,
     "route": "/api/orders",
@@ -30,7 +30,7 @@
   },
   {
     "attribution": "exact",
-    "capture_id": "cap-1796905936887-44629185",
+    "capture_id": "cap-1796910802762-84e38ce0",
     "class": "performance",
     "evidence": {
       "attribution": "exact",
@@ -42,10 +42,10 @@
       "threshold_ms": 200,
       "tx_state": "idle"
     },
-    "first_seen_ts_ms": 1796905938058,
+    "first_seen_ts_ms": 1796910807333,
     "fix_direction": "Inspect EXPLAIN ANALYZE for sequential scans, missing indexes, or lock contention.",
-    "id": "fe2a7d7f1fb4d664597107fe",
-    "last_seen_ts_ms": 1796905938408,
+    "id": "30bbd8af30debc894733e75f",
+    "last_seen_ts_ms": 1796910807683,
     "method": "GET",
     "occurrences": 1,
     "route": "/api/reports/export",
@@ -56,7 +56,7 @@
   },
   {
     "attribution": "exact",
-    "capture_id": "cap-1796905936887-44629185",
+    "capture_id": "cap-1796910802762-84e38ce0",
     "class": "performance",
     "evidence": {
       "burst_count": 6,
@@ -70,10 +70,10 @@
       "total_db_ms": 18,
       "tx_state": "idle"
     },
-    "first_seen_ts_ms": 1796905936948,
+    "first_seen_ts_ms": 1796910802823,
     "fix_direction": "Batch lookups with `WHERE id = ANY($1)`, JOINs, or a DataLoader instead of querying inside a loop.",
-    "id": "c9ca621af2dcc636899275e0",
-    "last_seen_ts_ms": 1796905936991,
+    "id": "ec6e25248dd09caea575e27e",
+    "last_seen_ts_ms": 1796910802866,
     "method": "GET",
     "occurrences": 1,
     "route": "/api/products",

@@ -275,12 +275,32 @@ async fn handle_list_captures(
     State(state): State<ApiState>,
     Query(q): Query<ListCapturesQuery>,
 ) -> Response {
-    let backend = DaemonMcpBackend::new(state);
+    let backend = DaemonMcpBackend::new(state.clone());
     let limit = q.limit.unwrap_or(50).clamp(1, 200);
-    match backend.list_captures(limit).await {
-        Ok(captures) => Json(captures).into_response(),
-        Err(err) => backend_error_response(err),
-    }
+    let captures = match backend.list_captures(limit).await {
+        Ok(captures) => captures,
+        Err(err) => return backend_error_response(err),
+    };
+    let store = Arc::clone(&state.store);
+    let ids: Vec<String> = captures.iter().map(|c| c.id.clone()).collect();
+    let counts = match tokio::task::spawn_blocking(move || store.capture_counts(&ids)).await {
+        Ok(Ok(counts)) => counts,
+        Ok(Err(e)) => return backend_error_response(McpBackendError::Internal(e.to_string())),
+        Err(e) => return backend_error_response(McpBackendError::Internal(e.to_string())),
+    };
+    let body: Vec<serde_json::Value> = captures
+        .into_iter()
+        .map(|cap| {
+            let c = counts.get(&cap.id).copied().unwrap_or_default();
+            let mut value = serde_json::to_value(&cap).unwrap_or(serde_json::Value::Null);
+            if let Some(obj) = value.as_object_mut() {
+                obj.insert("request_count".to_owned(), c.request_count.into());
+                obj.insert("findings_count".to_owned(), c.findings_count.into());
+            }
+            value
+        })
+        .collect();
+    Json(body).into_response()
 }
 
 #[derive(Deserialize)]

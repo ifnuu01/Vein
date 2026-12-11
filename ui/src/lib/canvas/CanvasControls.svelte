@@ -1,14 +1,22 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { useNodesInitialized, useSvelteFlow, useViewportInitialized } from '@xyflow/svelte';
+  import {
+    useNodesInitialized,
+    useSvelteFlow,
+    useViewportInitialized
+  } from '@xyflow/svelte';
   import { Maximize2, Minus, Plus } from 'lucide-svelte';
   import type { Snippet } from 'svelte';
-  import { nodeDimensionsForKind, type CanvasEdge, type CanvasNode } from './types';
+  import { nodeDimensionsForKind, type CanvasEdge, type CanvasNode, type FitPadding } from './types';
 
   export interface CanvasApi {
     fit: () => Promise<boolean>;
     ensureNodeVisible: (nodeId: string, inspectorOpen: boolean) => Promise<void>;
     centerNode: (nodeId: string, inspectorOpen: boolean) => Promise<void>;
+    /** Screen (client) point -> canvas coordinates, e.g. where `Add Text` was clicked. */
+    screenToFlow: (clientX: number, clientY: number) => { x: number; y: number };
+    /** Current zoom, to size canvas-space overlays. */
+    zoom: () => number;
   }
 
   interface Props {
@@ -18,6 +26,8 @@
     focusNodeId: string | null;
     inspectorOpen: boolean;
     dockExtra?: Snippet;
+    /** Fit padding; a view with a tall subbar passes per-side values so content clears it. */
+    fitPadding?: FitPadding;
     onReady?: (api: CanvasApi) => void;
   }
 
@@ -28,11 +38,21 @@
     focusNodeId,
     inspectorOpen,
     dockExtra,
+    fitPadding = 0.18,
     onReady
   }: Props = $props();
 
-  const { fitView, getInternalNode, getViewport, getZoom, setViewport, setZoom, zoomIn, zoomOut } =
-    useSvelteFlow<CanvasNode, CanvasEdge>();
+  const {
+    fitView,
+    getInternalNode,
+    getViewport,
+    getZoom,
+    screenToFlowPosition,
+    setViewport,
+    setZoom,
+    zoomIn,
+    zoomOut
+  } = useSvelteFlow<CanvasNode, CanvasEdge>();
   const nodesInitialized = useNodesInitialized();
   const viewportInitialized = useViewportInitialized();
 
@@ -126,9 +146,11 @@
   }
 
   const api: CanvasApi = {
-    fit: () => fitView({ padding: 0.18, maxZoom: 1, duration: 200 }),
+    fit: () => fitView({ padding: fitPadding, maxZoom: 1, duration: 200 }),
     ensureNodeVisible,
-    centerNode
+    centerNode,
+    screenToFlow: (clientX, clientY) => screenToFlowPosition({ x: clientX, y: clientY }),
+    zoom: () => getZoom()
   };
 
   $effect(() => {
@@ -146,7 +168,7 @@
       if (targetFocus && getInternalNode(targetFocus)) {
         void centerNode(targetFocus, hasInspector);
       } else {
-        void fitView({ padding: 0.18, maxZoom: 1, duration: 0 });
+        void fitView({ padding: fitPadding, maxZoom: 1, duration: 0 });
       }
     });
   });

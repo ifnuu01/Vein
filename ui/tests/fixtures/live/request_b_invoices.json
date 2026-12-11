@@ -27,11 +27,11 @@
           "request_id": "b_me"
         }
       ],
-      "capture_id": "cap-1796905936887-44629185",
+      "capture_id": "cap-1796910802762-84e38ce0",
       "command_tag": "SELECT",
       "connection_id": "c3",
       "duration_ms": 6,
-      "end_ts_ms": 1796905937764,
+      "end_ts_ms": 1796910805839,
       "error_message": null,
       "id": "b_q_ambiguous",
       "meta": {
@@ -76,15 +76,15 @@
       "rows_affected": 3,
       "sql_fingerprint": "SELECT id, total FROM invoices WHERE customer_id = $1 LIMIT 50",
       "sql_normalized": "SELECT id, total FROM invoices WHERE customer_id = $1 LIMIT 50",
-      "start_ts_ms": 1796905937758,
+      "start_ts_ms": 1796910805833,
       "traceparent": null,
       "tx_state": "idle"
     }
   ],
   "request": {
-    "capture_id": "cap-1796905936887-44629185",
+    "capture_id": "cap-1796910802762-84e38ce0",
     "duration_ms": 90,
-    "end_ts_ms": 1796905937828,
+    "end_ts_ms": 1796910805903,
     "endpoint": "GET /api/invoices",
     "id": "b_invoices",
     "method": "GET",
@@ -157,7 +157,7 @@
       "sql_facts": null,
       "sqlcommenter": null
     },
-    "start_ts_ms": 1796905937738,
+    "start_ts_ms": 1796910805813,
     "status": 200,
     "traceparent": null
   },

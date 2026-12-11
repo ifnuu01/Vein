@@ -1,13 +1,13 @@
 {
   "after": {
-    "capture_id": "cap-1796905939662-1fd26680",
+    "capture_id": "cap-1796910810337-478c5fe7",
     "finding_count": 1,
     "label": "after-fix",
     "query_count": 5,
     "request_count": 6
   },
   "before": {
-    "capture_id": "cap-1796905936887-44629185",
+    "capture_id": "cap-1796910802762-84e38ce0",
     "finding_count": 3,
     "label": "before-fix",
     "query_count": 10,

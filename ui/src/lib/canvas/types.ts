@@ -29,6 +29,8 @@ export interface CanvasNodeData extends Record<string, unknown> {
   hasAmbiguous?: boolean;
   /** True on the primary HTTP request node of a trace graph. */
   isTraceEntry?: boolean;
+  /** Step Play: the node of the active frame. */
+  playActive?: boolean;
   /** Selection & highlight state (X2). */
   dimmed: boolean;
   selected: boolean;
@@ -93,3 +95,16 @@ export function nodeDimensionsForKind(kind: CanvasNodeKind): NodeDimensions {
     offsetX: (ICON_ELK_WIDTH - ICON_BOX_SIZE) / 2
   };
 }
+
+/** Fit padding, same shape as xyflow's `Padding` (not exported by @xyflow/svelte). */
+type FitPaddingValue = number | `${number}px` | `${number}%`;
+export type FitPadding =
+  | FitPaddingValue
+  | {
+      top?: FitPaddingValue;
+      right?: FitPaddingValue;
+      bottom?: FitPaddingValue;
+      left?: FitPaddingValue;
+      x?: FitPaddingValue;
+      y?: FitPaddingValue;
+    };

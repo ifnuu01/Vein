@@ -7,10 +7,10 @@
         "exact": 1,
         "likely": 0
       },
-      "capture_id": "cap-1796905939662-1fd26680",
+      "capture_id": "cap-1796910810337-478c5fe7",
       "db_total_ms": 4,
       "duration_ms": 120,
-      "end_ts_ms": 1796905939833,
+      "end_ts_ms": 1796910810508,
       "endpoint": "GET /api/products",
       "findings_count": 0,
       "highest_severity": null,
@@ -23,7 +23,7 @@
       "rows_read": 6,
       "rows_written": 0,
       "settled": true,
-      "start_ts_ms": 1796905939713,
+      "start_ts_ms": 1796910810388,
       "status": 200,
       "twin_role": null
     },
@@ -33,10 +33,10 @@
         "exact": 6,
         "likely": 0
       },
-      "capture_id": "cap-1796905936887-44629185",
+      "capture_id": "cap-1796910802762-84e38ce0",
       "db_total_ms": 18,
       "duration_ms": 120,
-      "end_ts_ms": 1796905937058,
+      "end_ts_ms": 1796910802933,
       "endpoint": "GET /api/products",
       "findings_count": 1,
       "highest_severity": "performance",
@@ -49,7 +49,7 @@
       "rows_read": 6,
       "rows_written": 0,
       "settled": true,
-      "start_ts_ms": 1796905936938,
+      "start_ts_ms": 1796910802813,
       "status": 200,
       "twin_role": null
     }

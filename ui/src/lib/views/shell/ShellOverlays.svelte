@@ -21,9 +21,11 @@
     onClose: () => void;
     /** Called when the live WS says data changed (`request_settled`, `finding_detected`, `capture_*`, `resync_needed`). */
     onLiveChange: () => void;
+    /** Every WS event, plus a synthetic `resync_needed` after a reconnect (events were lost). */
+    onUiEvent?: (event: UiEvent) => void;
   }
 
-  let { overlay, status, captures, scope, nav, narrow, onClose, onLiveChange }: Props = $props();
+  let { overlay, status, captures, scope, nav, narrow, onClose, onLiveChange, onUiEvent }: Props = $props();
 
   let internalSearchOpen = $state(false);
   let liveState = $state<LiveState>('live');
@@ -43,6 +45,7 @@
   }
 
   function handleWsEvent(event: UiEvent): void {
+    onUiEvent?.(event);
     if (
       event.type === 'request_settled' ||
       event.type === 'finding_detected' ||
@@ -58,6 +61,7 @@
     let prevState: LiveState = 'live';
     const disconnect = connectLive(handleWsEvent, (nextState) => {
       if (prevState === 'reconnecting' && nextState === 'live') {
+        onUiEvent?.({ type: 'resync_needed', dropped: 0 });
         scheduleLiveChange();
       }
       prevState = nextState;

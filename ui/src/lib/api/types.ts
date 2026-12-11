@@ -24,6 +24,15 @@ export interface Capture {
   pinned: boolean;
 }
 
+/**
+ * `GET /api/captures` item: a capture plus its totals (07b-2 C0). `request_count` counts every
+ * request recorded in the capture (the set compare counts); `findings_count` counts finding rows.
+ */
+export interface CaptureListItem extends Capture {
+  request_count: number;
+  findings_count: number;
+}
+
 export interface DaemonStatusResponse {
   version: string;
   pid: number;
@@ -360,11 +369,29 @@ export interface CompareOutput {
   findings_new: FindingDiffItem[];
 }
 
+/** One `METHOD route` running inside a step (parallel lane). */
+export interface FlowLane {
+  method: string;
+  normalized_route: string;
+  endpoint: string;
+  hit_count: number;
+  /** Requests of the capture behind this lane; empty for a manual step. */
+  request_ids: string[];
+}
+
+/**
+ * A Feature Flow step. `method`/`normalized_route`/`hit_count` mirror the first lane. Flows saved
+ * before 07b-2 have no `lanes` or times, and manual steps have no times: read them through
+ * `stepLanes()` in `flow/steps.ts`.
+ */
 export interface FlowStep {
   order: number;
   method: string;
   normalized_route: string;
   hit_count?: number;
+  start_ts_ms?: number;
+  end_ts_ms?: number;
+  lanes?: FlowLane[];
 }
 
 export interface CanvasTextAnnotation {
@@ -392,6 +419,14 @@ export interface FeatureFlow {
   layout: FlowLayout | null;
   created_ts_ms: number;
   updated_ts_ms: number;
+}
+
+/** Body of `PUT /api/flows/{id}`. */
+export interface FlowWrite {
+  title: string;
+  capture_id: string | null;
+  steps: FlowStep[];
+  layout: FlowLayout | null;
 }
 
 export type UiEvent =

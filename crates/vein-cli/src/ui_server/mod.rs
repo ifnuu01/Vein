@@ -1,5 +1,6 @@
 //! UI HTTP server routes, static asset hosting (anti-traversal), fallback HTML, and WS hub.
 
+pub(crate) mod flow_steps;
 pub mod routes;
 pub mod ws;
 

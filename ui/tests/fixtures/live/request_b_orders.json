@@ -15,11 +15,11 @@
   "queries": [
     {
       "attribution": "exact",
-      "capture_id": "cap-1796905936887-44629185",
+      "capture_id": "cap-1796910802762-84e38ce0",
       "command_tag": "UPDATE",
       "connection_id": "c2",
       "duration_ms": 9,
-      "end_ts_ms": 1796905937357,
+      "end_ts_ms": 1796910804332,
       "error_message": null,
       "id": "b_q_orders",
       "meta": {
@@ -64,15 +64,15 @@
       "rows_affected": 1800,
       "sql_fingerprint": "UPDATE inventory SET reserved_qty = $1",
       "sql_normalized": "UPDATE inventory SET reserved_qty = $1",
-      "start_ts_ms": 1796905937348,
+      "start_ts_ms": 1796910804323,
       "traceparent": "00-00000000000000000000000000000003-0000000000000003-01",
       "tx_state": "idle"
     }
   ],
   "request": {
-    "capture_id": "cap-1796905936887-44629185",
+    "capture_id": "cap-1796910802762-84e38ce0",
     "duration_ms": 80,
-    "end_ts_ms": 1796905937418,
+    "end_ts_ms": 1796910804393,
     "endpoint": "POST /api/orders",
     "id": "b_orders",
     "method": "POST",
@@ -145,7 +145,7 @@
       "sql_facts": null,
       "sqlcommenter": null
     },
-    "start_ts_ms": 1796905937338,
+    "start_ts_ms": 1796910804313,
     "status": 201,
     "traceparent": "00-00000000000000000000000000000003-0000000000000003-01"
   },
