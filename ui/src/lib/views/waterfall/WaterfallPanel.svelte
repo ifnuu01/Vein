@@ -12,7 +12,6 @@
     Database,
     Pause,
     Play,
-    Repeat,
     SkipBack,
     SkipForward,
     Square,
@@ -287,16 +286,20 @@
   onpointerdown={stopCanvasEvent}
 >
   <header
-    class="flex flex-wrap items-center justify-between gap-2 border-b px-3.5 py-2 text-xs"
+    class="flex items-center justify-between gap-3 border-b px-3.5 py-1.5 text-xs"
     style="border-color: var(--border);"
   >
-    <div class="flex min-w-0 flex-wrap items-center gap-2">
+    <div class="flex min-w-0 flex-1 items-center gap-2">
       <AlignLeft class="h-3.5 w-3.5 shrink-0" style="color: var(--muted-foreground);" />
       <span class="shrink-0 font-semibold">Waterfall</span>
 
       {#if model && model.lanes.length > 0}
-        <span class="code-font num-tabular text-[11px]" style="color: var(--muted-foreground);">
-          {spanMs} ms · DB {model.dbTimeMs} ms · App {model.appTimeMs} ms
+        <span
+          class="code-font num-tabular hidden shrink-0 text-[11px] sm:inline"
+          style="color: var(--muted-foreground);"
+          title="Total {spanMs} ms · DB {model.dbTimeMs} ms · App {model.appTimeMs} ms"
+        >
+          {spanMs} ms · DB {model.dbTimeMs} · App {model.appTimeMs}
         </span>
       {/if}
 
@@ -371,23 +374,12 @@
         >
           <Square class="h-3 w-3" />
         </button>
-
-        {#if isPlaying}
-          <span
-            class="ml-1 inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium"
-            style="background-color: rgba(234, 75, 62, 0.12); color: var(--vein-primary);"
-            title="Berulang otomatis sampai Stop atau Pause"
-          >
-            <Repeat class="h-2.5 w-2.5" aria-hidden="true" />
-            <span>Loop</span>
-          </span>
-        {/if}
       </div>
 
       {#if activeFrame}
         <span
           data-testid="step-caption"
-          class="code-font num-tabular max-w-[380px] truncate text-[11px] font-medium"
+          class="code-font num-tabular min-w-0 flex-1 truncate text-[11px] font-medium"
           style="color: var(--vein-primary);"
           title={activeFrame.caption}
         >
@@ -396,7 +388,7 @@
       {/if}
     </div>
 
-    <div class="flex shrink-0 items-center gap-3 text-[11px]" style="color: var(--muted-foreground);">
+    <div class="flex shrink-0 items-center gap-2.5 text-[11px]" style="color: var(--muted-foreground);">
       <span class="inline-flex items-center gap-1" title="Tx Idle (I)">
         <span class="h-2 w-2 rounded-sm" style="background-color: var(--muted-foreground);"></span>
         I
