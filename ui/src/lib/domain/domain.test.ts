@@ -1,7 +1,10 @@
-import { describe, expect, it } from 'vitest';
-import type { RouteComparison } from '../api/types';
+import { describe, expect, it, vi } from 'vitest';
+import { apiClient } from '../api/client';
+import type { EnrichedQueryEvent, RouteComparison } from '../api/types';
+import type { CanvasNode } from '../canvas/types';
 import { formatAttributionLabel, formatAttributionMixSummary, formatCandidateOverlap } from './attribution';
 import { deriveRouteVerdict, resolveComparePair } from './compare';
+import { isExplainableSelectSql, resolvePatternExplainSql } from './explain';
 import { formatEndpoint, methodColor, severityMeta, severityRank } from './severity';
 import { parseTraceparentTraceId } from './traceparent';
 
@@ -103,5 +106,95 @@ describe('domain mappers', () => {
     expect(parseTraceparentTraceId('00-00000000000000000000000000000000-00f067aa0ba902b7-01')).toBeNull();
     expect(parseTraceparentTraceId('ff-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01')).toBeNull();
     expect(parseTraceparentTraceId('invalid')).toBeNull();
+  });
+
+  it('detects explainable SELECT SQL patterns and rejects non-SELECT statements', () => {
+    expect(isExplainableSelectSql('  select id, name from products where id = $1  ')).toBe(
+      'select id, name from products where id = $1'
+    );
+    expect(isExplainableSelectSql('INSERT INTO orders (id) VALUES ($1)')).toBeNull();
+    expect(isExplainableSelectSql('UPDATE products SET price = $1')).toBeNull();
+    expect(isExplainableSelectSql('DELETE FROM products')).toBeNull();
+    expect(isExplainableSelectSql('SELECTION')).toBeNull();
+
+    const patternNode: CanvasNode = {
+      id: 'trace:pattern:1',
+      type: 'veinNode',
+      position: { x: 0, y: 0 },
+      data: {
+        kind: 'pattern',
+        label: 'SELECT id FROM products WHERE id = $1',
+        subtitle: '1x · 3 ms',
+        dimmed: false,
+        selected: true,
+        highlighted: true
+      }
+    };
+    const tableNode: CanvasNode = {
+      ...patternNode,
+      id: 'trace:table:products',
+      data: { ...patternNode.data, kind: 'table', label: 'products' }
+    };
+    const query = {
+      sql_normalized: 'SELECT id, name FROM products WHERE id = $1',
+      sql_fingerprint: 'SELECT id, name FROM products WHERE id = $1'
+    } as EnrichedQueryEvent;
+
+    expect(resolvePatternExplainSql(patternNode, query)).toBe(
+      'SELECT id, name FROM products WHERE id = $1'
+    );
+    expect(resolvePatternExplainSql(patternNode, null)).toBe('SELECT id FROM products WHERE id = $1');
+    expect(resolvePatternExplainSql(tableNode, null)).toBeNull();
+  });
+
+  it('calls explainSql and getCatalog with expected endpoints', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            sql: 'SELECT 1',
+            total_cost: 0.01,
+            seq_scans: [],
+            has_seq_scan_warning: false,
+            recommendation: null,
+            raw_plan: []
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            total_endpoints: 0,
+            endpoints: [],
+            security_matrix: []
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+      );
+
+    try {
+      const explain = await apiClient.explainSql('SELECT 1');
+      expect(explain.has_seq_scan_warning).toBe(false);
+      expect(fetchSpy).toHaveBeenNthCalledWith(
+        1,
+        '/api/explain',
+        expect.objectContaining({
+          method: 'POST',
+          body: JSON.stringify({ sql: 'SELECT 1' })
+        })
+      );
+
+      const catalog = await apiClient.getCatalog('cap_1');
+      expect(catalog.total_endpoints).toBe(0);
+      expect(fetchSpy).toHaveBeenNthCalledWith(
+        2,
+        '/api/catalog?format=json&capture_id=cap_1',
+        expect.anything()
+      );
+    } finally {
+      fetchSpy.mockRestore();
+    }
   });
 });

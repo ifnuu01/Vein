@@ -126,7 +126,18 @@ const S = {
   flowLane: shape<T.FlowLane>()(['method', 'normalized_route', 'endpoint', 'hit_count', 'request_ids']),
   feOrigin: shape<T.FeOrigin>()([
     'id', 'trace_id', 'capture_id', 'page', 'action', 'element', 'component', 'call_site', 'dom_effect', 'ts_ms'
-  ])
+  ]),
+  explainSeqScan: shape<T.ExplainSeqScan>()(['relation', 'estimated_rows', 'total_cost', 'filter']),
+  explainResponse: shape<T.ExplainResponse>()([
+    'sql', 'total_cost', 'seq_scans', 'has_seq_scan_warning', 'recommendation', 'raw_plan'
+  ]),
+  catalogEndpoint: shape<T.CatalogEndpoint>()([
+    'method', 'route', 'count', 'statuses', 'avg_duration_ms', 'request_keys', 'response_keys'
+  ]),
+  securityMatrixRow: shape<T.SecurityMatrixRow>()([
+    'endpoint', 'sensitive_fields', 'redaction_hits', 'security_findings'
+  ]),
+  apiCatalog: shape<T.ApiCatalog>()(['total_endpoints', 'endpoints', 'security_matrix'])
 } as const;
 
 type Json = null | boolean | number | string | Json[] | { [k: string]: Json };
@@ -284,5 +295,57 @@ describe('07a contract vs live daemon JSON (ui_seed)', () => {
       S.feOrigin,
       'fe_origin'
     );
+  });
+
+  it('explainResponse and apiCatalog match frozen TKT-VEIN-11 contract', () => {
+    const explain = expectShape(
+      {
+        sql: 'SELECT id FROM products WHERE name = $1',
+        total_cost: 245.5,
+        seq_scans: [
+          {
+            relation: 'products',
+            estimated_rows: 1500,
+            total_cost: 245.5,
+            filter: "(name = 'widget'::text)"
+          }
+        ],
+        has_seq_scan_warning: true,
+        recommendation: 'Add index on products(name)',
+        raw_plan: []
+      },
+      S.explainResponse,
+      'explain_response'
+    );
+    each(explain.seq_scans, S.explainSeqScan, 'explain_response.seq_scans');
+
+    const catalog = expectShape(
+      {
+        total_endpoints: 1,
+        endpoints: [
+          {
+            method: 'GET',
+            route: '/api/products',
+            count: 3,
+            statuses: [200],
+            avg_duration_ms: 12.5,
+            request_keys: [],
+            response_keys: ['id', 'name']
+          }
+        ],
+        security_matrix: [
+          {
+            endpoint: 'GET /api/products',
+            sensitive_fields: [],
+            redaction_hits: 0,
+            security_findings: []
+          }
+        ]
+      },
+      S.apiCatalog,
+      'api_catalog'
+    );
+    each(catalog.endpoints, S.catalogEndpoint, 'api_catalog.endpoints');
+    each(catalog.security_matrix, S.securityMatrixRow, 'api_catalog.security_matrix');
   });
 });

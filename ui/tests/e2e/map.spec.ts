@@ -78,3 +78,56 @@ test('wheel over the inspector does not zoom the canvas (overlay isolation)', as
   await app.mouse.wheel(0, 600);
   await expect(app.getByTestId('zoom-input')).toHaveValue(before);
 });
+
+test('trace pattern: opt-in Run EXPLAIN renders Seq Scan warning safely without HTML injection', async ({
+  app,
+  dialogs
+}) => {
+  await app.route('**/api/explain', async (route) => {
+    const body = route.request().postDataJSON() as { sql?: string };
+    expect(body.sql?.trim().toUpperCase().startsWith('SELECT')).toBe(true);
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        sql: body.sql ?? '',
+        total_cost: 284.5,
+        seq_scans: [
+          {
+            relation: 'products',
+            estimated_rows: 1850,
+            total_cost: 284.5,
+            filter: '<img src=x onerror=alert(1)>'
+          }
+        ],
+        has_seq_scan_warning: true,
+        recommendation: 'Consider adding an index on products(id)',
+        raw_plan: []
+      })
+    });
+  });
+
+  await openMap(app);
+  await node(app, 'GET /api/products').click();
+  await app.getByTestId('inspector').getByRole('button', { name: 'Open trace' }).click();
+  const trace = app.getByTestId('trace-view');
+  await expect(trace).toBeVisible();
+
+  await trace.getByTestId('trace-expand-all-btn').click();
+  const patternNode = app.locator('[data-node-kind="pattern"]').first();
+  await expect(patternNode).toBeVisible();
+  await patternNode.click();
+
+  const inspector = app.getByTestId('inspector');
+  const runExplainBtn = inspector.getByTestId('run-explain-btn');
+  await expect(runExplainBtn).toBeVisible();
+  await runExplainBtn.click();
+
+  const explainResult = inspector.getByTestId('explain-result');
+  await expect(explainResult).toBeVisible();
+  await expect(explainResult).toContainText('284.50');
+  await expect(explainResult).toContainText('missing-index-seq-scan');
+  await expect(explainResult).toContainText('Seq Scan on products');
+  await expect(explainResult).toContainText('<img src=x onerror=alert(1)>');
+  expect(dialogs).toEqual([]);
+});
