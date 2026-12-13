@@ -6,12 +6,17 @@ pub mod app_overhead;
 pub mod client_field_leak;
 mod common;
 mod dedup;
+pub mod deep_offset;
 pub mod double_submit;
 pub mod duplicate_fetch;
+pub mod for_update_contention;
+pub mod http_security_headers;
+pub mod leading_wildcard_like;
 pub mod mass_write;
 pub mod n_plus_one;
 pub mod payload_bloat;
 pub mod runtime_ddl;
+pub mod select_star;
 pub mod sensitive_leak;
 pub mod side_effect_then_fail;
 pub mod slow_db;
@@ -20,6 +25,8 @@ pub mod tenant_filter_missing;
 pub mod tx_left_open;
 pub mod unauthenticated_mutation;
 pub mod unbounded_select;
+pub mod unindexed_jsonb;
+pub mod unparameterized_sql;
 pub mod write_without_tx;
 
 pub use common::TrackedFinding;
@@ -30,8 +37,8 @@ use crate::view::{RequestView, WindowView};
 use common::{sorted_effective_queries, stamp_finding_method};
 use dedup::{deduplicate_findings, enrich_ambiguous_finding};
 
-/// All known v0.1 rule IDs ordered Critical -> High -> Performance.
-pub const KNOWN_RULE_IDS: [&str; 17] = [
+/// All known rule IDs ordered Critical -> High -> Performance.
+pub const KNOWN_RULE_IDS: [&str; 26] = [
     mass_write::RULE_ID,
     side_effect_then_fail::RULE_ID,
     swallowed_error::RULE_ID,
@@ -43,28 +50,50 @@ pub const KNOWN_RULE_IDS: [&str; 17] = [
     runtime_ddl::RULE_ID,
     unauthenticated_mutation::RULE_ID,
     sensitive_leak::RULE_ID,
+    for_update_contention::RULE_ID,
+    unparameterized_sql::RULE_ID,
+    http_security_headers::MISSING_RATE_LIMIT_AUTH_RULE_ID,
+    http_security_headers::MISSING_CACHE_CONTROL_RULE_ID,
+    http_security_headers::MISSING_SECURITY_HEADERS_RULE_ID,
     n_plus_one::RULE_ID,
     duplicate_fetch::RULE_ID,
     slow_db::RULE_ID,
     app_overhead::RULE_ID,
     unbounded_select::RULE_ID,
     payload_bloat::RULE_ID,
+    select_star::RULE_ID,
+    deep_offset::RULE_ID,
+    leading_wildcard_like::RULE_ID,
+    unindexed_jsonb::RULE_ID,
 ];
 
-/// Returns `true` if `rule_id` is a valid registered v0.1 rule identifier.
+/// Returns `true` if `rule_id` is a valid registered rule identifier.
 #[must_use]
 pub fn is_known_rule_id(rule_id: &str) -> bool {
     KNOWN_RULE_IDS.contains(&rule_id)
 }
 
-/// Returns `true` when `rule_id` is not listed in `config.rules.disable`.
+/// Rules with strict posture (`default_enabled: false` in Wave 2 metadata) that are off by default
+/// so existing request fixtures without security headers or with `SELECT *` do not fail unexpectedly.
+#[must_use]
+pub fn is_strict_posture_rule(rule_id: &str) -> bool {
+    matches!(
+        rule_id,
+        select_star::RULE_ID
+            | http_security_headers::MISSING_CACHE_CONTROL_RULE_ID
+            | http_security_headers::MISSING_SECURITY_HEADERS_RULE_ID
+    )
+}
+
+/// Returns `true` when `rule_id` is enabled by default and not listed in `config.rules.disable`.
 #[must_use]
 pub fn is_rule_enabled(rule_id: &str, config: &VeinConfig) -> bool {
-    !config
-        .rules
-        .disable
-        .iter()
-        .any(|disabled| disabled == rule_id)
+    !is_strict_posture_rule(rule_id)
+        && !config
+            .rules
+            .disable
+            .iter()
+            .any(|disabled| disabled == rule_id)
 }
 
 /// Pure rule evaluated against a single settled HTTP request and its attributed queries.
@@ -107,10 +136,18 @@ impl RuleEngine {
             Box::new(runtime_ddl::RuntimeDdlRule),
             Box::new(unauthenticated_mutation::UnauthenticatedMutationRule),
             Box::new(sensitive_leak::SensitiveLeakRule),
+            Box::new(unparameterized_sql::UnparameterizedSqlRule),
+            Box::new(http_security_headers::MissingRateLimitAuthRule),
+            Box::new(http_security_headers::MissingCacheControlSensitiveRule),
+            Box::new(http_security_headers::MissingSecurityHeadersRule),
             Box::new(slow_db::SlowDbRule),
             Box::new(app_overhead::AppOverheadRule),
             Box::new(unbounded_select::UnboundedSelectRule),
             Box::new(payload_bloat::PayloadBloatRule),
+            Box::new(select_star::SelectStarRule),
+            Box::new(deep_offset::DeepOffsetRule),
+            Box::new(leading_wildcard_like::LeadingWildcardLikeRule),
+            Box::new(unindexed_jsonb::UnindexedJsonbRule),
         ];
 
         let window_rules: Vec<Box<dyn WindowRule>> = vec![
@@ -119,10 +156,15 @@ impl RuleEngine {
             Box::new(double_submit::DoubleSubmitRule),
             Box::new(tx_left_open::TxLeftOpenRule),
             Box::new(runtime_ddl::RuntimeDdlRule),
+            Box::new(for_update_contention::ForUpdateContentionRule),
             Box::new(n_plus_one::NPlusOneRule),
             Box::new(duplicate_fetch::DuplicateFetchRule),
             Box::new(slow_db::SlowDbRule),
             Box::new(unbounded_select::UnboundedSelectRule),
+            Box::new(select_star::SelectStarRule),
+            Box::new(deep_offset::DeepOffsetRule),
+            Box::new(leading_wildcard_like::LeadingWildcardLikeRule),
+            Box::new(unindexed_jsonb::UnindexedJsonbRule),
         ];
 
         Self {
@@ -306,6 +348,67 @@ fn evaluate_tracked_request(req: &RequestView, config: &VeinConfig, out: &mut Ve
     {
         out.push(tf);
     }
+    if is_rule_enabled(unparameterized_sql::RULE_ID, config) {
+        for q in &queries {
+            if let Some(tf) =
+                unparameterized_sql::UnparameterizedSqlRule.evaluate_request_query(req, q, config)
+            {
+                out.push(tf);
+            }
+        }
+    }
+    if is_rule_enabled(
+        http_security_headers::MISSING_RATE_LIMIT_AUTH_RULE_ID,
+        config,
+    ) && let Some(tf) =
+        http_security_headers::MissingRateLimitAuthRule.evaluate_request(req, config)
+    {
+        out.push(tf);
+    }
+    if is_rule_enabled(http_security_headers::MISSING_CACHE_CONTROL_RULE_ID, config)
+        && let Some(tf) =
+            http_security_headers::MissingCacheControlSensitiveRule.evaluate_request(req, config)
+    {
+        out.push(tf);
+    }
+    if is_rule_enabled(
+        http_security_headers::MISSING_SECURITY_HEADERS_RULE_ID,
+        config,
+    ) && let Some(tf) =
+        http_security_headers::MissingSecurityHeadersRule.evaluate_request(req, config)
+    {
+        out.push(tf);
+    }
+    if is_rule_enabled(select_star::RULE_ID, config) {
+        for q in &queries {
+            if let Some(tf) = select_star::SelectStarRule.evaluate_query(q, route, config) {
+                out.push(tf);
+            }
+        }
+    }
+    if is_rule_enabled(deep_offset::RULE_ID, config) {
+        for q in &queries {
+            if let Some(tf) = deep_offset::DeepOffsetRule.evaluate_query(q, route, config) {
+                out.push(tf);
+            }
+        }
+    }
+    if is_rule_enabled(leading_wildcard_like::RULE_ID, config) {
+        for q in &queries {
+            if let Some(tf) =
+                leading_wildcard_like::LeadingWildcardLikeRule.evaluate_query(q, route, config)
+            {
+                out.push(tf);
+            }
+        }
+    }
+    if is_rule_enabled(unindexed_jsonb::RULE_ID, config) {
+        for q in &queries {
+            if let Some(tf) = unindexed_jsonb::UnindexedJsonbRule.evaluate_query(q, route, config) {
+                out.push(tf);
+            }
+        }
+    }
 }
 
 fn evaluate_tracked_window(
@@ -362,6 +465,41 @@ fn evaluate_tracked_window(
         for q in &bg_queries {
             if let Some(tf) =
                 unbounded_select::UnboundedSelectRule.evaluate_query(q, bg_route, config)
+            {
+                out.push(tf);
+            }
+        }
+    }
+    if is_rule_enabled(for_update_contention::RULE_ID, config) {
+        out.extend(for_update_contention::ForUpdateContentionRule.evaluate_window(window, config));
+    }
+    if is_rule_enabled(select_star::RULE_ID, config) {
+        for q in &bg_queries {
+            if let Some(tf) = select_star::SelectStarRule.evaluate_query(q, bg_route, config) {
+                out.push(tf);
+            }
+        }
+    }
+    if is_rule_enabled(deep_offset::RULE_ID, config) {
+        for q in &bg_queries {
+            if let Some(tf) = deep_offset::DeepOffsetRule.evaluate_query(q, bg_route, config) {
+                out.push(tf);
+            }
+        }
+    }
+    if is_rule_enabled(leading_wildcard_like::RULE_ID, config) {
+        for q in &bg_queries {
+            if let Some(tf) =
+                leading_wildcard_like::LeadingWildcardLikeRule.evaluate_query(q, bg_route, config)
+            {
+                out.push(tf);
+            }
+        }
+    }
+    if is_rule_enabled(unindexed_jsonb::RULE_ID, config) {
+        for q in &bg_queries {
+            if let Some(tf) =
+                unindexed_jsonb::UnindexedJsonbRule.evaluate_query(q, bg_route, config)
             {
                 out.push(tf);
             }
