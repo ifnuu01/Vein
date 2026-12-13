@@ -1,9 +1,14 @@
 //! PostgreSQL AST fact extraction (statement kind, tables, WHERE/LIMIT, INSERT columns, DDL, CTEs).
 
+use super::facts_expr::{
+    higher_impact_kind, merge_facts, query_has_for_update, query_offset_value,
+    try_parse_pg_for_no_key_update,
+};
 use serde::{Deserialize, Serialize};
 use sqlparser::ast::{
     CopySource, Cte, Delete, FromTable, Ident, Insert, LimitClause, ObjectName, ObjectNamePart,
-    Query, Select, SelectItem, SetExpr, Statement, TableObject, Update, UpdateTableFromKind,
+    OnConflictAction, OnInsert, Query, Select, SelectItem, SetExpr, Statement, TableObject, Update,
+    UpdateTableFromKind,
 };
 use sqlparser::dialect::PostgreSqlDialect;
 use sqlparser::parser::Parser;
@@ -50,6 +55,24 @@ pub struct SqlFacts {
     /// Unqualified column names referenced inside `WHERE` predicates.
     pub where_columns: Vec<String>,
     pub has_ctes: bool,
+    /// `true` for `SELECT *` or `SELECT t.*` (including subqueries/CTEs); `false` for `COUNT(*)`.
+    #[serde(default)]
+    pub has_wildcard_projection: bool,
+    /// Numeric literal value from a top-level `OFFSET N` clause.
+    #[serde(default)]
+    pub offset_value: Option<u64>,
+    /// `true` when `LIKE`/`ILIKE` uses a literal pattern starting with `%` (pre-normalization).
+    #[serde(default)]
+    pub has_leading_wildcard_like: bool,
+    /// `true` when `Query.locks` requests an update lock (`FOR UPDATE` / `FOR NO KEY UPDATE`).
+    #[serde(default)]
+    pub has_for_update: bool,
+    /// `true` when any expression uses a PostgreSQL JSONB operator (`->`, `->>`, `#>`, `#>>`, `@>`, `<@`, `?`, `?&`, `?|`).
+    #[serde(default)]
+    pub has_jsonb_operator: bool,
+    /// Count of non-boolean, non-NULL string/number literals in `WHERE` / `SET` / `VALUES` predicates.
+    #[serde(default)]
+    pub dynamic_literal_predicates: usize,
 }
 
 /// Parses `sql` with `PostgreSqlDialect` and extracts [`SqlFacts`].
@@ -58,7 +81,10 @@ pub struct SqlFacts {
 #[must_use]
 pub fn extract_sql_facts(sql: &str) -> Option<SqlFacts> {
     let dialect = PostgreSqlDialect {};
-    let statements = Parser::parse_sql(&dialect, sql).ok()?;
+    let statements = match Parser::parse_sql(&dialect, sql) {
+        Ok(stmts) => stmts,
+        Err(_) => try_parse_pg_for_no_key_update(&dialect, sql)?,
+    };
     if statements.is_empty() {
         return None;
     }
@@ -91,9 +117,26 @@ pub(super) struct FactAccumulator {
     where_columns: Vec<String>,
     seen_where_columns: HashSet<String>,
     has_ctes: bool,
+    has_wildcard_projection: bool,
+    offset_value: Option<u64>,
+    has_leading_wildcard_like: bool,
+    has_for_update: bool,
+    has_jsonb_operator: bool,
+    dynamic_literal_predicates: usize,
 }
 
 impl FactAccumulator {
+    pub(super) fn mark_jsonb_operator(&mut self) {
+        self.has_jsonb_operator = true;
+    }
+
+    pub(super) fn mark_leading_wildcard_like(&mut self) {
+        self.has_leading_wildcard_like = true;
+    }
+
+    pub(super) fn record_dynamic_literal(&mut self) {
+        self.dynamic_literal_predicates = self.dynamic_literal_predicates.saturating_add(1);
+    }
     pub(super) fn set_kind(&mut self, kind: StatementKind) {
         self.kind = Some(match self.kind {
             None => kind,
@@ -175,6 +218,12 @@ impl FactAccumulator {
         if is_top_level && query_has_limit(query) {
             self.has_limit = true;
         }
+        if is_top_level && self.offset_value.is_none() {
+            self.offset_value = query_offset_value(query);
+        }
+        if query_has_for_update(query) {
+            self.has_for_update = true;
+        }
 
         self.walk_set_expr(&query.body, is_top_level);
     }
@@ -207,7 +256,17 @@ impl FactAccumulator {
             SetExpr::Insert(stmt) | SetExpr::Update(stmt) | SetExpr::Delete(stmt) => {
                 self.walk_statement(stmt);
             }
-            SetExpr::Merge(_) | SetExpr::Values(_) => {
+            SetExpr::Values(values) => {
+                if is_top_level {
+                    self.set_kind(StatementKind::Other);
+                }
+                for row in &values.rows {
+                    for expr in row.iter() {
+                        self.walk_set_or_values_expr(expr);
+                    }
+                }
+            }
+            SetExpr::Merge(_) => {
                 if is_top_level {
                     self.set_kind(StatementKind::Other);
                 }
@@ -244,7 +303,9 @@ impl FactAccumulator {
                 SelectItem::UnnamedExpr(expr)
                 | SelectItem::ExprWithAlias { expr, .. }
                 | SelectItem::ExprWithAliases { expr, .. } => self.walk_expr_subqueries(expr),
-                SelectItem::QualifiedWildcard(_, _) | SelectItem::Wildcard(_) => {}
+                SelectItem::QualifiedWildcard(_, _) | SelectItem::Wildcard(_) => {
+                    self.has_wildcard_projection = true;
+                }
             }
         }
         if let Some(having) = &select.having {
@@ -264,6 +325,29 @@ impl FactAccumulator {
         if let Some(source) = &ins.source {
             self.walk_query(source, false);
         }
+        for assignment in &ins.assignments {
+            self.walk_set_or_values_expr(&assignment.value);
+        }
+        if let Some(on_insert) = &ins.on {
+            match on_insert {
+                OnInsert::DuplicateKeyUpdate(assignments) => {
+                    for assignment in assignments {
+                        self.walk_set_or_values_expr(&assignment.value);
+                    }
+                }
+                OnInsert::OnConflict(conflict) => {
+                    if let OnConflictAction::DoUpdate(do_update) = &conflict.action {
+                        for assignment in &do_update.assignments {
+                            self.walk_set_or_values_expr(&assignment.value);
+                        }
+                        if let Some(sel) = &do_update.selection {
+                            self.walk_where_expr(sel);
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
     }
 
     fn walk_update(&mut self, upd: &Update) {
@@ -278,7 +362,7 @@ impl FactAccumulator {
             }
         }
         for assignment in &upd.assignments {
-            self.walk_expr_subqueries(&assignment.value);
+            self.walk_set_or_values_expr(&assignment.value);
         }
         if let Some(selection) = &upd.selection {
             self.has_where = true;
@@ -329,6 +413,12 @@ impl FactAccumulator {
             ddl_kind: self.ddl_kind,
             where_columns: self.where_columns,
             has_ctes: self.has_ctes,
+            has_wildcard_projection: self.has_wildcard_projection,
+            offset_value: self.offset_value,
+            has_leading_wildcard_like: self.has_leading_wildcard_like,
+            has_for_update: self.has_for_update,
+            has_jsonb_operator: self.has_jsonb_operator,
+            dynamic_literal_predicates: self.dynamic_literal_predicates,
         }
     }
 }
@@ -341,74 +431,6 @@ fn query_has_limit(query: &Query) -> bool {
         Some(LimitClause::LimitOffset { limit, .. }) => limit.is_some(),
         Some(LimitClause::OffsetCommaLimit { .. }) => true,
         None => false,
-    }
-}
-
-fn higher_impact_kind(a: StatementKind, b: StatementKind) -> StatementKind {
-    if kind_priority(b) > kind_priority(a) {
-        b
-    } else {
-        a
-    }
-}
-
-const fn kind_priority(kind: StatementKind) -> u8 {
-    match kind {
-        StatementKind::Other => 0,
-        StatementKind::Select => 1,
-        StatementKind::Insert => 2,
-        StatementKind::Update => 3,
-        StatementKind::Delete => 4,
-        StatementKind::Ddl => 5,
-    }
-}
-
-fn merge_facts(mut a: SqlFacts, b: SqlFacts) -> SqlFacts {
-    let prio_a = kind_priority(a.kind);
-    let prio_b = kind_priority(b.kind);
-    let kind = higher_impact_kind(a.kind, b.kind);
-    let has_where = if prio_b > prio_a {
-        b.has_where
-    } else if prio_a > prio_b {
-        a.has_where
-    } else if matches!(kind, StatementKind::Update | StatementKind::Delete) {
-        a.has_where && b.has_where
-    } else {
-        a.has_where || b.has_where
-    };
-
-    let mut seen: HashSet<String> = a.tables.iter().cloned().collect();
-    for tbl in b.tables {
-        if seen.insert(tbl.clone()) {
-            a.tables.push(tbl);
-        }
-    }
-    let mut seen_writes: HashSet<String> = a.write_tables.iter().cloned().collect();
-    for tbl in b.write_tables {
-        if seen_writes.insert(tbl.clone()) {
-            a.write_tables.push(tbl);
-        }
-    }
-    let mut seen_cols: HashSet<String> = a.where_columns.iter().cloned().collect();
-    for col in b.where_columns {
-        if seen_cols.insert(col.clone()) {
-            a.where_columns.push(col);
-        }
-    }
-    if a.insert_columns.is_empty() {
-        a.insert_columns = b.insert_columns;
-    }
-
-    SqlFacts {
-        kind,
-        tables: a.tables,
-        write_tables: a.write_tables,
-        has_where,
-        has_limit: a.has_limit || b.has_limit,
-        insert_columns: a.insert_columns,
-        ddl_kind: a.ddl_kind.or(b.ddl_kind),
-        where_columns: a.where_columns,
-        has_ctes: a.has_ctes || b.has_ctes,
     }
 }
 

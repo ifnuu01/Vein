@@ -182,6 +182,10 @@ impl Default for MassWriteConfig {
 pub struct AllowConfig {
     #[serde(default)]
     pub unauthenticated_mutation: Vec<String>,
+    #[serde(default)]
+    pub unauthenticated_admin: Vec<String>,
+    #[serde(default)]
+    pub missing_idempotency: Vec<String>,
 }
 
 /// Per-rule toggles and options.
@@ -190,6 +194,12 @@ pub struct AllowConfig {
 pub struct RulesConfig {
     #[serde(default)]
     pub disable: Vec<String>,
+    #[serde(default)]
+    pub enable: Vec<String>,
+    #[serde(default)]
+    pub packs: Vec<String>,
+    #[serde(default)]
+    pub strict: bool,
     #[serde(default)]
     pub duplicate_fetch: DuplicateFetchConfig,
 }
@@ -348,6 +358,29 @@ impl VeinConfig {
                     key: "rules.disable".to_owned(),
                     line: find_key_line(raw_yaml, "disable"),
                     message: format!("unknown rule id `{disabled}`"),
+                });
+            }
+        }
+
+        for enabled in &self.rules.enable {
+            if !crate::rules::is_known_rule_id(enabled) {
+                return Err(ConfigError::Validation {
+                    key: "rules.enable".to_owned(),
+                    line: find_key_line(raw_yaml, "enable"),
+                    message: format!("unknown rule id `{enabled}`"),
+                });
+            }
+        }
+
+        for pack in &self.rules.packs {
+            let trimmed = pack.trim();
+            if !trimmed.eq_ignore_ascii_case("all")
+                && crate::rules::AuditPack::from_cli_str(trimmed).is_none()
+            {
+                return Err(ConfigError::Validation {
+                    key: "rules.packs".to_owned(),
+                    line: find_key_line(raw_yaml, "packs"),
+                    message: format!("unknown audit pack `{pack}`"),
                 });
             }
         }

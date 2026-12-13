@@ -1,7 +1,7 @@
-//! Expression and WHERE-predicate walking helpers for PostgreSQL AST fact extraction.
+//! Table-factor, JOIN, and IN-target walking helpers for PostgreSQL AST fact extraction.
 
 use super::facts::FactAccumulator;
-use sqlparser::ast::{Expr, InTarget, TableFactor, TableWithJoins};
+use sqlparser::ast::{Expr, InTarget, JoinConstraint, JoinOperator, TableFactor, TableWithJoins};
 
 impl FactAccumulator {
     pub(super) fn record_write_table_factor(&mut self, factor: &TableFactor) {
@@ -14,6 +14,9 @@ impl FactAccumulator {
         self.walk_table_factor(&twj.relation);
         for join in &twj.joins {
             self.walk_table_factor(&join.relation);
+            if let Some(expr) = join_constraint_on_expr(&join.join_operator) {
+                self.walk_expr_node(expr, false, false);
+            }
         }
     }
 
@@ -29,125 +32,64 @@ impl FactAccumulator {
     }
 
     pub(super) fn walk_where_expr(&mut self, expr: &Expr) {
-        match expr {
-            Expr::Identifier(ident) => self.record_where_column(ident),
-            Expr::CompoundIdentifier(parts) => {
-                if let Some(last) = parts.last() {
-                    self.record_where_column(last);
-                }
-            }
-            Expr::BinaryOp { left, right, .. }
-            | Expr::AnyOp { left, right, .. }
-            | Expr::AllOp { left, right, .. } => {
-                self.walk_where_expr(left);
-                self.walk_where_expr(right);
-            }
-            Expr::UnaryOp { expr: inner, .. }
-            | Expr::Nested(inner)
-            | Expr::IsNull(inner)
-            | Expr::IsNotNull(inner)
-            | Expr::IsTrue(inner)
-            | Expr::IsFalse(inner)
-            | Expr::Cast { expr: inner, .. } => self.walk_where_expr(inner),
-            Expr::In {
-                expr: inner,
-                target,
-                ..
-            } => {
-                self.walk_where_expr(inner);
-                self.walk_in_target(target, true);
-            }
-            Expr::Between {
-                expr: inner,
-                low,
-                high,
-                ..
-            } => {
-                self.walk_where_expr(inner);
-                self.walk_where_expr(low);
-                self.walk_where_expr(high);
-            }
-            Expr::Like {
-                expr: inner,
-                pattern,
-                ..
-            }
-            | Expr::ILike {
-                expr: inner,
-                pattern,
-                ..
-            } => {
-                self.walk_where_expr(inner);
-                self.walk_where_expr(pattern);
-            }
-            Expr::Exists { subquery, .. } | Expr::Subquery(subquery) => {
-                self.walk_query(subquery, false);
-            }
-            _ => self.walk_expr_subqueries(expr),
-        }
+        self.walk_expr_node(expr, true, true);
     }
 
-    fn walk_in_target(&mut self, target: &InTarget, track_where_cols: bool) {
-        match target {
-            InTarget::List(list) => {
-                for item in list {
-                    if track_where_cols {
-                        self.walk_where_expr(item);
-                    } else {
-                        self.walk_expr_subqueries(item);
-                    }
-                }
-            }
-            InTarget::Subquery(subquery) => self.walk_query(subquery, false),
-            InTarget::Unnest(arr) => {
-                if track_where_cols {
-                    self.walk_where_expr(arr);
-                } else {
-                    self.walk_expr_subqueries(arr);
-                }
-            }
-            InTarget::Table { name, .. } => self.record_table(name),
-        }
+    pub(super) fn walk_set_or_values_expr(&mut self, expr: &Expr) {
+        self.walk_expr_node(expr, false, true);
     }
 
     pub(super) fn walk_expr_subqueries(&mut self, expr: &Expr) {
-        match expr {
-            Expr::Subquery(subquery) | Expr::Exists { subquery, .. } => {
-                self.walk_query(subquery, false);
-            }
-            Expr::In {
-                expr: inner,
-                target,
-                ..
-            } => {
-                self.walk_expr_subqueries(inner);
-                self.walk_in_target(target, false);
-            }
-            Expr::BinaryOp { left, right, .. } => {
-                self.walk_expr_subqueries(left);
-                self.walk_expr_subqueries(right);
-            }
-            Expr::UnaryOp { expr: inner, .. }
-            | Expr::Nested(inner)
-            | Expr::Cast { expr: inner, .. } => self.walk_expr_subqueries(inner),
-            Expr::Case {
-                operand,
-                conditions,
-                else_result,
-                ..
-            } => {
-                if let Some(op) = operand {
-                    self.walk_expr_subqueries(op);
-                }
-                for branch in conditions {
-                    self.walk_expr_subqueries(&branch.condition);
-                    self.walk_expr_subqueries(&branch.result);
-                }
-                if let Some(el) = else_result {
-                    self.walk_expr_subqueries(el);
+        self.walk_expr_node(expr, false, false);
+    }
+
+    pub(super) fn walk_in_target_node(
+        &mut self,
+        target: &InTarget,
+        track_where_cols: bool,
+        count_literals: bool,
+    ) {
+        match target {
+            InTarget::List(list) => {
+                for item in list {
+                    self.walk_expr_node(item, track_where_cols, count_literals);
                 }
             }
-            _ => {}
+            InTarget::Subquery(subquery) => self.walk_query(subquery, false),
+            InTarget::Unnest(arr) => self.walk_expr_node(arr, track_where_cols, count_literals),
+            InTarget::Table { name, .. } => self.record_table(name),
         }
+    }
+}
+
+const fn join_constraint_on_expr(op: &JoinOperator) -> Option<&Expr> {
+    let constraint = match op {
+        JoinOperator::Join(c)
+        | JoinOperator::Inner(c)
+        | JoinOperator::Left(c)
+        | JoinOperator::LeftOuter(c)
+        | JoinOperator::Right(c)
+        | JoinOperator::RightOuter(c)
+        | JoinOperator::FullOuter(c)
+        | JoinOperator::CrossJoin(c)
+        | JoinOperator::Semi(c)
+        | JoinOperator::LeftSemi(c)
+        | JoinOperator::RightSemi(c)
+        | JoinOperator::Anti(c)
+        | JoinOperator::LeftAnti(c)
+        | JoinOperator::RightAnti(c)
+        | JoinOperator::StraightJoin(c) => c,
+        JoinOperator::CrossApply
+        | JoinOperator::OuterApply
+        | JoinOperator::AsOf { .. }
+        | JoinOperator::ArrayJoin
+        | JoinOperator::LeftArrayJoin
+        | JoinOperator::InnerArrayJoin => {
+            return None;
+        }
+    };
+    match constraint {
+        JoinConstraint::On(expr) => Some(expr),
+        _ => None,
     }
 }

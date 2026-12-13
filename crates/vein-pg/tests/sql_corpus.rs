@@ -1327,3 +1327,37 @@ fn insert_literals_and_params_hmac_framing_prevents_collisions() {
     // Non-INSERT returns None.
     assert!(extract_insert_literals("SELECT * FROM orders WHERE id = 1").is_none());
 }
+
+#[test]
+fn tier2_ast_facts_corpus_and_cache_accuracy() {
+    let analyzer = SqlAnalyzer::new();
+
+    // Cache hit distinguishes OFFSET 50 vs OFFSET 2000
+    let shallow = analyzer.analyze("SELECT id FROM orders ORDER BY id LIMIT 20 OFFSET 50");
+    let deep = analyzer.analyze("SELECT id FROM orders ORDER BY id LIMIT 20 OFFSET 2000");
+    assert_eq!(shallow.sql_fingerprint, deep.sql_fingerprint);
+    assert_eq!(shallow.facts.as_ref().unwrap().offset_value, Some(50));
+    assert_eq!(deep.facts.as_ref().unwrap().offset_value, Some(2000));
+
+    // Cache hit distinguishes LIKE 'abc%' vs LIKE '%abc'
+    let prefix = analyzer.analyze("SELECT id FROM contacts WHERE name LIKE 'abc%'");
+    let leading = analyzer.analyze("SELECT id FROM contacts WHERE name LIKE '%abc'");
+    assert_eq!(prefix.sql_fingerprint, leading.sql_fingerprint);
+    assert!(!prefix.facts.as_ref().unwrap().has_leading_wildcard_like);
+    assert!(leading.facts.as_ref().unwrap().has_leading_wildcard_like);
+
+    // JSONB + FOR UPDATE + wildcard vs COUNT(*)
+    let jsonb =
+        analyzer.analyze(r#"SELECT "id" FROM "contacts" WHERE "contacts"."tags" @> $1::jsonb"#);
+    assert!(jsonb.facts.as_ref().unwrap().has_jsonb_operator);
+
+    let lock =
+        analyzer.analyze(r#"SELECT "id", "balance" FROM "wallets" WHERE "id" = $1 FOR UPDATE"#);
+    assert!(lock.facts.as_ref().unwrap().has_for_update);
+
+    let count_star = analyzer.analyze(r#"SELECT count(*) FROM "orders" WHERE "company_id" = $1"#);
+    assert!(!count_star.facts.as_ref().unwrap().has_wildcard_projection);
+
+    let select_star = analyzer.analyze(r#"SELECT * FROM "orders" WHERE "company_id" = $1"#);
+    assert!(select_star.facts.as_ref().unwrap().has_wildcard_projection);
+}
