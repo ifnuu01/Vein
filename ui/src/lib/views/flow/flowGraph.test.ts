@@ -151,6 +151,9 @@ describe('buildFlowGraph (3-column Feature Flow)', () => {
 
     expect(g.edges.find((e) => e.id === 'flow-db:step-2->step-2:db')?.data?.highlighted).toBe(true);
     expect(g.edges.find((e) => e.id === 'flow-finding:step-2:db->step-2:findings')?.data?.highlighted).toBe(true);
+    expect(g.edges.find((e) => e.id === 'flow-finding:step-2:db->step-2:findings')?.label).toBe('1 finding');
     expect(g.edges.find((e) => e.id === 'flow-db:step-1->step-1:db')?.data?.highlighted).toBe(false);
+    expect(g.nodes.find((n) => n.id === 'step-1')?.data.dimmed).toBe(true);
+    expect(g.nodes.find((n) => n.id === 'step-2')?.data.dimmed).toBe(false);
   });
 });

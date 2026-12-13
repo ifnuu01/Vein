@@ -77,7 +77,19 @@
     void loadCompare(currentPair.before.id, currentPair.after.id);
   });
 
+  function disambiguateLabel(target: CaptureListItem, other: CaptureListItem): string {
+    if (target.label !== other.label) return target.label;
+    const d = new Date(target.started_ts_ms);
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mm = String(d.getMinutes()).padStart(2, '0');
+    const ss = String(d.getSeconds()).padStart(2, '0');
+    return `${target.label} (${hh}:${mm}:${ss})`;
+  }
+
   const kpis = $derived(compareOutput ? compareKpis(compareOutput) : null);
+  const beforeTitle = $derived(pair ? disambiguateLabel(pair.before, pair.after) : '');
+  const afterTitle = $derived(pair ? disambiguateLabel(pair.after, pair.before) : '');
+  const findingsDelta = $derived(pair ? pair.after.findings_count - pair.before.findings_count : 0);
 
   function stopCanvasEvent(e: Event): void {
     e.stopPropagation();
@@ -104,12 +116,13 @@
     <div class="flex min-w-0 items-center gap-2">
       <GitCompare class="h-3.5 w-3.5 shrink-0" style="color: var(--muted-foreground);" />
       <span class="truncate font-medium">
-        {pair.before.label} → {pair.after.label}
+        {beforeTitle} → {afterTitle}
       </span>
     </div>
 
     {#if loading && !kpis}
       <div class="code-font num-tabular flex items-center gap-3 text-[11px]" style="color: var(--muted-foreground);">
+        <span>Reqs – → –</span>
         <span>SQL – → –</span>
         <span>p95 DB – → –</span>
       </div>
@@ -133,25 +146,23 @@
     {:else if kpis}
       <div class="flex flex-wrap items-center gap-3 text-[11px]">
         <span class="code-font num-tabular" style="color: var(--muted-foreground);">
+          Reqs {pair.before.request_count} → {pair.after.request_count}
+        </span>
+        <span class="code-font num-tabular" style="color: var(--muted-foreground);">
           SQL {kpis.avgSql.before} → {kpis.avgSql.after}
         </span>
         <span class="code-font num-tabular" style="color: var(--muted-foreground);">
           p95 DB {kpis.p95Db.before} ms → {kpis.p95Db.after} ms
         </span>
-        <span class="num-tabular font-medium" style="color: var(--vein-ok);">
-          {kpis.resolved.findings} resolved
-        </span>
         <span
-          class="num-tabular font-medium"
-          style:color={kpis.regressions.findings > 0 ? 'var(--vein-critical)' : 'var(--muted-foreground)'}
+          class="code-font num-tabular font-medium"
+          style:color={findingsDelta < 0
+            ? 'var(--vein-ok)'
+            : findingsDelta > 0
+              ? 'var(--vein-critical)'
+              : 'var(--muted-foreground)'}
         >
-          {kpis.regressions.findings} new
-        </span>
-        <span
-          class="num-tabular font-medium"
-          style:color={kpis.open.findings > 0 ? 'var(--vein-high)' : 'var(--muted-foreground)'}
-        >
-          {kpis.open.findings} open
+          Findings {pair.before.findings_count} → {pair.after.findings_count}
         </span>
       </div>
     {/if}

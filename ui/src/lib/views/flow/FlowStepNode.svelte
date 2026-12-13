@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Handle, Position, type NodeProps } from '@xyflow/svelte';
-  import { Trash2, Zap } from 'lucide-svelte';
+  import { Activity, AlertCircle, AlertTriangle, Gauge, Trash2, Zap } from 'lucide-svelte';
   import { methodColor, severityMeta } from '../../domain/severity';
   import type { FlowStepCanvasNode } from './flowTypes';
 
@@ -15,20 +15,28 @@
 
   const shadowStyle = $derived(
     data.playActive
-      ? '0 0 0 3px rgba(234, 75, 62, 0.32)'
+      ? '0 0 0 3px rgba(234, 75, 62, 0.34)'
       : data.selected
         ? '0 0 0 2px rgba(234, 75, 62, 0.24)'
         : 'inset 0 1px 0 color-mix(in srgb, var(--foreground) 5%, transparent)'
   );
+
+  const headerIconColor = $derived.by(() => {
+    if (data.highestSeverity === 'critical') return '#EF4444';
+    if (data.highestSeverity === 'high') return '#F59E0B';
+    return '#EA4B3E';
+  });
 </script>
 
 <div
   data-testid="flow-step"
   data-step-order={data.order}
   data-play-active={data.playActive ? 'true' : undefined}
-  class="relative w-[332px] select-none rounded-xl border shadow-sm transition-colors {data.interactive
+  data-dimmed={data.dimmed ? 'true' : 'false'}
+  class="relative w-[340px] select-none rounded-xl border shadow-sm transition-all duration-150 {data.interactive
     ? 'cursor-grab'
     : 'pointer-events-none'}"
+  style:opacity={data.dimmed ? 0.3 : 1}
   style:background-color="var(--card)"
   style:border-color={borderColor}
   style:box-shadow={shadowStyle}
@@ -70,6 +78,7 @@
     style="border-color: var(--border);"
   >
     <div class="flex min-w-0 flex-1 items-center gap-1.5">
+      <Activity class="h-3.5 w-3.5 shrink-0" style="color: {headerIconColor};" aria-hidden="true" />
       <span
         data-testid="step-label"
         class="code-font truncate text-[11px] font-semibold"
@@ -87,22 +96,40 @@
       {/if}
     </div>
 
-    {#if data.isManual}
-      <button
-        type="button"
-        aria-label="Hapus langkah"
-        title="Hapus langkah"
-        class="nodrag nopan inline-flex h-5 w-5 shrink-0 items-center justify-center rounded transition-colors hover:bg-[var(--accent)] hover:text-[#EF4444]"
-        style="color: var(--muted-foreground);"
-        onpointerdown={(e) => e.stopPropagation()}
-        onclick={(e) => {
-          e.stopPropagation();
-          data.onRemoveStep?.(data.order);
-        }}
-      >
-        <Trash2 class="h-3 w-3" aria-hidden="true" />
-      </button>
-    {/if}
+    <div class="flex shrink-0 items-center gap-1">
+      {#if data.totalSql > 0}
+        <span
+          class="code-font num-tabular rounded px-1.5 py-0.5 text-[10px] font-medium"
+          style="background-color: var(--accent); color: var(--muted-foreground);"
+        >
+          {data.totalSql} SQL{#if data.avgDbMs > 0} &middot; {Math.round(data.avgDbMs)} ms{/if}
+        </span>
+      {:else if data.hasCaptureMetrics && !data.hasFindings}
+        <span
+          class="code-font rounded px-1.5 py-0.5 text-[10px] font-medium"
+          style="background-color: color-mix(in srgb, var(--vein-ok) 12%, transparent); color: var(--vein-ok);"
+        >
+          0 SQL
+        </span>
+      {/if}
+
+      {#if data.isManual}
+        <button
+          type="button"
+          aria-label="Hapus langkah"
+          title="Hapus langkah"
+          class="nodrag nopan inline-flex h-5 w-5 shrink-0 items-center justify-center rounded transition-colors hover:bg-[var(--accent)] hover:text-[#EF4444]"
+          style="color: var(--muted-foreground);"
+          onpointerdown={(e) => e.stopPropagation()}
+          onclick={(e) => {
+            e.stopPropagation();
+            data.onRemoveStep?.(data.order);
+          }}
+        >
+          <Trash2 class="h-3 w-3" aria-hidden="true" />
+        </button>
+      {/if}
+    </div>
   </div>
 
   <div class="divide-y" style="border-color: var(--border);">
@@ -129,6 +156,15 @@
         </div>
 
         <div class="flex shrink-0 items-center gap-1.5">
+          {#if (lane.sqlCount ?? 0) > 0 && data.lanes.length > 1}
+            <span
+              class="code-font num-tabular rounded px-1.5 py-0.5 text-[10px] font-medium"
+              style="background-color: var(--accent); color: var(--muted-foreground);"
+            >
+              {lane.sqlCount} SQL
+            </span>
+          {/if}
+
           {#if lane.hit_count > 1}
             <span
               class="code-font num-tabular rounded px-1.5 py-0.5 text-[10px] font-semibold"
@@ -145,10 +181,13 @@
               style:border-color={sevMeta.color}
               style:background-color="var(--background)"
             >
-              <span
-                class="h-1.5 w-1.5 rounded-full"
-                style:background-color={sevMeta.color}
-              ></span>
+              {#if lane.highestSeverity === 'critical'}
+                <AlertTriangle class="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+              {:else if lane.highestSeverity === 'high'}
+                <AlertCircle class="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+              {:else}
+                <Gauge class="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+              {/if}
               <span>{lane.findingCount}</span>
             </span>
           {/if}

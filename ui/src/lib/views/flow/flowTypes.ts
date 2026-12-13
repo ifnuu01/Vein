@@ -8,6 +8,8 @@ export interface FlowStepLaneView {
   normalized_route: string;
   endpoint: string;
   hit_count: number;
+  sqlCount?: number;
+  avgDbMs?: number;
   findingCount: number;
   highestSeverity: RuleClass | null;
 }
@@ -18,8 +20,13 @@ export interface FlowStepNodeData extends Record<string, unknown> {
   stepKey: string;
   firstLaneEndpoint: string;
   lanes: FlowStepLaneView[];
+  totalSql: number;
+  avgDbMs: number;
+  hasCaptureMetrics: boolean;
+  hasFindings: boolean;
   isManual: boolean;
   selected: boolean;
+  dimmed?: boolean;
   highestSeverity: RuleClass | null;
   interactive: boolean;
   /** Step Play: the step of the active frame. */
@@ -44,6 +51,7 @@ export interface FlowDbNodeData extends Record<string, unknown> {
   hasAmbiguous: boolean;
   hasFindings: boolean;
   selected: boolean;
+  dimmed?: boolean;
   interactive: boolean;
   playActive?: boolean;
 }
@@ -65,6 +73,7 @@ export interface FlowFindingNodeData extends Record<string, unknown> {
   findings: FlowFindingItemView[];
   highestSeverity: RuleClass;
   selected: boolean;
+  dimmed?: boolean;
   interactive: boolean;
   playActive?: boolean;
 }
@@ -118,18 +127,23 @@ export function highestSeverityOf(items: readonly { class: RuleClass }[]): RuleC
   return best;
 }
 
-export function buildLaneViews(step: FlowStep, findings: readonly Finding[]): FlowStepLaneView[] {
+export function buildLaneViews(
+  step: FlowStep,
+  findings: readonly Finding[],
+  endpointMetrics?: ReadonlyMap<string, { totalSql: number; avgDbMs: number }>
+): FlowStepLaneView[] {
   return stepLanes(step).map((lane) => {
+    const methodUpper = lane.method.toUpperCase();
     const matched = findings.filter(
-      (f) =>
-        f.method.toUpperCase() === lane.method.toUpperCase() &&
-        f.route === lane.normalized_route
+      (f) => f.method.toUpperCase() === methodUpper && f.route === lane.normalized_route
     );
+    const metrics = endpointMetrics?.get(`${methodUpper} ${lane.normalized_route}`);
     return {
       method: lane.method,
       normalized_route: lane.normalized_route,
       endpoint: lane.endpoint || formatEndpoint(lane.method, lane.normalized_route),
       hit_count: lane.hit_count,
+      ...(metrics ? { sqlCount: metrics.totalSql, avgDbMs: metrics.avgDbMs } : {}),
       findingCount: matched.length,
       highestSeverity: highestSeverityOf(matched)
     };
@@ -145,7 +159,7 @@ export function createDefaultHeaders(): CanvasTextAnnotation[] {
     {
       id: 'hdr_flow_steps',
       x: 70,
-      y: 56,
+      y: 52,
       text: 'Flow Steps',
       fontSize: 13,
       fontWeight: 700,
@@ -154,8 +168,8 @@ export function createDefaultHeaders(): CanvasTextAnnotation[] {
     },
     {
       id: 'hdr_db_activity',
-      x: 438,
-      y: 56,
+      x: 472,
+      y: 52,
       text: 'Database Activity',
       fontSize: 13,
       fontWeight: 700,
@@ -164,8 +178,8 @@ export function createDefaultHeaders(): CanvasTextAnnotation[] {
     },
     {
       id: 'hdr_findings',
-      x: 748,
-      y: 56,
+      x: 816,
+      y: 52,
       text: 'Findings',
       fontSize: 13,
       fontWeight: 700,
@@ -173,6 +187,16 @@ export function createDefaultHeaders(): CanvasTextAnnotation[] {
       isHeader: true
     }
   ];
+}
+
+export function resetDefaultHeaderPositions(
+  texts: readonly CanvasTextAnnotation[]
+): CanvasTextAnnotation[] {
+  const defaults = new Map(createDefaultHeaders().map((h) => [h.id, h]));
+  return texts.map((item) => {
+    const def = item.isHeader ? defaults.get(item.id) : undefined;
+    return def ? { ...item, x: def.x, y: def.y } : item;
+  });
 }
 
 export function normalizeCanvasTexts(items: readonly CanvasTextAnnotation[]): CanvasTextAnnotation[] {

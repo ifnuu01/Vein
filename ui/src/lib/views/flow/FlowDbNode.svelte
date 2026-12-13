@@ -24,9 +24,11 @@
   data-testid="flow-db-node"
   data-step-order={data.order}
   data-play-active={data.playActive ? 'true' : undefined}
-  class="relative w-[272px] select-none rounded-xl border shadow-sm transition-colors {data.interactive
+  data-dimmed={data.dimmed ? 'true' : 'false'}
+  class="relative w-[276px] select-none rounded-xl border shadow-sm transition-all duration-150 {data.interactive
     ? 'cursor-grab'
     : 'pointer-events-none'}"
+  style:opacity={data.dimmed ? 0.3 : 1}
   style:background-color="var(--card)"
   style:border-color={borderColor}
   style:box-shadow={shadowStyle}

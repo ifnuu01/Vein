@@ -26,7 +26,14 @@
   } from './canvasTextController';
   import { buildFlowGraph, computeColumnLayout, removeStepAndRenumber, snapshotNodePositions } from './flowGraph';
   import { createFlowSaver, fetchFlowBundle } from './flowPersistence';
-  import { createDefaultHeaders, normalizeCanvasTexts, resolveFlowSelection, stepNodeKey, type FlowCanvasNode } from './flowTypes';
+  import {
+    createDefaultHeaders,
+    normalizeCanvasTexts,
+    resetDefaultHeaderPositions,
+    resolveFlowSelection,
+    stepNodeKey,
+    type FlowCanvasNode
+  } from './flowTypes';
 
   interface Props {
     tab: FlowTab;
@@ -68,7 +75,11 @@
   let selectedTextId = $state<string | null>(null);
   let editingTextId = $state<string | null>(null);
   let addTextMode = $state(false);
-  let tidyUndoSnapshot = $state<Record<string, { x: number; y: number }> | null>(null);
+  interface TidySnapshot {
+    nodes: Record<string, { x: number; y: number }>;
+    canvasTexts: CanvasTextAnnotation[];
+  }
+  let tidyUndoSnapshot = $state<TidySnapshot | null>(null);
 
   let availableEndpoints = $state<EndpointMapNode[]>([]);
   let endpointsLoading = $state(false);
@@ -264,14 +275,19 @@
   }
 
   function handleTidy(): void {
-    tidyUndoSnapshot = snapshotNodePositions(flowNodes);
+    tidyUndoSnapshot = {
+      nodes: snapshotNodePositions(flowNodes),
+      canvasTexts: canvasTexts.map((t) => ({ ...t }))
+    };
     layoutNodes = computeColumnLayout(steps, findings, captureMap);
+    canvasTexts = resetDefaultHeaderPositions(canvasTexts);
     saver.schedule(true);
   }
 
   function handleUndo(): void {
     if (!tidyUndoSnapshot) return;
-    layoutNodes = tidyUndoSnapshot;
+    layoutNodes = tidyUndoSnapshot.nodes;
+    canvasTexts = tidyUndoSnapshot.canvasTexts;
     tidyUndoSnapshot = null;
     saver.schedule(true);
   }

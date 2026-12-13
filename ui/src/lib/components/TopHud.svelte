@@ -61,10 +61,10 @@
 </script>
 
 <header
-  class="hud-overlay fixed top-3 left-4 right-4 z-40 flex h-9 items-center justify-between gap-2 rounded-lg border px-2.5"
+  class="hud-overlay fixed top-3 left-4 right-4 z-40 flex h-10 items-center justify-between gap-2 rounded-lg border px-2.5"
   style="background-color: var(--card); border-color: var(--border);"
 >
-  <div class="flex h-full min-w-0 items-center gap-2">
+  <div class="flex h-full shrink-0 items-center gap-2">
     <div class="flex items-center gap-2 pr-1">
       <svg
         width="20"
@@ -97,7 +97,7 @@
         <circle cx="23" cy="6.5" r="1.8" fill="#EA4B3E" />
         <circle cx="27" cy="10.5" r="1.8" fill="#EA4B3E" />
       </svg>
-      <span class="max-w-[140px] truncate text-xs font-semibold tracking-tight">
+      <span class="max-w-[110px] xl:max-w-[140px] truncate text-xs font-semibold tracking-tight">
         {workspaceLabel}
       </span>
     </div>
@@ -174,74 +174,89 @@
     </button>
   </div>
 
-  <nav class="flex h-full items-stretch gap-1" aria-label="Tampilan utama">
-    <button
-      type="button"
-      onclick={() => onSelectTab('findings')}
-      aria-current={activeTab === 'findings' ? 'page' : undefined}
-      class="relative inline-flex h-full items-center gap-1.5 px-2.5 text-xs font-medium transition-colors"
-      style="color: {activeTab === 'findings' ? 'var(--foreground)' : 'var(--muted-foreground)'};"
+  <div class="flex h-full min-w-0 flex-1 items-center gap-2">
+    <nav
+      class="flex h-7 shrink-0 items-center gap-0.5 rounded-md border p-0.5"
+      style="background-color: var(--background); border-color: var(--border);"
+      aria-label="Tampilan utama"
     >
-      <AlertTriangle class="h-3.5 w-3.5" />
-      <span>Findings</span>
-      <span
-        class="code-font num-tabular rounded px-1 py-0.5 text-[10px]"
-        style="background-color: var(--accent); color: var(--foreground);"
+      <button
+        type="button"
+        onclick={() => onSelectTab('findings')}
+        aria-current={activeTab === 'findings' ? 'page' : undefined}
+        class="relative inline-flex h-full items-center gap-1.5 rounded px-2 text-xs font-medium transition-colors"
+        style:background-color={activeTab === 'findings' ? 'var(--card)' : 'transparent'}
+        style:color={activeTab === 'findings' ? 'var(--foreground)' : 'var(--muted-foreground)'}
       >
-        {findingsCount ?? '–'}
-      </span>
-      {#if activeTab === 'findings'}
+        <AlertTriangle class="h-3.5 w-3.5" style="color: {activeTab === 'findings' ? 'var(--vein-primary)' : 'currentColor'};" />
+        <span>Findings</span>
         <span
-          class="absolute bottom-0 left-2 right-2 h-0.5 rounded-full"
-          style="background-color: var(--vein-primary);"
-        ></span>
-      {/if}
-    </button>
+          class="code-font num-tabular rounded px-1 py-0.5 text-[10px]"
+          style="background-color: var(--accent); color: var(--foreground);"
+        >
+          {findingsCount ?? '–'}
+        </span>
+        {#if activeTab === 'findings'}
+          <span
+            class="pointer-events-none absolute bottom-0 left-1.5 right-1.5 h-0.5 rounded-full"
+            style="background-color: var(--vein-primary);"
+          ></span>
+        {/if}
+      </button>
 
-    <button
-      type="button"
-      onclick={() => onSelectTab('map')}
-      aria-current={activeTab === 'map' ? 'page' : undefined}
-      class="relative hidden h-full items-center gap-1.5 px-2.5 text-xs font-medium transition-colors lg:inline-flex"
-      style="color: {activeTab === 'map' ? 'var(--foreground)' : 'var(--muted-foreground)'};"
-    >
-      <Network class="h-3.5 w-3.5" />
-      <span>App Map</span>
-      {#if activeTab === 'map'}
-        <span
-          class="absolute bottom-0 left-2 right-2 h-0.5 rounded-full"
-          style="background-color: var(--vein-primary);"
-        ></span>
-      {/if}
-    </button>
-
-    <button
-      type="button"
-      onclick={() => onSelectTab('captures')}
-      aria-current={activeTab === 'captures' ? 'page' : undefined}
-      class="relative inline-flex h-full items-center gap-1.5 px-2.5 text-xs font-medium transition-colors"
-      style="color: {activeTab === 'captures' ? 'var(--foreground)' : 'var(--muted-foreground)'};"
-    >
-      <GitCompare class="h-3.5 w-3.5" />
-      <span class="hidden sm:inline">Captures & Diff</span>
-      <span class="sm:hidden">Diff</span>
-      <span
-        class="code-font num-tabular rounded px-1 py-0.5 text-[10px]"
-        style="background-color: var(--accent); color: var(--foreground);"
+      <button
+        type="button"
+        onclick={() => onSelectTab('map')}
+        aria-current={activeTab === 'map' ? 'page' : undefined}
+        class="relative hidden h-full items-center gap-1.5 rounded px-2 text-xs font-medium transition-colors lg:inline-flex"
+        style:background-color={activeTab === 'map' ? 'var(--card)' : 'transparent'}
+        style:color={activeTab === 'map' ? 'var(--foreground)' : 'var(--muted-foreground)'}
       >
-        {capturesCount}
-      </span>
-      {#if activeTab === 'captures'}
-        <span
-          class="absolute bottom-0 left-2 right-2 h-0.5 rounded-full"
-          style="background-color: var(--vein-primary);"
-        ></span>
-      {/if}
-    </button>
-    {#if extraTabs}{@render extraTabs()}{/if}
-  </nav>
+        <Network class="h-3.5 w-3.5" style="color: {activeTab === 'map' ? 'var(--vein-primary)' : 'currentColor'};" />
+        <span>App Map</span>
+        {#if activeTab === 'map'}
+          <span
+            class="pointer-events-none absolute bottom-0 left-1.5 right-1.5 h-0.5 rounded-full"
+            style="background-color: var(--vein-primary);"
+          ></span>
+        {/if}
+      </button>
 
-  <div class="flex h-full items-center gap-1.5">
+      <button
+        type="button"
+        onclick={() => onSelectTab('captures')}
+        aria-current={activeTab === 'captures' ? 'page' : undefined}
+        class="relative inline-flex h-full items-center gap-1.5 rounded px-2 text-xs font-medium transition-colors"
+        style:background-color={activeTab === 'captures' ? 'var(--card)' : 'transparent'}
+        style:color={activeTab === 'captures' ? 'var(--foreground)' : 'var(--muted-foreground)'}
+      >
+        <GitCompare class="h-3.5 w-3.5" style="color: {activeTab === 'captures' ? 'var(--vein-primary)' : 'currentColor'};" />
+        <span class="hidden sm:inline">Captures & Diff</span>
+        <span class="sm:hidden">Diff</span>
+        <span
+          class="code-font num-tabular rounded px-1 py-0.5 text-[10px]"
+          style="background-color: var(--accent); color: var(--foreground);"
+        >
+          {capturesCount}
+        </span>
+        {#if activeTab === 'captures'}
+          <span
+            class="pointer-events-none absolute bottom-0 left-1.5 right-1.5 h-0.5 rounded-full"
+            style="background-color: var(--vein-primary);"
+          ></span>
+        {/if}
+      </button>
+    </nav>
+
+    {#if extraTabs}
+      <div class="h-4 w-px shrink-0" style="background-color: var(--border);"></div>
+      <div class="flex h-full min-w-0 flex-1 items-center">
+        {@render extraTabs()}
+      </div>
+    {/if}
+  </div>
+
+  <div class="flex h-full shrink-0 items-center gap-1.5">
     <button
       type="button"
       onclick={onOpenSearch}

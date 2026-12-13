@@ -69,25 +69,25 @@
   <marker
     id={markerId}
     viewBox="0 0 10 10"
-    refX="8"
+    refX="8.5"
     refY="5"
-    markerWidth="5"
-    markerHeight="5"
+    markerWidth="7"
+    markerHeight="7"
     orient="auto-start-reverse"
   >
-    <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill={baseStrokeColor} opacity={strokeOpacity} />
+    <path d="M 0 1.2 L 9.5 5 L 0 8.8 z" fill={baseStrokeColor} opacity={strokeOpacity} />
   </marker>
   {#if playFlow}
     <marker
       id={flowMarkerId}
       viewBox="0 0 10 10"
-      refX="8"
+      refX="8.5"
       refY="5"
-      markerWidth="5.5"
-      markerHeight="5.5"
+      markerWidth="7.5"
+      markerHeight="7.5"
       orient="auto-start-reverse"
     >
-      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill={flowColor} />
+      <path d="M 0 1.2 L 9.5 5 L 0 8.8 z" fill={flowColor} />
     </marker>
   {/if}
 </defs>
