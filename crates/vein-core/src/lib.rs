@@ -4,10 +4,12 @@
 //! pure across all targets.
 
 pub mod budget;
+pub mod catalog;
 pub mod compare;
 pub mod config;
 pub mod correlate;
 pub mod event;
+pub mod explain;
 pub mod redact;
 pub mod route;
 pub mod rules;
