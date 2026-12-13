@@ -19,13 +19,50 @@ pub struct SqlFingerprint {
 /// parsing or tokenization fails.
 #[must_use]
 pub fn fingerprint_sql(sql: &str) -> SqlFingerprint {
+    fingerprint_sql_with_literals(sql).0
+}
+
+/// Computes [`SqlFingerprint`] and reports whether the raw SQL contained any
+/// non-placeholder numeric or string literal tokens prior to normalization.
+#[must_use]
+pub(super) fn fingerprint_sql_with_literals(sql: &str) -> (SqlFingerprint, bool) {
     let dialect = PostgreSqlDialect {};
-    let normalized = match Tokenizer::new(&dialect, sql).tokenize() {
-        Ok(tokens) => normalize_tokens(&tokens),
-        Err(_) => normalize_fallback(sql),
+    let (normalized, has_raw_literals) = match Tokenizer::new(&dialect, sql).tokenize() {
+        Ok(tokens) => (
+            normalize_tokens(&tokens),
+            tokens_contain_raw_literal(&tokens),
+        ),
+        Err(_) => (normalize_fallback(sql), true),
     };
     let hash = sha256_hex(normalized.as_bytes());
-    SqlFingerprint { normalized, hash }
+    (SqlFingerprint { normalized, hash }, has_raw_literals)
+}
+
+fn tokens_contain_raw_literal(tokens: &[Token]) -> bool {
+    tokens.iter().any(|token| {
+        matches!(
+            token,
+            Token::Number(_, _)
+                | Token::SingleQuotedString(_)
+                | Token::DollarQuotedString(_)
+                | Token::SingleQuotedByteStringLiteral(_)
+                | Token::DoubleQuotedByteStringLiteral(_)
+                | Token::TripleSingleQuotedString(_)
+                | Token::TripleDoubleQuotedString(_)
+                | Token::TripleSingleQuotedByteStringLiteral(_)
+                | Token::TripleDoubleQuotedByteStringLiteral(_)
+                | Token::SingleQuotedRawStringLiteral(_)
+                | Token::DoubleQuotedRawStringLiteral(_)
+                | Token::TripleSingleQuotedRawStringLiteral(_)
+                | Token::TripleDoubleQuotedRawStringLiteral(_)
+                | Token::NationalStringLiteral(_)
+                | Token::QuoteDelimitedStringLiteral(_)
+                | Token::NationalQuoteDelimitedStringLiteral(_)
+                | Token::EscapedStringLiteral(_)
+                | Token::UnicodeStringLiteral(_)
+                | Token::HexStringLiteral(_)
+        )
+    })
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

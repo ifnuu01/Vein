@@ -7,10 +7,14 @@ mod commenter;
 mod ddl;
 mod expr;
 mod facts;
+mod facts_expr;
 mod fingerprint;
+#[cfg(test)]
+mod tests;
 
 pub use commenter::{SqlCommenter, extract_insert_literals, extract_sqlcommenter};
 pub use facts::{DdlKind, SqlFacts, StatementKind, extract_sql_facts};
+use fingerprint::fingerprint_sql_with_literals;
 pub use fingerprint::{SqlFingerprint, fingerprint_sql};
 
 use hmac::{Hmac, KeyInit, Mac};
@@ -111,7 +115,7 @@ impl SqlAnalyzer {
     /// [`Self::parse_failure_count`] is incremented.
     #[must_use]
     pub fn analyze(&self, sql: &str) -> SqlAnalysis {
-        let fp = fingerprint_sql(sql);
+        let (fp, has_raw_literals) = fingerprint_sql_with_literals(sql);
         let commenter = extract_sqlcommenter(sql);
 
         let cached = self
@@ -121,7 +125,17 @@ impl SqlAnalyzer {
             .and_then(|guard| guard.get(&fp.hash).cloned());
 
         let facts = match cached {
-            Some(existing) => existing,
+            Some(Some(mut existing)) => {
+                if has_raw_literals {
+                    extract_sql_facts(sql)
+                } else {
+                    existing.offset_value = None;
+                    existing.has_leading_wildcard_like = false;
+                    existing.dynamic_literal_predicates = 0;
+                    Some(existing)
+                }
+            }
+            Some(None) => None,
             None => {
                 let parsed = extract_sql_facts(sql);
                 if let Ok(mut guard) = self.cache.lock() {

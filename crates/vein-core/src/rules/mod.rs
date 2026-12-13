@@ -12,13 +12,17 @@ pub mod cors_misconfig;
 pub mod cross_conn_tx;
 pub mod db_error_leak;
 mod dedup;
+pub mod deep_offset;
 pub mod double_submit;
 pub mod duplicate_fetch;
 pub mod empty_tx;
+pub mod for_update_contention;
+pub mod http_security_headers;
 pub mod idempotency;
 pub mod idle_in_tx;
 pub mod insecure_cookie;
 pub mod large_in_params;
+pub mod leading_wildcard_like;
 pub mod mass_assignment;
 pub mod mass_write;
 pub mod meta;
@@ -28,6 +32,7 @@ pub mod oversized_body;
 pub mod payload_bloat;
 pub mod rollback_storm;
 pub mod runtime_ddl;
+pub mod select_star;
 pub mod sensitive_leak;
 pub mod side_effect_then_fail;
 pub mod slow_db;
@@ -40,6 +45,8 @@ pub mod tx_left_open;
 pub mod unauthenticated_admin;
 pub mod unauthenticated_mutation;
 pub mod unbounded_select;
+pub mod unindexed_jsonb;
+pub mod unparameterized_sql;
 pub mod write_without_tx;
 
 pub use common::TrackedFinding;
@@ -50,7 +57,7 @@ use crate::event::{Attribution, Finding, RuleClass};
 use crate::view::{RequestView, WindowView};
 use dedup::{deduplicate_findings, enrich_ambiguous_finding};
 
-/// All known Vein rule IDs (17 v0.1 + 21 Tier-1 = 38) ordered Critical -> High -> Performance.
+/// All known Vein rule IDs (17 v0.1 + 21 Tier-1 + 9 Tier-2 = 47) ordered Critical -> High -> Performance.
 pub const KNOWN_RULE_IDS: &[&str] = &[
     // Critical
     mass_write::RULE_ID,
@@ -82,6 +89,11 @@ pub const KNOWN_RULE_IDS: &[&str] = &[
     idempotency::RULE_ID_MISSING,
     sync_webhook::RULE_ID,
     rollback_storm::RULE_ID,
+    for_update_contention::RULE_ID,
+    unparameterized_sql::RULE_ID,
+    http_security_headers::MISSING_RATE_LIMIT_AUTH_RULE_ID,
+    http_security_headers::MISSING_CACHE_CONTROL_RULE_ID,
+    http_security_headers::MISSING_SECURITY_HEADERS_RULE_ID,
     // Performance
     n_plus_one::RULE_ID,
     duplicate_fetch::RULE_ID,
@@ -93,6 +105,10 @@ pub const KNOWN_RULE_IDS: &[&str] = &[
     empty_tx::RULE_ID,
     large_in_params::RULE_ID,
     oversized_body::RULE_ID,
+    select_star::RULE_ID,
+    deep_offset::RULE_ID,
+    leading_wildcard_like::RULE_ID,
+    unindexed_jsonb::RULE_ID,
 ];
 
 /// Returns `true` if `rule_id` is a valid registered rule identifier.
@@ -211,6 +227,10 @@ impl RuleEngine {
             Box::new(runtime_ddl::RuntimeDdlRule),
             Box::new(unauthenticated_mutation::UnauthenticatedMutationRule),
             Box::new(sensitive_leak::SensitiveLeakRule),
+            Box::new(unparameterized_sql::UnparameterizedSqlRule),
+            Box::new(http_security_headers::MissingRateLimitAuthRule),
+            Box::new(http_security_headers::MissingCacheControlSensitiveRule),
+            Box::new(http_security_headers::MissingSecurityHeadersRule),
             Box::new(slow_db::SlowDbRule),
             Box::new(app_overhead::AppOverheadRule),
             Box::new(unbounded_select::UnboundedSelectRule),
@@ -237,6 +257,11 @@ impl RuleEngine {
             Box::new(ai_guardrails::ExcessiveAgencyRule),
             Box::new(ai_guardrails::AgentPiiExfilRule),
             Box::new(ai_guardrails::AiRawSqlRiskRule),
+            // Tier-2 SQL AST
+            Box::new(select_star::SelectStarRule),
+            Box::new(deep_offset::DeepOffsetRule),
+            Box::new(leading_wildcard_like::LeadingWildcardLikeRule),
+            Box::new(unindexed_jsonb::UnindexedJsonbRule),
         ];
 
         let window_rules: Vec<Box<dyn WindowRule>> = vec![
@@ -246,6 +271,7 @@ impl RuleEngine {
             Box::new(double_submit::DoubleSubmitRule),
             Box::new(tx_left_open::TxLeftOpenRule),
             Box::new(runtime_ddl::RuntimeDdlRule),
+            Box::new(for_update_contention::ForUpdateContentionRule),
             Box::new(n_plus_one::NPlusOneRule),
             Box::new(duplicate_fetch::DuplicateFetchRule),
             Box::new(slow_db::SlowDbRule),
@@ -255,6 +281,11 @@ impl RuleEngine {
             Box::new(idempotency::Cached5xxOnIdempotentRetryRule),
             Box::new(rollback_storm::RollbackStormRule),
             Box::new(large_in_params::LargeInClauseParamsRule),
+            // Tier-2
+            Box::new(select_star::SelectStarRule),
+            Box::new(deep_offset::DeepOffsetRule),
+            Box::new(leading_wildcard_like::LeadingWildcardLikeRule),
+            Box::new(unindexed_jsonb::UnindexedJsonbRule),
         ];
 
         Self {
@@ -405,79 +436,4 @@ fn resolve_window_finding_method<'a>(finding: &Finding, window: &'a WindowView) 
         .iter()
         .find(|r| r.request.normalized_route == finding.route)
         .map(|r| r.request.method.as_str())
-}
-
-#[cfg(test)]
-mod method_identity_tests {
-    use super::*;
-    use crate::event::{HttpEvent, IngestMeta};
-    use crate::view::RequestAggregates;
-
-    #[test]
-    fn stamps_distinct_method_and_id_for_get_and_post_on_same_path() {
-        let mk = |id: &str, method: &str, status: u16| RequestView {
-            request: HttpEvent {
-                id: id.to_owned(),
-                capture_id: Some("cap-1".to_owned()),
-                method: method.to_owned(),
-                path: "/api/orders".to_owned(),
-                normalized_route: "/api/orders".to_owned(),
-                query_string: None,
-                status,
-                start_ts_ms: 100,
-                end_ts_ms: 250,
-                duration_ms: 150,
-                request_headers: Vec::new(),
-                response_headers: Vec::new(),
-                request_body: None,
-                response_body: Some(r#"{"vendor_cost":99}"#.to_owned()),
-                request_meta: IngestMeta {
-                    json_key_paths: Vec::new(),
-                    ..IngestMeta::default()
-                },
-                response_meta: IngestMeta {
-                    json_key_paths: vec!["vendor_cost".to_owned()],
-                    ..IngestMeta::default()
-                },
-                traceparent: None,
-            },
-            queries: Vec::new(),
-            twin: None,
-            deduplicated_query_ids: Default::default(),
-            aggregates: RequestAggregates {
-                http_total_ms: 150,
-                db_total_ms: 0,
-                query_count: 0,
-                rows_read: 0,
-                rows_written: 0,
-                final_tx_state: crate::event::TxState::Idle,
-            },
-        };
-
-        let window = WindowView {
-            window_start_ms: 0,
-            window_end_ms: 1_000,
-            requests: vec![mk("r1", "GET", 200), mk("r2", "POST", 201)],
-            queries: Vec::new(),
-            connection_states: Vec::new(),
-            twin_links: Vec::new(),
-            deduplicated_query_ids: Default::default(),
-            attribution_details: Default::default(),
-        };
-
-        let mut cfg = VeinConfig::default();
-        cfg.client_facing.routes = vec!["/api/orders".to_owned()];
-        cfg.client_facing.forbidden_fields = vec!["vendor_cost".to_owned()];
-
-        let findings = RuleEngine::new().evaluate(&window, &cfg);
-        let leaks: Vec<&Finding> = findings
-            .iter()
-            .filter(|f| f.rule_id == "client-field-leak")
-            .collect();
-        assert_eq!(leaks.len(), 2);
-        assert_ne!(leaks[0].id, leaks[1].id);
-        let endpoints: Vec<String> = leaks.iter().map(|f| f.endpoint()).collect();
-        assert!(endpoints.contains(&"GET /api/orders".to_owned()));
-        assert!(endpoints.contains(&"POST /api/orders".to_owned()));
-    }
 }

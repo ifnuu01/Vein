@@ -82,7 +82,7 @@ const fn r(
 use AuditPack::{AiAgentic, Hygiene, Integrity, Performance, Security};
 use RuleClass::{Critical, High, Performance as Perf};
 
-/// Complete metadata table for all 38 Vein rules (17 v0.1 + 21 Tier-1).
+/// Complete metadata table for all 47 Vein rules (17 v0.1 + 21 Tier-1 + 9 Tier-2).
 pub const ALL_RULE_META: &[RuleMeta] = &[
     // --- Critical (v0.1 + Tier-1) ---
     r(
@@ -353,6 +353,70 @@ pub const ALL_RULE_META: &[RuleMeta] = &[
         &["OWASP API4:2023", "CWE-770"],
         true,
     ),
+    // --- Tier-2 SQL AST & HTTP Security Headers ---
+    r(
+        super::for_update_contention::RULE_ID,
+        High,
+        Integrity,
+        &["PG MVCC", "Lock Contention", "CWE-362"],
+        true,
+    ),
+    r(
+        super::unparameterized_sql::RULE_ID,
+        High,
+        Security,
+        &["A05:2025", "OWASP API8:2023", "CWE-89"],
+        true,
+    ),
+    r(
+        super::http_security_headers::MISSING_RATE_LIMIT_AUTH_RULE_ID,
+        High,
+        Security,
+        &["OWASP API4:2023", "OWASP API6:2023", "CWE-307"],
+        true,
+    ),
+    r(
+        super::http_security_headers::MISSING_CACHE_CONTROL_RULE_ID,
+        High,
+        Security,
+        &["A02:2025", "CWE-524"],
+        false,
+    ),
+    r(
+        super::http_security_headers::MISSING_SECURITY_HEADERS_RULE_ID,
+        High,
+        Security,
+        &["A02:2025", "CWE-693"],
+        false,
+    ),
+    r(
+        super::select_star::RULE_ID,
+        Perf,
+        Performance,
+        &["PG & ORM", "Query Hygiene"],
+        false,
+    ),
+    r(
+        super::deep_offset::RULE_ID,
+        Perf,
+        Performance,
+        &["PG & ORM", "Keyset Pagination"],
+        true,
+    ),
+    r(
+        super::leading_wildcard_like::RULE_ID,
+        Perf,
+        Performance,
+        &["PG & ORM", "Indexability"],
+        true,
+    ),
+    r(
+        super::unindexed_jsonb::RULE_ID,
+        Perf,
+        Performance,
+        &["PG & ORM", "GIN Index"],
+        true,
+    ),
 ];
 
 /// Looks up static [`RuleMeta`] by `rule_id`.
@@ -362,82 +426,4 @@ pub fn rule_meta(id: &str) -> Option<&'static RuleMeta> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::rules::{KNOWN_RULE_IDS, RuleEngine};
-    use std::collections::HashSet;
-
-    #[test]
-    fn all_rule_meta_matches_known_rule_ids_one_to_one() {
-        assert_eq!(ALL_RULE_META.len(), 38);
-        assert_eq!(KNOWN_RULE_IDS.len(), 38);
-
-        let meta_ids: HashSet<&str> = ALL_RULE_META.iter().map(|m| m.id).collect();
-        assert_eq!(meta_ids.len(), ALL_RULE_META.len());
-
-        let known_ids: HashSet<&str> = KNOWN_RULE_IDS.iter().copied().collect();
-        assert_eq!(known_ids.len(), KNOWN_RULE_IDS.len());
-        assert_eq!(meta_ids, known_ids);
-    }
-
-    #[test]
-    fn all_rule_meta_has_matching_engine_class_and_non_empty_standards() {
-        for meta in ALL_RULE_META {
-            assert!(
-                !meta.standards.is_empty(),
-                "rule `{}` lacks standards",
-                meta.id
-            );
-            assert_eq!(rule_meta(meta.id), Some(meta));
-            if meta.id == super::super::idempotency::RULE_ID_MISSING {
-                assert!(!meta.default_enabled);
-            } else {
-                assert!(
-                    meta.default_enabled,
-                    "rule `{}` should default_enabled=true",
-                    meta.id
-                );
-            }
-        }
-
-        let engine = RuleEngine::new();
-        for rule in engine.request_rules() {
-            let meta = rule_meta(rule.id()).expect("request rule must have meta");
-            assert_eq!(
-                meta.class,
-                rule.class(),
-                "class mismatch for `{}`",
-                rule.id()
-            );
-        }
-        for rule in engine.window_rules() {
-            let meta = rule_meta(rule.id()).expect("window rule must have meta");
-            assert_eq!(
-                meta.class,
-                rule.class(),
-                "class mismatch for `{}`",
-                rule.id()
-            );
-        }
-    }
-
-    #[test]
-    fn audit_pack_round_trips_and_parses_aliases() {
-        assert_eq!(AuditPack::Security.as_str(), "security");
-        assert_eq!(AuditPack::Security.label(), "Security");
-        assert_eq!(AuditPack::Performance.label(), "PG & ORM");
-        assert_eq!(AuditPack::AiAgentic.as_str(), "ai_agentic");
-        assert_eq!(AuditPack::AiAgentic.label(), "AI Agentic");
-
-        assert_eq!(AuditPack::from_cli_str("PG"), Some(AuditPack::Performance));
-        assert_eq!(
-            AuditPack::from_cli_str("AI-Agentic"),
-            Some(AuditPack::AiAgentic)
-        );
-        assert_eq!(
-            AuditPack::from_cli_str("ai_agentic"),
-            Some(AuditPack::AiAgentic)
-        );
-        assert_eq!(AuditPack::from_cli_str("unknown"), None);
-    }
-}
+mod tests;

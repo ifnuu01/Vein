@@ -287,4 +287,72 @@ mod tests {
                 .starts_with("oversized-request-body:req-ov:")
         );
     }
+
+    #[test]
+    fn stamps_distinct_method_and_id_for_get_and_post_on_same_path() {
+        let mk = |id: &str, method: &str, status: u16| RequestView {
+            request: HttpEvent {
+                id: id.to_owned(),
+                capture_id: Some("cap-1".to_owned()),
+                method: method.to_owned(),
+                path: "/api/orders".to_owned(),
+                normalized_route: "/api/orders".to_owned(),
+                query_string: None,
+                status,
+                start_ts_ms: 100,
+                end_ts_ms: 250,
+                duration_ms: 150,
+                request_headers: Vec::new(),
+                response_headers: Vec::new(),
+                request_body: None,
+                response_body: Some(r#"{"vendor_cost":99}"#.to_owned()),
+                request_meta: IngestMeta {
+                    json_key_paths: Vec::new(),
+                    ..IngestMeta::default()
+                },
+                response_meta: IngestMeta {
+                    json_key_paths: vec!["vendor_cost".to_owned()],
+                    ..IngestMeta::default()
+                },
+                traceparent: None,
+            },
+            queries: Vec::new(),
+            twin: None,
+            deduplicated_query_ids: Default::default(),
+            aggregates: RequestAggregates {
+                http_total_ms: 150,
+                db_total_ms: 0,
+                query_count: 0,
+                rows_read: 0,
+                rows_written: 0,
+                final_tx_state: crate::event::TxState::Idle,
+            },
+        };
+
+        let window = WindowView {
+            window_start_ms: 0,
+            window_end_ms: 1_000,
+            requests: vec![mk("r1", "GET", 200), mk("r2", "POST", 201)],
+            queries: Vec::new(),
+            connection_states: Vec::new(),
+            twin_links: Vec::new(),
+            deduplicated_query_ids: Default::default(),
+            attribution_details: Default::default(),
+        };
+
+        let mut cfg = VeinConfig::default();
+        cfg.client_facing.routes = vec!["/api/orders".to_owned()];
+        cfg.client_facing.forbidden_fields = vec!["vendor_cost".to_owned()];
+
+        let findings = RuleEngine::new().evaluate(&window, &cfg);
+        let leaks: Vec<&crate::event::Finding> = findings
+            .iter()
+            .filter(|f| f.rule_id == "client-field-leak")
+            .collect();
+        assert_eq!(leaks.len(), 2);
+        assert_ne!(leaks[0].id, leaks[1].id);
+        let endpoints: Vec<String> = leaks.iter().map(|f| f.endpoint()).collect();
+        assert!(endpoints.contains(&"GET /api/orders".to_owned()));
+        assert!(endpoints.contains(&"POST /api/orders".to_owned()));
+    }
 }
