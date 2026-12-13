@@ -95,7 +95,7 @@
       aria-label="Feature Flows"
       onwheel={(e) => e.stopPropagation()}
       onpointerdown={(e) => e.stopPropagation()}
-      class="overscroll-contain absolute top-full left-0 z-50 mt-1.5 min-w-[230px] max-w-[300px] rounded-[10px] border p-1 shadow-xl"
+      class="overscroll-contain absolute top-full left-0 z-50 mt-1.5 max-h-72 min-w-[230px] max-w-[300px] overflow-y-auto rounded-[10px] border p-1 shadow-xl"
       style="background-color: var(--card); border-color: var(--border);"
     >
       <button

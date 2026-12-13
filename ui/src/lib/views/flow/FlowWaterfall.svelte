@@ -9,7 +9,7 @@
    */
   import { tick } from 'svelte';
   import { apiClient } from '../../api/client';
-  import type { EnrichedQueryEvent, FlowStep } from '../../api/types';
+  import type { EnrichedQueryEvent, Finding, FlowStep, WorkspaceMap } from '../../api/types';
   import { stepLanes } from '../../flow/steps';
   import {
     buildWaterfall,
@@ -19,6 +19,7 @@
     type WaterfallModel
   } from '../../waterfall/model';
   import WaterfallPanel from '../waterfall/WaterfallPanel.svelte';
+  import FlowReplayBanner from './FlowReplayBanner.svelte';
   import { stepNodeKey } from './flowTypes';
 
   const MAX_REQUESTS = 200;
@@ -26,24 +27,62 @@
 
   interface Props {
     steps: FlowStep[];
+    findings?: Finding[];
+    captureMap?: WorkspaceMap | null;
     /** Flow's capture; null or expired means no SQL to show. */
     captureAvailable: boolean;
     disabled?: boolean;
     open?: boolean;
     stepActive?: boolean;
+    playing?: boolean;
+    playHop?: 0 | 1;
+    playSpeed?: 1 | 2;
+    pulseSeq?: number;
     onSelectStep: (stepKey: string) => void;
     onPlayStepChange: (stepKey: string | null) => void;
   }
 
   let {
     steps,
+    findings = [],
+    captureMap = null,
     captureAvailable,
     disabled = false,
     open = $bindable(false),
     stepActive = $bindable(false),
+    playing = $bindable(false),
+    playHop = $bindable<0 | 1>(0),
+    playSpeed = $bindable<1 | 2>(1),
+    pulseSeq = $bindable(0),
     onSelectStep,
     onPlayStepChange
   }: Props = $props();
+
+  let activeStepKey = $state<string | null>(null);
+  const activeStep = $derived(
+    activeStepKey ? (steps.find((s) => stepNodeKey(s.order) === activeStepKey) ?? null) : null
+  );
+
+  $effect(() => {
+    const key = activeStepKey;
+    const running = playing;
+    const speed = playSpeed;
+    void pulseSeq;
+    if (!key) {
+      playHop = 0;
+      return;
+    }
+    if (!running) {
+      playHop = 1;
+      return;
+    }
+    const stepMs = speed === 2 ? 900 : 1800;
+    playHop = 0;
+    const timer = window.setTimeout(() => {
+      playHop = 1;
+    }, Math.round(stepMs * 0.48));
+    return () => window.clearTimeout(timer);
+  });
 
   let panelRef = $state<WaterfallPanel | null>(null);
   let queries = $state<EnrichedQueryEvent[] | null>(null);
@@ -117,7 +156,8 @@
   }
 
   function handleFrame(frame: PlayFrame | null): void {
-    onPlayStepChange(frame?.focusKey ?? null);
+    activeStepKey = frame?.focusKey ?? null;
+    onPlayStepChange(activeStepKey);
   }
 </script>
 
@@ -143,6 +183,9 @@
   bind:this={panelRef}
   bind:open
   bind:stepActive
+  bind:playing
+  bind:playSpeed
+  bind:pulseSeq
   {model}
   {frames}
   {disabled}
@@ -151,4 +194,10 @@
     if (step) onSelectStep(step.key);
   }}
   onFrame={handleFrame}
-/>
+>
+  {#snippet telemetry()}
+    {#if activeStep}
+      <FlowReplayBanner step={activeStep} totalSteps={steps.length} {findings} {captureMap} {playHop} />
+    {/if}
+  {/snippet}
+</WaterfallPanel>

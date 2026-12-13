@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import {
-    AlertOctagon,
+    AlertCircle,
     AlertTriangle,
     Check,
     ChevronDown,
@@ -388,9 +388,9 @@
                       style="color: {groupSev.color};"
                     >
                       {#if group.highest === 'critical'}
-                        <AlertOctagon class="h-3 w-3" />
-                      {:else if group.highest === 'high'}
                         <AlertTriangle class="h-3 w-3" />
+                      {:else if group.highest === 'high'}
+                        <AlertCircle class="h-3 w-3" />
                       {:else}
                         <Gauge class="h-3 w-3" />
                       {/if}
@@ -433,9 +433,9 @@
                           <span class="inline-flex w-16 shrink-0 items-center gap-1.5">
                             <span style="color: {sev.color};">
                               {#if f.class === 'critical'}
-                                <AlertOctagon class="h-3.5 w-3.5" />
-                              {:else if f.class === 'high'}
                                 <AlertTriangle class="h-3.5 w-3.5" />
+                              {:else if f.class === 'high'}
+                                <AlertCircle class="h-3.5 w-3.5" />
                               {:else}
                                 <Gauge class="h-3.5 w-3.5" />
                               {/if}

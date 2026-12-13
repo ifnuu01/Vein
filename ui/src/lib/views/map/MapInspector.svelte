@@ -1,5 +1,7 @@
 <script lang="ts">
   import {
+    Activity,
+    AlertCircle,
     AlertTriangle,
     ArrowUpRight,
     Check,
@@ -7,8 +9,6 @@
     Database,
     Gauge,
     Layers,
-    Route,
-    ShieldAlert,
     X
   } from 'lucide-svelte';
   import { apiClient } from '../../api/client';
@@ -286,9 +286,9 @@
                 <div class="flex items-center justify-between gap-2">
                   <span class="inline-flex items-center gap-1.5">
                     {#if fn.class === 'critical'}
-                      <ShieldAlert class="h-3.5 w-3.5" style="color: {meta.color};" />
-                    {:else if fn.class === 'high'}
                       <AlertTriangle class="h-3.5 w-3.5" style="color: {meta.color};" />
+                    {:else if fn.class === 'high'}
+                      <AlertCircle class="h-3.5 w-3.5" style="color: {meta.color};" />
                     {:else}
                       <Gauge class="h-3.5 w-3.5" style="color: {meta.color};" />
                     {/if}
@@ -386,7 +386,7 @@
                 style="background-color: var(--background); border-color: var(--border);"
               >
                 <span class="code-font flex min-w-0 items-center gap-1.5 font-medium">
-                  <Route class="h-3.5 w-3.5 shrink-0" style="color: var(--muted-foreground);" />
+                  <Activity class="h-3.5 w-3.5 shrink-0" style="color: var(--muted-foreground);" />
                   <span class="truncate">{edge.from}</span>
                 </span>
                 <span class="code-font num-tabular shrink-0 text-[11px]" style="color: var(--muted-foreground);">
@@ -422,9 +422,9 @@
         <div class="flex items-center justify-between gap-2">
           <span class="inline-flex items-center gap-1.5">
             {#if findingNode.class === 'critical'}
-              <ShieldAlert class="h-4 w-4" style="color: {meta.color};" />
-            {:else if findingNode.class === 'high'}
               <AlertTriangle class="h-4 w-4" style="color: {meta.color};" />
+            {:else if findingNode.class === 'high'}
+              <AlertCircle class="h-4 w-4" style="color: {meta.color};" />
             {:else}
               <Gauge class="h-4 w-4" style="color: {meta.color};" />
             {/if}
