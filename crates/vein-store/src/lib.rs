@@ -24,8 +24,8 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use vein_core::compare::CaptureSnapshot;
 use vein_core::event::{
-    Attribution, Capture, CaptureStatus, ConnectionStateEvent, Finding, HttpEvent, QueryEvent,
-    RuleClass,
+    Attribution, Capture, CaptureStatus, ConnectionStateEvent, FeOrigin, Finding, HttpEvent,
+    QueryEvent, RuleClass,
 };
 use vein_core::redact::{RedactedHttpEvent, RedactedQueryEvent};
 use vein_core::view::{CandidateScore, RequestAggregates, TwinMetadata};
@@ -208,6 +208,13 @@ pub trait Store: Send + Sync {
     fn insert_request(&self, event: &RedactedHttpEvent) -> Result<(), StoreError>;
     fn insert_query(&self, event: &RedactedQueryEvent) -> Result<(), StoreError>;
     fn insert_connection_state(&self, event: &ConnectionStateEvent) -> Result<(), StoreError>;
+    fn insert_fe_origin(&self, origin: &FeOrigin) -> Result<(), StoreError>;
+    fn list_fe_origins(
+        &self,
+        capture_id: Option<&str>,
+        trace_id: Option<&str>,
+        limit: usize,
+    ) -> Result<Vec<FeOrigin>, StoreError>;
     fn upsert_finding(&self, finding: &Finding) -> Result<(), StoreError>;
     fn upsert_findings(&self, findings: &[Finding]) -> Result<(), StoreError>;
     fn create_capture(&self, capture: &Capture) -> Result<(), StoreError>;

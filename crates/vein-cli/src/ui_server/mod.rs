@@ -1,5 +1,6 @@
 //! UI HTTP server routes, static asset hosting (anti-traversal), fallback HTML, and WS hub.
 
+pub(crate) mod bridge;
 pub(crate) mod flow_steps;
 pub mod routes;
 pub mod ws;
@@ -12,7 +13,7 @@ use axum::Router;
 use axum::extract::Path as AxumPath;
 use axum::http::{HeaderValue, StatusCode, header::CONTENT_TYPE};
 use axum::response::{Html, IntoResponse, Response};
-use axum::routing::get;
+use axum::routing::{get, post};
 use rust_embed::RustEmbed;
 use std::path::{Component, Path};
 
@@ -60,6 +61,9 @@ pub(crate) fn ui_routes() -> Router<ApiState> {
                 .delete(routes::handle_delete_capture),
         )
         .route("/api/report", get(handle_report))
+        .route("/bridge.js", get(bridge::handle_bridge_js))
+        .route("/api/bridge/events", post(bridge::handle_post_bridge_event))
+        .route("/api/fe-origins", get(bridge::handle_list_fe_origins))
         .route("/", get(handle_index))
         .route("/assets/{*path}", get(handle_asset))
 }

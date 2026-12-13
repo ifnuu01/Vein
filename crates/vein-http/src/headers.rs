@@ -1,6 +1,10 @@
 //! Upstream target parsing, HTTP header rewriting (`Host`, `Origin`,
 //! `X-Forwarded-*`, `Location`), hop-by-hop filtering, and 502 error rendering.
 
+mod cors;
+
+pub use cors::{apply_cors_traceparent_header, requests_traceparent_cors_header};
+
 use http::header::{CONNECTION, HOST, HeaderName, HeaderValue, LOCATION, ORIGIN, UPGRADE};
 use http::{HeaderMap, Uri};
 use std::net::SocketAddr;

@@ -8,7 +8,7 @@ struct Migration {
     sql: &'static str,
 }
 
-const MIGRATIONS: [Migration; 4] = [
+const MIGRATIONS: [Migration; 5] = [
     Migration {
         version: 1,
         sql: r#"
@@ -208,6 +208,25 @@ CREATE TABLE IF NOT EXISTS feature_flows (
 
 CREATE INDEX IF NOT EXISTS idx_feature_flows_updated ON feature_flows (updated_ts_ms DESC, id DESC);
 CREATE INDEX IF NOT EXISTS idx_requests_capture_end_id ON requests (capture_id, end_ts_ms DESC, id DESC);
+"#,
+    },
+    Migration {
+        version: 5,
+        sql: r#"
+CREATE TABLE IF NOT EXISTS fe_origins (
+    id TEXT PRIMARY KEY,
+    trace_id TEXT NOT NULL,
+    capture_id TEXT,
+    page TEXT NOT NULL,
+    action TEXT NOT NULL,
+    element TEXT NOT NULL,
+    component TEXT,
+    call_site TEXT,
+    dom_effect TEXT,
+    ts_ms INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_fe_origins_capture_ts ON fe_origins (capture_id, ts_ms DESC);
+CREATE INDEX IF NOT EXISTS idx_fe_origins_trace ON fe_origins (trace_id);
 "#,
     },
 ];

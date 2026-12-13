@@ -246,6 +246,21 @@ pub struct ConnectionStateEvent {
     pub ts_ms: i64,
 }
 
+/// Recorded frontend UI origin event captured by the Vein Browser Bridge.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FeOrigin {
+    pub id: String,
+    pub trace_id: String,
+    pub capture_id: Option<String>,
+    pub page: String,
+    pub action: String,
+    pub element: String,
+    pub component: Option<String>,
+    pub call_site: Option<String>,
+    pub dom_effect: Option<String>,
+    pub ts_ms: i64,
+}
+
 /// Runtime audit finding persisted and surfaced via CLI, UI, and MCP.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Finding {

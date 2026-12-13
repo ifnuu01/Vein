@@ -753,3 +753,119 @@ async fn rules_catalog_findings_pack_filter_and_cli_pack_work() {
 
     daemon.shutdown().await;
 }
+
+#[tokio::test]
+async fn bridge_js_post_events_redaction_auth_and_list_fe_origins_work() {
+    let dir = tempdir().unwrap();
+    let (daemon, _g) = spin_up_daemon(dir.path()).await;
+    let base = format!("http://127.0.0.1:{}", daemon.info.ports.ui);
+    let auth = format!("Bearer {}", daemon.info.token);
+    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+
+    // Unauthenticated /bridge.js and /api/fe-origins are rejected.
+    let unauth_js = client
+        .get(format!("{base}/bridge.js"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(unauth_js.status(), StatusCode::UNAUTHORIZED);
+
+    let unauth_post = client
+        .post(format!("{base}/api/bridge/events"))
+        .json(&json!({
+            "trace_id": "0123456789abcdef0123456789abcdef",
+            "page": "/orders",
+            "action": "click",
+            "element": "button Pay"
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(unauth_post.status(), StatusCode::UNAUTHORIZED);
+
+    // Authenticated GET /bridge.js with ?token= returns JS snippet.
+    let js_resp = client
+        .get(format!("{base}/bridge.js?token={}", daemon.info.token))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(js_resp.status(), StatusCode::OK);
+    let ct = js_resp
+        .headers()
+        .get("content-type")
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .to_owned();
+    assert!(ct.contains("application/javascript"));
+    let js_body = js_resp.text().await.unwrap();
+    assert!(js_body.contains("traceparent"));
+    assert!(js_body.contains("MutationObserver"));
+
+    // Start an active capture so capture_id auto-resolves when omitted.
+    let cap_resp: Value = client
+        .post(format!("{base}/api/captures/start"))
+        .header("Authorization", &auth)
+        .json(&json!({ "label": "bridge-test" }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let cap_id = cap_resp["capture"]["id"].as_str().unwrap().to_owned();
+
+    // POST /api/bridge/events with email, >40 chars, query secret, and omitted id/ts_ms.
+    let long_el = format!(
+        "button Submit order for alice@example.com {}",
+        "x".repeat(30)
+    );
+    let post_resp = client
+        .post(format!(
+            "{base}/api/bridge/events?token={}",
+            daemon.info.token
+        ))
+        .json(&json!({
+            "trace_id": "abcdef0123456789abcdef0123456789",
+            "page": "https://user:pw@app.local:3000/checkout?token=secret123",
+            "action": "click",
+            "element": long_el,
+            "component": "CheckoutButton",
+            "call_site": "src/Checkout.tsx:19",
+            "dom_effect": format!("updated {} items", "y".repeat(45))
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(post_resp.status(), StatusCode::CREATED);
+    let created: Value = post_resp.json().await.unwrap();
+    assert!(!created["id"].as_str().unwrap().is_empty());
+    assert_eq!(created["capture_id"], cap_id);
+    assert_eq!(
+        created["page"],
+        "https://user:[REDACTED]@app.local:3000/checkout"
+    );
+    let el_out = created["element"].as_str().unwrap();
+    assert!(!el_out.contains("alice@example.com"));
+    assert!(el_out.chars().count() <= 40);
+    assert!(created["dom_effect"].as_str().unwrap().chars().count() <= 40);
+    assert!(created["ts_ms"].as_i64().unwrap() > 0);
+
+    // GET /api/fe-origins filters by capture_id and trace_id.
+    let listed: Value = client
+        .get(format!(
+            "{base}/api/fe-origins?capture_id={cap_id}&trace_id=abcdef0123456789abcdef0123456789"
+        ))
+        .header("Authorization", &auth)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let arr = listed.as_array().unwrap();
+    assert_eq!(arr.len(), 1);
+    assert_eq!(arr[0]["id"], created["id"]);
+
+    daemon.shutdown().await;
+}

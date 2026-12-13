@@ -1,5 +1,6 @@
 //! SQLite-backed implementation of [`crate::Store`].
 
+mod fe_origins;
 mod findings;
 pub(crate) mod flows;
 mod pruning;
@@ -25,7 +26,7 @@ use std::path::Path;
 use std::sync::Mutex;
 use vein_core::compare::CaptureSnapshot;
 use vein_core::event::{
-    Capture, CaptureStatus, ConnectionStateEvent, Finding, HttpEvent, RuleClass,
+    Capture, CaptureStatus, ConnectionStateEvent, FeOrigin, Finding, HttpEvent, RuleClass,
 };
 use vein_core::redact::{RedactedHttpEvent, RedactedQueryEvent};
 use vein_core::view::{RequestAggregates, TwinMetadata};
@@ -179,6 +180,21 @@ impl Store for SqliteStore {
             ],
         )?;
         Ok(())
+    }
+
+    fn insert_fe_origin(&self, origin: &FeOrigin) -> Result<(), StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
+        fe_origins::insert_fe_origin(&conn, origin)
+    }
+
+    fn list_fe_origins(
+        &self,
+        capture_id: Option<&str>,
+        trace_id: Option<&str>,
+        limit: usize,
+    ) -> Result<Vec<FeOrigin>, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
+        fe_origins::list_fe_origins(&conn, capture_id, trace_id, limit)
     }
 
     fn upsert_finding(&self, finding: &Finding) -> Result<(), StoreError> {

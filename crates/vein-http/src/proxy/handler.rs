@@ -7,8 +7,9 @@ use crate::body::{ProxyBody, RequestCaptureSlot, TapRequestBody};
 use crate::capture::{BodyCapture, CapturedBody};
 use crate::headers::{
     ForwardKind, PROXY_ERROR_HEADER, ResponseUpgradeMode, UPSTREAM_UNREACHABLE_CODE,
-    UpstreamHeaderContext, UpstreamTarget, build_client_response_headers, build_upstream_headers,
-    capture_headers, extract_proxy_host, is_websocket_upgrade, render_upstream_unreachable_html,
+    UpstreamHeaderContext, UpstreamTarget, apply_cors_traceparent_header,
+    build_client_response_headers, build_upstream_headers, capture_headers, extract_proxy_host,
+    is_websocket_upgrade, render_upstream_unreachable_html, requests_traceparent_cors_header,
 };
 use crate::websocket::handle_websocket_upgrade;
 use chrono::Utc;
@@ -43,6 +44,7 @@ pub(super) async fn handle_request(
         normalize_request_route(&method, &raw_path, &state.route_rules, has_next_action);
     let is_noise = state.noise_filter.is_noise(&raw_path);
     let is_ws = is_websocket_upgrade(req.headers());
+    let cors_traceparent_preflight = requests_traceparent_cors_header(req.method(), req.headers());
     let proxy_host = extract_proxy_host(req.headers(), state.proxy_port);
     let traceparent = req
         .headers()
@@ -105,6 +107,7 @@ pub(super) async fn handle_request(
             &proxy_host,
             &path_and_query,
             forward_kind,
+            cors_traceparent_preflight,
             &state,
         )
         .await;
@@ -162,11 +165,16 @@ pub(super) async fn handle_request(
 
     let (resp_parts, resp_body) = upstream_resp.into_parts();
     let status = resp_parts.status.as_u16();
-    let client_headers = build_client_response_headers(
+    let mut client_headers = build_client_response_headers(
         &resp_parts.headers,
         upstream,
         &proxy_host,
         ResponseUpgradeMode::StripHopByHop,
+    );
+    apply_cors_traceparent_header(
+        cors_traceparent_preflight,
+        resp_parts.status,
+        &mut client_headers,
     );
     let recorded_resp_headers = capture_headers(&client_headers);
 
@@ -213,6 +221,7 @@ pub(super) async fn handle_request(
     client_resp
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn forward_noise_request(
     req: Request<Incoming>,
     upstream: &UpstreamTarget,
@@ -220,6 +229,7 @@ async fn forward_noise_request(
     proxy_host: &str,
     path_and_query: &str,
     forward_kind: ForwardKind,
+    cors_traceparent_preflight: bool,
     state: &ProxyState,
 ) -> Response<ProxyBody> {
     let (parts, incoming_body) = req.into_parts();
@@ -246,11 +256,16 @@ async fn forward_noise_request(
     match state.passthrough_client.request(upstream_req).await {
         Ok(resp) => {
             let (resp_parts, body) = resp.into_parts();
-            let client_headers = build_client_response_headers(
+            let mut client_headers = build_client_response_headers(
                 &resp_parts.headers,
                 upstream,
                 proxy_host,
                 ResponseUpgradeMode::StripHopByHop,
+            );
+            apply_cors_traceparent_header(
+                cors_traceparent_preflight,
+                resp_parts.status,
+                &mut client_headers,
             );
             let mut client_resp = Response::new(ProxyBody::passthrough(body));
             *client_resp.status_mut() = resp_parts.status;

@@ -12,10 +12,13 @@ mod patterns;
 #[cfg(test)]
 mod tests;
 
-use crate::event::{HttpEvent, QueryEvent, RedactionPattern, RedactionReport, RedactionTarget};
+use crate::event::{
+    FeOrigin, HttpEvent, QueryEvent, RedactionPattern, RedactionReport, RedactionTarget,
+};
 use patterns::{
-    is_sensitive_header_name, is_sensitive_query_param, redact_json_value, redact_raw_text,
-    redact_secret_value_patterns, split_identifier_words, truncate_utf8,
+    is_sensitive_header_name, is_sensitive_query_param, redact_fe_text, redact_json_value,
+    redact_raw_text, redact_secret_value_patterns, split_identifier_words, truncate_chars,
+    truncate_utf8,
 };
 use serde_json::Value;
 
@@ -319,6 +322,36 @@ pub fn redact_url_credentials(raw: &str) -> String {
         Some(frag) => format!("{with_qs}#{frag}"),
         None => with_qs,
     }
+}
+
+/// Maximum number of Unicode scalar values retained for `FeOrigin::element` and `dom_effect`.
+const FE_ORIGIN_FIELD_MAX_CHARS: usize = 40;
+
+/// Redacts a [`FeOrigin`] before it can be persisted to SQLite.
+///
+/// - Reuses [`redact_url_credentials`] and strips query strings/fragments from `page`.
+/// - Masks email-like substrings (`[email]`), 8+ consecutive digit sequences (`[digits]`),
+///   and secret value patterns across text fields.
+/// - Truncates `element` and `dom_effect` cleanly to 40 chars on UTF-8 char boundaries.
+#[must_use]
+pub fn redact_fe_origin(mut origin: FeOrigin) -> FeOrigin {
+    let scrubbed_url = redact_url_credentials(&origin.page);
+    let stripped_url = scrubbed_url
+        .split_once('?')
+        .map_or(scrubbed_url.as_str(), |(base, _)| base);
+    let stripped_url = stripped_url
+        .split_once('#')
+        .map_or(stripped_url, |(base, _)| base);
+    origin.page = redact_fe_text(stripped_url);
+    origin.action = redact_fe_text(&origin.action);
+    origin.element = truncate_chars(&redact_fe_text(&origin.element), FE_ORIGIN_FIELD_MAX_CHARS);
+    origin.component = origin.component.as_deref().map(redact_fe_text);
+    origin.call_site = origin.call_site.as_deref().map(redact_fe_text);
+    origin.dom_effect = origin
+        .dom_effect
+        .as_deref()
+        .map(|v| truncate_chars(&redact_fe_text(v), FE_ORIGIN_FIELD_MAX_CHARS));
+    origin
 }
 
 /// Checks if a JSON object key matches sensitive field name rules:

@@ -1,4 +1,8 @@
 use super::*;
+use http::header::{
+    ACCESS_CONTROL_ALLOW_HEADERS, ACCESS_CONTROL_ALLOW_ORIGIN, ACCESS_CONTROL_REQUEST_HEADERS,
+};
+use http::{Method, StatusCode};
 use std::net::{IpAddr, Ipv4Addr};
 
 #[test]
@@ -89,4 +93,65 @@ fn escapes_html_in_502_page() {
     assert!(html.contains(UPSTREAM_UNREACHABLE_CODE));
     assert!(html.contains("&lt;script&gt;"));
     assert!(!html.contains("<script>"));
+}
+
+#[test]
+fn cors_preflight_appends_or_sets_traceparent_header_on_2xx() {
+    let mut req_headers = HeaderMap::new();
+    req_headers.insert(
+        ACCESS_CONTROL_REQUEST_HEADERS,
+        HeaderValue::from_static("Content-Type, TraceParent"),
+    );
+    let requested = requests_traceparent_cors_header(&Method::OPTIONS, &req_headers);
+    assert!(requested);
+    assert!(!requests_traceparent_cors_header(
+        &Method::GET,
+        &req_headers
+    ));
+
+    // Appends when Access-Control-Allow-Headers exists without traceparent.
+    let mut resp_headers = HeaderMap::new();
+    resp_headers.insert(
+        ACCESS_CONTROL_ALLOW_HEADERS,
+        HeaderValue::from_static("Content-Type, Authorization"),
+    );
+    apply_cors_traceparent_header(requested, StatusCode::NO_CONTENT, &mut resp_headers);
+    assert_eq!(
+        resp_headers.get(ACCESS_CONTROL_ALLOW_HEADERS).unwrap(),
+        "Content-Type, Authorization, traceparent"
+    );
+
+    // Does not duplicate if already present (case-insensitive).
+    let mut dup_headers = HeaderMap::new();
+    dup_headers.insert(
+        ACCESS_CONTROL_ALLOW_HEADERS,
+        HeaderValue::from_static("content-type, Traceparent"),
+    );
+    apply_cors_traceparent_header(requested, StatusCode::OK, &mut dup_headers);
+    assert_eq!(
+        dup_headers.get(ACCESS_CONTROL_ALLOW_HEADERS).unwrap(),
+        "content-type, Traceparent"
+    );
+
+    // Sets when absent and Access-Control-Allow-Origin exists.
+    let mut origin_only = HeaderMap::new();
+    origin_only.insert(
+        ACCESS_CONTROL_ALLOW_ORIGIN,
+        HeaderValue::from_static("http://127.0.0.1:4710"),
+    );
+    apply_cors_traceparent_header(requested, StatusCode::OK, &mut origin_only);
+    assert_eq!(
+        origin_only.get(ACCESS_CONTROL_ALLOW_HEADERS).unwrap(),
+        "traceparent"
+    );
+
+    // Leaves untouched when Access-Control-Allow-Origin is absent or status is non-2xx.
+    let mut no_origin = HeaderMap::new();
+    apply_cors_traceparent_header(requested, StatusCode::OK, &mut no_origin);
+    assert!(no_origin.get(ACCESS_CONTROL_ALLOW_HEADERS).is_none());
+
+    let mut forbidden = HeaderMap::new();
+    forbidden.insert(ACCESS_CONTROL_ALLOW_ORIGIN, HeaderValue::from_static("*"));
+    apply_cors_traceparent_header(requested, StatusCode::FORBIDDEN, &mut forbidden);
+    assert!(forbidden.get(ACCESS_CONTROL_ALLOW_HEADERS).is_none());
 }
