@@ -200,14 +200,22 @@ export function resetDefaultHeaderPositions(
 }
 
 export function normalizeCanvasTexts(items: readonly CanvasTextAnnotation[]): CanvasTextAnnotation[] {
-  return items.map((item) => ({
-    id: item.id,
-    x: item.x,
-    y: item.y,
-    text: item.text,
-    fontSize: Math.min(48, Math.max(10, item.fontSize || 13)),
-    fontWeight: item.fontWeight >= 600 ? 700 : 400,
-    color: item.color ?? '',
-    ...(item.isHeader ? { isHeader: true } : {})
-  }));
+  return items.map((item) => {
+    let x = item.x;
+    if (item.isHeader) {
+      if (item.id === 'hdr_flow_steps' && x === 70) x = 60;
+      else if (item.id === 'hdr_db_activity' && x === 472) x = 560;
+      else if (item.id === 'hdr_findings' && x === 816) x = 1010;
+    }
+    return {
+      id: item.id,
+      x,
+      y: item.y,
+      text: item.text,
+      fontSize: Math.min(48, Math.max(10, item.fontSize || 13)),
+      fontWeight: item.fontWeight >= 600 ? 700 : 400,
+      color: item.color ?? '',
+      ...(item.isHeader ? { isHeader: true } : {})
+    };
+  });
 }

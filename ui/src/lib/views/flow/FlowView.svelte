@@ -24,7 +24,13 @@
     handleFlowPointerDown, moveCanvasText, removeCanvasText,
     updateCanvasTextStyle, type FlowWindowHandlersContext
   } from './canvasTextController';
-  import { buildFlowGraph, computeColumnLayout, removeStepAndRenumber, snapshotNodePositions } from './flowGraph';
+  import {
+    buildFlowGraph,
+    computeColumnLayout,
+    removeStepAndRenumber,
+    snapshotNodePositions,
+    upgradeLegacyColumnLayout
+  } from './flowGraph';
   import { createFlowSaver, fetchFlowBundle } from './flowPersistence';
   import {
     createDefaultHeaders,
@@ -151,7 +157,7 @@
       steps = flow.steps;
       findings = loadedFindings;
       captureMap = loadedMap;
-      layoutNodes = flow.layout?.nodes ? { ...flow.layout.nodes } : {};
+      layoutNodes = flow.layout?.nodes ? upgradeLegacyColumnLayout(flow.layout.nodes) : {};
       canvasTexts = flow.layout?.canvas_texts
         ? normalizeCanvasTexts(flow.layout.canvas_texts)
         : createDefaultHeaders();

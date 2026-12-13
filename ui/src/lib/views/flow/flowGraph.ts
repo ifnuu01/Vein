@@ -18,8 +18,29 @@ import {
 export const FLOW_STEP_X = 60;
 export const FLOW_DB_X = 560;
 export const FLOW_FINDING_X = 1010;
+const LEGACY_STEP_X = 70;
+const LEGACY_DB_X = 472;
+const LEGACY_FINDING_X = 816;
 const STEP_TOP_Y = 104;
 const STEP_GAP_Y = 48;
+
+export function upgradeLegacyColumnLayout(
+  nodes: Record<string, { x: number; y: number }>
+): Record<string, { x: number; y: number }> {
+  const out: Record<string, { x: number; y: number }> = {};
+  for (const [key, pos] of Object.entries(nodes)) {
+    if (key.endsWith(':db') && pos.x === LEGACY_DB_X) {
+      out[key] = { x: FLOW_DB_X, y: pos.y };
+    } else if (key.endsWith(':findings') && pos.x === LEGACY_FINDING_X) {
+      out[key] = { x: FLOW_FINDING_X, y: pos.y };
+    } else if (key.startsWith('step-') && !key.includes(':') && pos.x === LEGACY_STEP_X) {
+      out[key] = { x: FLOW_STEP_X, y: pos.y };
+    } else {
+      out[key] = pos;
+    }
+  }
+  return out;
+}
 
 function buildEndpointMetricsMap(
   captureMap: WorkspaceMap | null
