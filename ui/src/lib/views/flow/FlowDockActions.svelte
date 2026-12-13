@@ -7,11 +7,13 @@
     waterfallOpen?: boolean;
     collapseClean: boolean;
     addTextMode: boolean;
+    showFeOrigins?: boolean;
     canUndoTidy: boolean;
     onToggleStepPlay: () => void;
     onToggleWaterfall: () => void;
     onToggleCollapseClean: () => void;
     onToggleAddText: () => void;
+    onToggleFeOrigins?: () => void;
     onTidy: () => void;
     onUndo: () => void;
   }
@@ -22,11 +24,13 @@
     waterfallOpen = false,
     collapseClean,
     addTextMode,
+    showFeOrigins = false,
     canUndoTidy,
     onToggleStepPlay,
     onToggleWaterfall,
     onToggleCollapseClean,
     onToggleAddText,
+    onToggleFeOrigins,
     onTidy,
     onUndo
   }: Props = $props();
@@ -87,11 +91,12 @@
 
 <button
   type="button"
-  disabled
-  aria-disabled="true"
-  title="butuh Vein Bridge (08a)"
-  class="inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium whitespace-nowrap"
-  style="color: var(--muted-foreground);"
+  aria-pressed={showFeOrigins}
+  onclick={onToggleFeOrigins}
+  title="Tampilkan asal interaksi FE (Vein Bridge)"
+  class="inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium whitespace-nowrap transition-colors hover:bg-[var(--accent)]"
+  style:background-color={showFeOrigins ? 'var(--accent)' : 'transparent'}
+  style:color={showFeOrigins ? 'var(--foreground)' : 'var(--muted-foreground)'}
 >
   <Network class="h-3.5 w-3.5 shrink-0 text-[#60A5FA]" aria-hidden="true" />
   <span>FE Origins</span>

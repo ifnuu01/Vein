@@ -1,8 +1,17 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import type { FeatureFlow, Finding, WorkspaceMap } from '../../api/types';
-import { buildFlowGraph, computeColumnLayout, FLOW_DB_X, FLOW_FINDING_X, FLOW_STEP_X } from './flowGraph';
+import type { FeatureFlow, FeOrigin, Finding, WorkspaceMap } from '../../api/types';
+import {
+  buildFlowGraph,
+  computeColumnLayout,
+  FLOW_DB_X,
+  FLOW_FE_X,
+  FLOW_FINDING_X,
+  FLOW_STEP_X,
+  matchFeOriginsToSteps
+} from './flowGraph';
+import { resolveFlowSelection } from './flowTypes';
 
 function live<T>(name: string): T {
   const url = new URL(`../../../../tests/fixtures/live/${name}`, import.meta.url);
@@ -155,5 +164,63 @@ describe('buildFlowGraph (3-column Feature Flow)', () => {
     expect(g.edges.find((e) => e.id === 'flow-db:step-1->step-1:db')?.data?.highlighted).toBe(false);
     expect(g.nodes.find((n) => n.id === 'step-1')?.data.dimmed).toBe(true);
     expect(g.nodes.find((n) => n.id === 'step-2')?.data.dimmed).toBe(false);
+  });
+
+  it('places fe-origin:<id> upstream at FLOW_FE_X linked to matching Flow Steps and resolves selection', () => {
+    const sampleOrigins: FeOrigin[] = [
+      {
+        id: 'fe_1',
+        trace_id: '00000000000000000000000000000002',
+        capture_id: beforeFlow.capture_id,
+        page: '/products',
+        action: 'click',
+        element: 'button#load',
+        component: 'ProductList',
+        call_site: 'src/ProductList.tsx:12',
+        dom_effect: 'rendered 6 rows',
+        ts_ms: beforeFlow.steps[0].start_ts_ms ?? 0
+      }
+    ];
+    const traceMap = new Map<string, string | null>([
+      ['b_products', '00000000000000000000000000000002']
+    ]);
+
+    const g = buildFlowGraph({
+      steps: beforeFlow.steps,
+      findings: findingsBefore,
+      captureMap: mapBefore,
+      layoutNodes: {},
+      collapseClean: false,
+      selectedNodeId: 'fe-origin:fe_1',
+      playStepKey: null,
+      isManual: false,
+      interactive: true,
+      feOrigins: sampleOrigins,
+      requestTraceIds: traceMap
+    });
+
+    const feNode = g.nodes.find((n) => n.id === 'fe-origin:fe_1');
+    const step1 = g.nodes.find((n) => n.id === 'step-1');
+    expect(feNode).toBeDefined();
+    expect(feNode?.type).toBe('fe_origin');
+    expect(feNode?.position.x).toBe(FLOW_FE_X);
+    expect(feNode?.position.y).toBe(step1?.position.y);
+    expect(feNode?.data.selected).toBe(true);
+    expect(step1?.data.dimmed).toBe(false);
+    expect(g.nodes.find((n) => n.id === 'step-2')?.data.dimmed).toBe(true);
+
+    const feEdge = g.edges.find((e) => e.id === 'flow-fe:fe-origin:fe_1->step-1');
+    expect(feEdge?.source).toBe('fe-origin:fe_1');
+    expect(feEdge?.target).toBe('step-1');
+    expect(feEdge?.sourceHandle).toBe('right');
+    expect(feEdge?.targetHandle).toBe('left');
+    expect(feEdge?.data?.kind).toBe('fe_origin');
+    expect(feEdge?.data?.highlighted).toBe(true);
+
+    const matches = matchFeOriginsToSteps(sampleOrigins, beforeFlow.steps, traceMap).byNodeId;
+    const sel = resolveFlowSelection('fe-origin:fe_1', beforeFlow.steps, matches);
+    expect(sel?.kind).toBe('fe_origin');
+    expect(sel?.order).toBe(1);
+    expect(sel?.feOrigin?.id).toBe('fe_1');
   });
 });

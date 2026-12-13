@@ -12,6 +12,7 @@
   import StandardBadges from '../../components/StandardBadges.svelte';
   import type {
     EnrichedQueryEvent,
+    FeOrigin,
     Finding,
     FlowCaptureStatus,
     FlowStep,
@@ -29,8 +30,9 @@
 
   interface Props {
     nodeId: string;
-    selectedKind: 'step' | 'db' | 'findings';
+    selectedKind: 'step' | 'db' | 'findings' | 'fe_origin';
     step: FlowStep;
+    feOrigin?: FeOrigin | null;
     captureId: string | null;
     captureStatus: FlowCaptureStatus;
     findings: Finding[];
@@ -43,6 +45,7 @@
     nodeId,
     selectedKind,
     step,
+    feOrigin = null,
     captureId,
     captureStatus,
     findings,
@@ -172,10 +175,10 @@
   <div class="flex shrink-0 items-center justify-between gap-2 border-b px-4 py-3" style="border-color: var(--border);">
     <div class="min-w-0">
       <div class="text-[11px] font-medium tracking-wide" style="color: var(--muted-foreground);">
-        STEP {step.order} · {selectedKind === 'db' ? 'DATABASE ACTIVITY' : selectedKind === 'findings' ? 'FINDINGS' : 'FLOW STEP'}
+        STEP {step.order} · {selectedKind === 'fe_origin' ? 'FE ORIGIN' : selectedKind === 'db' ? 'DATABASE ACTIVITY' : selectedKind === 'findings' ? 'FINDINGS' : 'FLOW STEP'}
       </div>
       <h2 class="code-font truncate text-[14px] font-semibold tracking-tight">
-        {lanes[0]?.endpoint ?? `${step.method} ${step.normalized_route}`}
+        {selectedKind === 'fe_origin' && feOrigin ? `${feOrigin.action} · ${feOrigin.element}` : (lanes[0]?.endpoint ?? `${step.method} ${step.normalized_route}`)}
       </h2>
     </div>
     <button
@@ -210,6 +213,21 @@
   <div role="tabpanel" class="min-h-0 flex-1 overflow-y-auto overscroll-contain text-xs">
     {#if activeTab === 'overview'}
       <div class="divide-y" style="border-color: var(--border);">
+        {#if selectedKind === 'fe_origin' && feOrigin}
+          <div data-testid="flow-inspector-fe-origin" class="space-y-2 p-4">
+            <div class="font-medium" style="color: #60A5FA;">FE Origin (Vein Bridge)</div>
+            <div class="space-y-1.5 rounded-md border p-2.5 text-[11px]" style="background-color: var(--background); border-color: var(--border);">
+              <div class="flex justify-between gap-2"><span style="color: var(--muted-foreground);">Page</span><span class="code-font break-all text-right">{feOrigin.page}</span></div>
+              <div class="flex justify-between gap-2"><span style="color: var(--muted-foreground);">Action</span><span class="code-font text-right font-medium">{feOrigin.action}</span></div>
+              <div class="flex justify-between gap-2"><span style="color: var(--muted-foreground);">Element</span><span class="code-font break-all text-right">{feOrigin.element}</span></div>
+              <div class="flex justify-between gap-2"><span style="color: var(--muted-foreground);">Component</span><span class="code-font break-all text-right">{feOrigin.component ?? '–'}</span></div>
+              <div class="flex justify-between gap-2"><span style="color: var(--muted-foreground);">Call site</span><span class="code-font break-all text-right">{feOrigin.call_site ?? '–'}</span></div>
+              <div class="flex justify-between gap-2"><span style="color: var(--muted-foreground);">DOM effect</span><span class="break-all text-right">{feOrigin.dom_effect ?? '–'}</span></div>
+              <div class="flex justify-between gap-2"><span style="color: var(--muted-foreground);">Trace ID</span><span class="code-font break-all text-right" style="color: var(--muted-foreground);">{feOrigin.trace_id}</span></div>
+            </div>
+          </div>
+        {/if}
+
         <div class="grid grid-cols-3 gap-2 px-4 py-3 text-center">
           <div class="rounded-md border px-2 py-1.5" style="background-color: var(--background); border-color: var(--border);">
             <div class="text-[10px]" style="color: var(--muted-foreground);">Endpoint</div>

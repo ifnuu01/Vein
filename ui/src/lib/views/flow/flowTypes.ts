@@ -1,5 +1,5 @@
 import type { Node } from '@xyflow/svelte';
-import type { CanvasTextAnnotation, Finding, FlowStep, RuleClass } from '../../api/types';
+import type { CanvasTextAnnotation, FeOrigin, Finding, FlowStep, RuleClass } from '../../api/types';
 import { formatEndpoint, severityRank } from '../../domain/severity';
 import { stepLanes } from '../../flow/steps';
 
@@ -80,7 +80,24 @@ export interface FlowFindingNodeData extends Record<string, unknown> {
 
 export type FlowFindingCanvasNode = Node<FlowFindingNodeData, 'flowFinding'>;
 
-export type FlowCanvasNode = FlowStepCanvasNode | FlowDbCanvasNode | FlowFindingCanvasNode;
+export interface FlowFeOriginNodeData extends Record<string, unknown> {
+  kind: 'fe_origin';
+  origin: FeOrigin;
+  stepOrder: number;
+  stepKey: string;
+  selected: boolean;
+  dimmed?: boolean;
+  interactive: boolean;
+  playActive?: boolean;
+}
+
+export type FlowFeOriginCanvasNode = Node<FlowFeOriginNodeData, 'fe_origin'>;
+
+export type FlowCanvasNode =
+  | FlowStepCanvasNode
+  | FlowDbCanvasNode
+  | FlowFindingCanvasNode
+  | FlowFeOriginCanvasNode;
 
 export const FONT_SIZE_STEPS = [10, 11, 12, 13, 15, 18, 22, 28, 36, 48] as const;
 
@@ -95,19 +112,34 @@ export const TEXT_COLOR_SWATCHES: readonly { value: string; label: string; bg: s
 export const stepNodeKey = (order: number): string => `step-${order}`;
 export const stepDbNodeKey = (order: number): string => `step-${order}:db`;
 export const stepFindingNodeKey = (order: number): string => `step-${order}:findings`;
+export const feOriginNodeKey = (id: string): string => `fe-origin:${id}`;
 
 export interface FlowSelectionTarget {
   nodeId: string;
   order: number;
-  kind: 'step' | 'db' | 'findings';
+  kind: 'step' | 'db' | 'findings' | 'fe_origin';
   step: FlowStep;
+  feOrigin?: FeOrigin;
 }
 
 export function resolveFlowSelection(
   nodeId: string | null,
-  steps: readonly FlowStep[]
+  steps: readonly FlowStep[],
+  feOriginMatches?: ReadonlyMap<string, { origin: FeOrigin; step: FlowStep }>
 ): FlowSelectionTarget | null {
   if (!nodeId) return null;
+  if (nodeId.startsWith('fe-origin:')) {
+    const match = feOriginMatches?.get(nodeId);
+    return match
+      ? {
+          nodeId,
+          order: match.step.order,
+          kind: 'fe_origin',
+          step: match.step,
+          feOrigin: match.origin
+        }
+      : null;
+  }
   const m = /^step-(\d+)(?::(db|findings))?$/.exec(nodeId);
   if (!m) return null;
   const order = Number(m[1]);

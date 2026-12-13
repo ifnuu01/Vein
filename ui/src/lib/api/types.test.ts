@@ -123,7 +123,10 @@ const S = {
     ['order', 'method', 'normalized_route'],
     ['hit_count', 'start_ts_ms', 'end_ts_ms', 'lanes']
   ),
-  flowLane: shape<T.FlowLane>()(['method', 'normalized_route', 'endpoint', 'hit_count', 'request_ids'])
+  flowLane: shape<T.FlowLane>()(['method', 'normalized_route', 'endpoint', 'hit_count', 'request_ids']),
+  feOrigin: shape<T.FeOrigin>()([
+    'id', 'trace_id', 'capture_id', 'page', 'action', 'element', 'component', 'call_site', 'dom_effect', 'ts_ms'
+  ])
 } as const;
 
 type Json = null | boolean | number | string | Json[] | { [k: string]: Json };
@@ -262,5 +265,24 @@ describe('07a contract vs live daemon JSON (ui_seed)', () => {
         each(step.lanes, S.flowLane, 'flows.steps.lanes');
       }
     }
+  });
+
+  it('feOrigin matches frozen Vein Bridge contract', () => {
+    expectShape(
+      {
+        id: 'fe_1',
+        trace_id: '00000000000000000000000000000002',
+        capture_id: 'cap_1',
+        page: '/products',
+        action: 'click',
+        element: 'button#buy',
+        component: 'BuyButton',
+        call_site: 'src/BuyButton.tsx:18',
+        dom_effect: 'added 1 row',
+        ts_ms: 1734000000000
+      },
+      S.feOrigin,
+      'fe_origin'
+    );
   });
 });

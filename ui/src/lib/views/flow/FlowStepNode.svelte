@@ -52,6 +52,13 @@
   {/if}
 
   <Handle
+    id="left"
+    type="target"
+    position={Position.Left}
+    isConnectable={false}
+    style="width:8px;height:8px;background:var(--card);border:1px solid var(--muted-foreground);pointer-events:none;"
+  />
+  <Handle
     id="top"
     type="target"
     position={Position.Top}

@@ -3,6 +3,7 @@ import type { RouteComparison } from '../api/types';
 import { formatAttributionLabel, formatAttributionMixSummary, formatCandidateOverlap } from './attribution';
 import { deriveRouteVerdict, resolveComparePair } from './compare';
 import { formatEndpoint, methodColor, severityMeta, severityRank } from './severity';
+import { parseTraceparentTraceId } from './traceparent';
 
 function mkRouteRow(overrides: Partial<RouteComparison>): RouteComparison {
   return {
@@ -89,5 +90,18 @@ describe('domain mappers', () => {
       before: 'cap_b',
       after: 'cap_a'
     });
+  });
+
+  it('parses valid W3C traceparent headers and rejects malformed ones', () => {
+    expect(parseTraceparentTraceId('00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01')).toBe(
+      '4bf92f3577b34da6a3ce929d0e0e4736'
+    );
+    expect(parseTraceparentTraceId('  00-ABCDEF1234567890ABCDEF1234567890-00F067AA0BA902B7-00  ')).toBe(
+      'abcdef1234567890abcdef1234567890'
+    );
+    expect(parseTraceparentTraceId(null)).toBeNull();
+    expect(parseTraceparentTraceId('00-00000000000000000000000000000000-00f067aa0ba902b7-01')).toBeNull();
+    expect(parseTraceparentTraceId('ff-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01')).toBeNull();
+    expect(parseTraceparentTraceId('invalid')).toBeNull();
   });
 });

@@ -1,9 +1,11 @@
 <script lang="ts">
-  import { AlertCircle, AlertTriangle, Gauge } from 'lucide-svelte';
-  import type { Finding, UiRequestDetail } from '../../api/types';
+  import { AlertCircle, AlertTriangle, Gauge, Network } from 'lucide-svelte';
+  import { apiClient } from '../../api/client';
+  import type { FeOrigin, Finding, UiRequestDetail } from '../../api/types';
   import StandardBadges from '../../components/StandardBadges.svelte';
   import { formatAttributionLabel, formatAttributionMixSummary } from '../../domain/attribution';
   import { methodColor, severityMeta } from '../../domain/severity';
+  import { parseTraceparentTraceId } from '../../domain/traceparent';
 
   interface Props {
     detail: UiRequestDetail;
@@ -12,6 +14,31 @@
   }
 
   let { detail, findings, selectedFinding }: Props = $props();
+
+  let feOrigins = $state<FeOrigin[]>([]);
+  let fetchSeq = 0;
+
+  $effect(() => {
+    const reqId = detail.request.id;
+    const captureId = detail.request.capture_id;
+    const traceId = parseTraceparentTraceId(detail.request.traceparent);
+    void reqId;
+
+    const seq = ++fetchSeq;
+    if (!traceId) {
+      feOrigins = [];
+      return;
+    }
+
+    apiClient
+      .getFeOrigins(captureId, traceId)
+      .then((list) => {
+        if (seq === fetchSeq) feOrigins = list;
+      })
+      .catch(() => {
+        if (seq === fetchSeq) feOrigins = [];
+      });
+  });
 </script>
 
 <div class="divide-y" style="border-color: var(--border);">
@@ -66,6 +93,36 @@
       <span class="code-font num-tabular">
         {detail.twin.role} · delta {detail.twin.delta_ms} ms
       </span>
+    </div>
+  {/if}
+
+  {#if feOrigins.length > 0}
+    <div data-testid="trace-fe-origin" class="space-y-2 p-4" style="border-color: var(--border);">
+      <div class="flex items-center gap-1.5 font-medium" style="color: #60A5FA;">
+        <Network class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        <span>FE Origin</span>
+      </div>
+      {#each feOrigins as origin (origin.id)}
+        <div
+          class="space-y-1 rounded-md border p-2.5 text-[11px]"
+          style="background-color: var(--background); border-color: var(--border);"
+        >
+          <div class="code-font font-semibold" style="color: var(--foreground);">
+            {origin.action} · {origin.element}
+          </div>
+          <div class="code-font truncate" style="color: var(--muted-foreground);" title={origin.page}>
+            {origin.page}
+          </div>
+          {#if origin.component || origin.call_site}
+            <div class="code-font truncate" style="color: var(--muted-foreground);">
+              {#if origin.component}{origin.component}{/if}{#if origin.component && origin.call_site} · {/if}{#if origin.call_site}{origin.call_site}{/if}
+            </div>
+          {/if}
+          {#if origin.dom_effect}
+            <div style="color: #60A5FA;">{origin.dom_effect}</div>
+          {/if}
+        </div>
+      {/each}
     </div>
   {/if}
 

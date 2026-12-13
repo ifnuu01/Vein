@@ -2,6 +2,7 @@ import type {
   Capture,
   CaptureListItem,
   FeatureFlow,
+  FeOrigin,
   FlowWrite,
   CompareOutput,
   DaemonStatusResponse,
@@ -161,6 +162,13 @@ export const apiClient = {
   },
   deleteFlow(id: string): Promise<{ deleted: true; id: string }> {
     return requestJson(`/api/flows/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  },
+  getFeOrigins(captureId?: string | null, traceId?: string | null): Promise<FeOrigin[]> {
+    const params = new URLSearchParams();
+    if (captureId) params.set('capture_id', captureId);
+    if (traceId) params.set('trace_id', traceId);
+    const qs = params.toString();
+    return requestJson<FeOrigin[]>(`/api/fe-origins${qs ? `?${qs}` : ''}`);
   },
   async getReportMarkdown(capture: string, vs?: string | null): Promise<string> {
     const params = new URLSearchParams({ capture, format: 'markdown' });
