@@ -6,7 +6,7 @@ use tracing_subscriber::EnvFilter;
 use vein_cli::capture::{CaptureCommand, run_capture_command};
 use vein_cli::compare::run_compare_command;
 use vein_cli::daemon::{DaemonOptions, StartOutcome, StopOutcome, start_daemon, stop_daemon};
-use vein_cli::findings::{SeverityArg, run_findings_command};
+use vein_cli::findings::{PackArg, SeverityArg, run_findings_command};
 use vein_cli::mcp::run_mcp_command;
 use vein_cli::report::run_report_command;
 use vein_cli::status::{collect_status, format_status};
@@ -66,6 +66,9 @@ enum Command {
         /// Minimum severity class to include.
         #[arg(long, value_enum)]
         min_severity: Option<SeverityArg>,
+        /// Filter findings by audit pack (`security`, `integrity`, `performance`, `hygiene`, `ai-agentic`).
+        #[arg(long, value_enum)]
+        pack: Option<PackArg>,
         /// Emit machine-readable JSON.
         #[arg(long)]
         json: bool,
@@ -198,9 +201,11 @@ async fn run(cli: Cli) -> Result<(), String> {
         Command::Findings {
             capture,
             min_severity,
+            pack,
             json,
         } => {
-            let out = run_findings_command(&cwd, capture.as_deref(), min_severity, json).await?;
+            let out =
+                run_findings_command(&cwd, capture.as_deref(), min_severity, pack, json).await?;
             println!("{out}");
             Ok(())
         }

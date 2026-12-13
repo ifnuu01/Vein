@@ -432,6 +432,7 @@ async fn handle_pin_capture(
 struct FindingsQuery {
     capture_id: Option<String>,
     min_severity: Option<String>,
+    pack: Option<String>,
 }
 
 async fn handle_list_findings(
@@ -440,14 +441,16 @@ async fn handle_list_findings(
 ) -> Response {
     let min_sev = match q.min_severity.as_deref() {
         None => None,
-        Some(raw) => match parse_severity_param(raw) {
+        Some(raw) => match crate::ui_server::routes::parse_rule_class_param(raw) {
             Ok(c) => Some(c),
-            Err(err) => return backend_error_response(err),
+            Err(msg) => return backend_error_response(McpBackendError::InvalidInput(msg)),
         },
     };
     let backend = DaemonMcpBackend::new(state);
     match backend.get_findings(q.capture_id.as_deref(), min_sev).await {
-        Ok(findings) => Json(findings).into_response(),
+        Ok(findings) => {
+            crate::ui_server::routes::findings_json_response(&findings, q.pack.as_deref())
+        }
         Err(err) => backend_error_response(err),
     }
 }
@@ -470,17 +473,6 @@ async fn handle_compare(State(state): State<ApiState>, Query(q): Query<CompareQu
     match backend.compare_captures(&q.before, &q.after).await {
         Ok(diff) => Json(diff).into_response(),
         Err(err) => backend_error_response(err),
-    }
-}
-
-fn parse_severity_param(raw: &str) -> Result<RuleClass, McpBackendError> {
-    match raw.trim().to_ascii_lowercase().as_str() {
-        "critical" => Ok(RuleClass::Critical),
-        "high" => Ok(RuleClass::High),
-        "performance" | "perf" => Ok(RuleClass::Performance),
-        other => Err(McpBackendError::InvalidInput(format!(
-            "invalid min_severity `{other}`"
-        ))),
     }
 }
 

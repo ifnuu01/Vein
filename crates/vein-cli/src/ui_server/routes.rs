@@ -11,7 +11,8 @@ use chrono::Utc;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::sync::Arc;
-use vein_core::event::{Attribution, format_endpoint};
+use vein_core::event::{Attribution, Finding, RuleClass, format_endpoint};
+use vein_core::rules::{ALL_RULE_META, AuditPack, rule_meta};
 use vein_store::{
     FlowCaptureStatus, RequestListQuery, StatusClass, Store, StoreError, UpsertFeatureFlow,
 };
@@ -383,6 +384,51 @@ pub(crate) fn emit_capture_stopped(
         label: label.to_owned(),
         flow_id,
     });
+}
+
+pub(crate) async fn handle_list_rules() -> Response {
+    Json(ALL_RULE_META).into_response()
+}
+
+pub(crate) fn parse_rule_class_param(raw: &str) -> Result<RuleClass, String> {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "critical" => Ok(RuleClass::Critical),
+        "high" => Ok(RuleClass::High),
+        "performance" | "perf" => Ok(RuleClass::Performance),
+        other => Err(format!("invalid min_severity `{other}`")),
+    }
+}
+
+pub(crate) fn finding_matches_pack(rule_id: &str, pack: AuditPack) -> bool {
+    rule_meta(rule_id).is_some_and(|meta| meta.pack == pack)
+}
+
+pub(crate) fn enrich_finding_json(finding: &Finding) -> Value {
+    let mut val = serde_json::to_value(finding).unwrap_or_else(|_| json!({}));
+    let meta = rule_meta(&finding.rule_id);
+    if let Some(obj) = val.as_object_mut() {
+        let pack = meta.map_or("other", |m| m.pack.as_str());
+        let standards = meta.map_or(&[][..], |m| m.standards);
+        obj.insert("pack".to_owned(), json!(pack));
+        obj.insert("standards".to_owned(), json!(standards));
+    }
+    val
+}
+
+pub(crate) fn findings_json_response(findings: &[Finding], raw_pack: Option<&str>) -> Response {
+    let requested = match raw_pack.map(str::trim).filter(|s| !s.is_empty()) {
+        None => None,
+        Some(raw) => match AuditPack::from_cli_str(raw) {
+            Some(p) => Some(p),
+            None => return bad_request(&format!("invalid audit pack `{raw}`")),
+        },
+    };
+    let items: Vec<Value> = findings
+        .iter()
+        .filter(|f| requested.is_none_or(|p| finding_matches_pack(&f.rule_id, p)))
+        .map(enrich_finding_json)
+        .collect();
+    Json(items).into_response()
 }
 
 fn flow_record_to_json(rec: vein_store::FeatureFlowRecord) -> Value {

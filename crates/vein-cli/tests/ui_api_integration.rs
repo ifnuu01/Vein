@@ -638,3 +638,118 @@ async fn fresh_query_token_overrides_stale_workspace_cookie() {
 
     daemon.shutdown().await;
 }
+
+#[tokio::test]
+async fn rules_catalog_findings_pack_filter_and_cli_pack_work() {
+    let dir = tempdir().unwrap();
+    let (daemon, _g) = spin_up_daemon(dir.path()).await;
+    let base = format!("http://127.0.0.1:{}", daemon.info.ports.ui);
+    let auth = format!("Bearer {}", daemon.info.token);
+    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+
+    // Unauthenticated `/api/rules` is rejected.
+    let unauth = client
+        .get(format!("{base}/api/rules"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(unauth.status(), StatusCode::UNAUTHORIZED);
+
+    // Authenticated `/api/rules` returns 47 registered rules with pack & standards.
+    let rules_resp = client
+        .get(format!("{base}/api/rules"))
+        .header("Authorization", &auth)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(rules_resp.status(), StatusCode::OK);
+    let rules: Value = rules_resp.json().await.unwrap();
+    let rules_arr = rules.as_array().expect("/api/rules must return array");
+    assert_eq!(rules_arr.len(), 47);
+    assert!(rules_arr.iter().any(|r| {
+        r["id"] == "mass-write" && r["pack"] == "integrity" && r["standards"].is_array()
+    }));
+
+    // Trigger a live finding (`mass-write` -> integrity) and verify enrichment + pack filter.
+    let t0 = Utc::now().timestamp_millis() - 1_000;
+    daemon
+        .sink
+        .record_http(mk_http("req-mw", "DELETE", "/api/orders/cleanup", 200, t0))
+        .await
+        .unwrap();
+    let mut qry = mk_query("qry-mw", "DELETE FROM draft_orders", "fp-mw", t0 + 5);
+    qry.command_tag = Some("DELETE 120".to_owned());
+    qry.rows_affected = Some(120);
+    daemon.sink.record_query(qry).await.unwrap();
+    daemon.settlement.flush().await.unwrap();
+
+    let all_findings: Value = client
+        .get(format!("{base}/api/findings"))
+        .header("Authorization", &auth)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let all_arr = all_findings.as_array().unwrap();
+    assert!(
+        all_arr
+            .iter()
+            .any(|f| f["rule_id"] == "mass-write" && f["pack"] == "integrity")
+    );
+
+    let integrity_findings: Value = client
+        .get(format!("{base}/api/findings?pack=integrity"))
+        .header("Authorization", &auth)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert!(!integrity_findings.as_array().unwrap().is_empty());
+
+    let ai_findings: Value = client
+        .get(format!("{base}/api/findings?pack=ai-agentic"))
+        .header("Authorization", &auth)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert!(ai_findings.as_array().unwrap().is_empty());
+
+    let bad_pack = client
+        .get(format!("{base}/api/findings?pack=nonexistent"))
+        .header("Authorization", &auth)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(bad_pack.status(), StatusCode::BAD_REQUEST);
+
+    // CLI `vein findings --pack integrity --json` returns enriched findings.
+    let bin = env!("CARGO_BIN_EXE_vein");
+    let cli_out = Command::new(bin)
+        .args(["findings", "--pack", "integrity", "--json"])
+        .current_dir(dir.path())
+        .output()
+        .await
+        .unwrap();
+    assert!(
+        cli_out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&cli_out.stderr)
+    );
+    let cli_json: Value = serde_json::from_slice(&cli_out.stdout).unwrap();
+    assert!(
+        cli_json
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|f| f["rule_id"] == "mass-write" && f["pack"] == "integrity")
+    );
+
+    daemon.shutdown().await;
+}

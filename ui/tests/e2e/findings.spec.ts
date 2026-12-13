@@ -71,3 +71,60 @@ test('List drawer: Requests tab lists the scope requests; hostile route text sta
   await app.keyboard.press('Escape');
   await expect(drawer).toBeHidden();
 });
+
+test('Audit Pack filter chips show real counts, empty-filter state, and reset button', async ({ app }) => {
+  await pickScope(app, 'before-fix');
+  const bar = app.getByTestId('pack-filter-bar');
+  await expect(bar).toContainText('Semua (3)');
+  await expect(bar).toContainText('Security (');
+  await expect(bar).toContainText('Integrity (');
+  await expect(bar).toContainText('PG & ORM (');
+  await expect(bar).toContainText('Hygiene (');
+  await expect(bar).toContainText('AI Agentic (');
+
+  const zeroChip = bar.locator('button', { hasText: '(0)' }).first();
+  if ((await zeroChip.count()) > 0) {
+    await zeroChip.click();
+    await expect(app.getByTestId('findings-filter-empty')).toBeVisible();
+    await app.getByTestId('reset-findings-filter').click();
+    await expect(app.getByTestId('finding-group')).toHaveCount(3);
+  }
+});
+
+test('Standard tag badges render as plain text and appear in Copy for AI when present', async ({
+  app,
+  context,
+  dialogs
+}) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await app.route('**/api/findings*', async (route) => {
+    const res = await route.fetch();
+    const json = (await res.json()) as Array<Record<string, unknown>>;
+    const enriched = json.map((item) => {
+      if (item['rule_id'] === 'mass-write') {
+        return { ...item, pack: 'integrity', standards: ['OWASP API3:2023', 'CWE-89', '<img src=x onerror=alert(1)>'] };
+      }
+      return item;
+    });
+    await route.fulfill({ response: res, json: enriched });
+  });
+
+  await pickScope(app, 'before-fix');
+  const bar = app.getByTestId('pack-filter-bar');
+  await expect(bar).toContainText('Integrity (1)');
+  await expect(bar).toContainText('PG & ORM (2)');
+
+  await app.getByTestId('pack-chip-integrity').click();
+  await expect(app.getByTestId('finding-group')).toHaveCount(1);
+  await app.getByTestId('finding-row').first().click();
+
+  const badges = app.getByTestId('standard-badges');
+  await expect(badges).toContainText('OWASP API3:2023');
+  await expect(badges).toContainText('CWE-89');
+  await expect(badges).toContainText('<img src=x onerror=alert(1)>');
+  expect(dialogs).toEqual([]);
+
+  await app.getByRole('button', { name: 'Copy for AI' }).click();
+  const text = await app.evaluate(() => navigator.clipboard.readText());
+  expect(text).toContain('- Standards: OWASP API3:2023, CWE-89, <img src=x onerror=alert(1)>');
+});

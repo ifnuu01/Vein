@@ -1,4 +1,5 @@
 export type RuleClass = 'critical' | 'high' | 'performance';
+export type AuditPack = 'security' | 'integrity' | 'performance' | 'hygiene' | 'ai_agentic' | 'other';
 export type Attribution = 'exact' | 'likely' | 'ambiguous' | 'background';
 export type TxState = 'idle' | 'in_transaction' | 'failed';
 export type CaptureStatus = 'active' | 'stopped' | 'auto-stopped';
@@ -61,11 +62,21 @@ export interface EdgeAttributionMix {
   background: number;
 }
 
+export interface RuleMetaItem {
+  id: string;
+  class: RuleClass;
+  pack: AuditPack;
+  standards: string[];
+  default_enabled: boolean;
+}
+
 export interface Finding {
   id: string;
   capture_id: string | null;
   rule_id: string;
   class: RuleClass;
+  pack?: AuditPack;
+  standards?: string[];
   method: string;
   route: string;
   sql_fingerprint: string;

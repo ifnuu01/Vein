@@ -3,7 +3,16 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { CompareOutput, Finding } from '../api/types';
 import { compareKpis, deriveRouteVerdict } from './compare';
-import { countBySeverity, findingToAiMarkdown, groupFindingsByRoute } from './inbox';
+import {
+  AUDIT_PACK_META,
+  CORE_AUDIT_PACKS,
+  countByPack,
+  countBySeverity,
+  filterByPack,
+  findingPack,
+  findingToAiMarkdown,
+  groupFindingsByRoute
+} from './inbox';
 
 function live<T>(name: string): T {
   const url = new URL(`../../../tests/fixtures/live/${name}`, import.meta.url);
@@ -43,6 +52,66 @@ describe('inbox grouping (K7)', () => {
     expect(md).toContain(mw.sql_fingerprint);
     expect(md).toContain('"missing_where": true');
     expect(md).not.toMatch(/\d+%/);
+    expect(md).not.toContain('- Standards:');
+  });
+
+  it('AUDIT_PACK_META lists the 5 core packs in order with expected labels', () => {
+    expect(Object.keys(AUDIT_PACK_META)).toEqual([
+      'security',
+      'integrity',
+      'performance',
+      'hygiene',
+      'ai_agentic'
+    ]);
+    expect(CORE_AUDIT_PACKS.map((p) => AUDIT_PACK_META[p].label)).toEqual([
+      'Security',
+      'Integrity',
+      'PG & ORM',
+      'Hygiene',
+      'AI Agentic'
+    ]);
+  });
+
+  it('findingPack, countByPack and filterByPack compute exact counts with other fallback', () => {
+    const base = findings[0];
+    if (!base) throw new Error('seed lost findings');
+    const sec: Finding = { ...base, id: 'p1', pack: 'security' };
+    const perf: Finding = { ...base, id: 'p2', pack: 'performance' };
+    const ai: Finding = { ...base, id: 'p3', pack: 'ai_agentic' };
+    const legacy: Finding = { ...base, id: 'p4' };
+    const unknown = { ...base, id: 'p5', pack: 'legacy_unknown' } as unknown as Finding;
+
+    expect(findingPack(sec)).toBe('security');
+    expect(findingPack(legacy)).toBe('other');
+    expect(findingPack(unknown)).toBe('other');
+
+    const rows = [sec, perf, ai, legacy, unknown];
+    expect(countByPack(rows)).toEqual({
+      security: 1,
+      integrity: 0,
+      performance: 1,
+      hygiene: 0,
+      ai_agentic: 1,
+      other: 2
+    });
+    expect(filterByPack(rows, 'all')).toHaveLength(5);
+    expect(filterByPack(rows, 'security').map((r) => r.id)).toEqual(['p1']);
+    expect(filterByPack(rows, 'integrity')).toEqual([]);
+    expect(filterByPack(rows, 'other').map((r) => r.id)).toEqual(['p4', 'p5']);
+  });
+
+  it('Copy for AI includes Standards line when standards are non-empty', () => {
+    const base = findings[0];
+    if (!base) throw new Error('seed lost findings');
+    const withStandards: Finding = {
+      ...base,
+      standards: ['OWASP API3:2023', 'CWE-89']
+    };
+    const md = findingToAiMarkdown(withStandards);
+    expect(md).toContain('- Standards: OWASP API3:2023, CWE-89');
+
+    const emptyStandards: Finding = { ...base, standards: [] };
+    expect(findingToAiMarkdown(emptyStandards)).not.toContain('- Standards:');
   });
 });
 

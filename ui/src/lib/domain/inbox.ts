@@ -2,9 +2,29 @@
  * Findings inbox meaning (C2): grouping, ordering and the "Copy for AI" text.
  * Every number comes from the API row; nothing here estimates or rescales a value.
  */
-import type { Finding, RuleClass } from '../api/types';
+import type { AuditPack, Finding, RuleClass } from '../api/types';
 import { formatAttributionLabel } from './attribution';
 import { severityMeta, severityRank } from './severity';
+
+export type CoreAuditPack = Exclude<AuditPack, 'other'>;
+
+export const AUDIT_PACK_META: Record<CoreAuditPack, { label: string }> = {
+  security: { label: 'Security' },
+  integrity: { label: 'Integrity' },
+  performance: { label: 'PG & ORM' },
+  hygiene: { label: 'Hygiene' },
+  ai_agentic: { label: 'AI Agentic' }
+};
+
+export const CORE_AUDIT_PACKS: readonly CoreAuditPack[] = [
+  'security',
+  'integrity',
+  'performance',
+  'hygiene',
+  'ai_agentic'
+];
+
+const KNOWN_AUDIT_PACKS = new Set<string>([...CORE_AUDIT_PACKS, 'other']);
 
 export interface RouteGroup {
   /** `METHOD route` (K11). */
@@ -64,6 +84,31 @@ export function countBySeverity(findings: readonly Finding[]): Record<RuleClass,
   return out;
 }
 
+/** Audit pack for a finding, falling back to `'other'` when absent or unrecognized. */
+export function findingPack(f: Finding): AuditPack {
+  return f.pack && KNOWN_AUDIT_PACKS.has(f.pack) ? f.pack : 'other';
+}
+
+/** Counts per audit pack straight from the finding rows. */
+export function countByPack(findings: readonly Finding[]): Record<AuditPack, number> {
+  const out: Record<AuditPack, number> = {
+    security: 0,
+    integrity: 0,
+    performance: 0,
+    hygiene: 0,
+    ai_agentic: 0,
+    other: 0
+  };
+  for (const f of findings) out[findingPack(f)] += 1;
+  return out;
+}
+
+/** Filters findings by audit pack (`'all'` returns all rows). */
+export function filterByPack(findings: readonly Finding[], pack: 'all' | AuditPack): Finding[] {
+  if (pack === 'all') return [...findings];
+  return findings.filter((f) => findingPack(f) === pack);
+}
+
 /**
  * Markdown for `Copy for AI`: what, where, why and the fix exactly as the rule wrote them, the SQL
  * pattern, and the raw evidence JSON (already redacted by the daemon). No invented confidence.
@@ -76,14 +121,12 @@ export function findingToAiMarkdown(f: Finding): string {
     '',
     `- Occurrences: ${f.occurrences}`,
     `- Attribution: ${formatAttributionLabel(f.attribution)}`,
-    `- Capture: ${f.capture_id ?? 'rolling buffer (no capture)'}`,
-    '',
-    '### Why',
-    f.why,
-    '',
-    '### Recommended fix',
-    f.fix_direction
+    `- Capture: ${f.capture_id ?? 'rolling buffer (no capture)'}`
   ];
+  if (f.standards && f.standards.length > 0) {
+    lines.push(`- Standards: ${f.standards.join(', ')}`);
+  }
+  lines.push('', '### Why', f.why, '', '### Recommended fix', f.fix_direction);
   if (f.sql_fingerprint !== '') {
     lines.push('', '### SQL pattern', '```sql', f.sql_fingerprint, '```');
   }

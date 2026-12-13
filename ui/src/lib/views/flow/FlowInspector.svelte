@@ -9,6 +9,7 @@
     X
   } from 'lucide-svelte';
   import { apiClient } from '../../api/client';
+  import StandardBadges from '../../components/StandardBadges.svelte';
   import type {
     EnrichedQueryEvent,
     Finding,
@@ -342,6 +343,7 @@
                 <span class="code-font num-tabular text-[11px]" style="color: var(--muted-foreground);">{f.occurrences}x</span>
               </div>
               <div class="font-medium">{f.summary}</div>
+              <StandardBadges standards={f.standards} />
               {#if f.why}<p class="text-[11px]" style="color: var(--muted-foreground);">{f.why}</p>{/if}
               {#if f.fix_direction}<p class="text-[11px]" style="color: #10B981;">{f.fix_direction}</p>{/if}
             </div>

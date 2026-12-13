@@ -36,7 +36,7 @@ const FALLBACK_HTML: &str = r#"<!doctype html>
 <body>
   <h1>Vein daemon is running</h1>
   <p>Static UI bundle (<code>ui/dist</code>) is not built yet. Build the Svelte UI bundle in <code>ui/</code> or query API endpoints directly:</p>
-  <p><code>GET /api/status</code> · <code>GET /api/findings</code> · <code>GET /api/requests</code> · <code>GET /api/map</code> · <code>GET /api/captures</code> · <code>GET /api/flows</code> · <code>GET /api/ws</code></p>
+  <p><code>GET /api/status</code> · <code>GET /api/rules</code> · <code>GET /api/findings</code> · <code>GET /api/requests</code> · <code>GET /api/map</code> · <code>GET /api/captures</code> · <code>GET /api/flows</code> · <code>GET /api/ws</code></p>
 </body>
 </html>"#;
 
@@ -44,6 +44,7 @@ const FALLBACK_HTML: &str = r#"<!doctype html>
 pub(crate) fn ui_routes() -> Router<ApiState> {
     Router::new()
         .route("/api/ws", get(ws::handle_ws))
+        .route("/api/rules", get(routes::handle_list_rules))
         .route("/api/requests", get(routes::handle_list_requests))
         .route("/api/map", get(routes::handle_workspace_map))
         .route("/api/flows", get(routes::handle_list_flows))

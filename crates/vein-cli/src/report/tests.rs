@@ -103,4 +103,32 @@ fn compare_report_never_marks_before_only_resolved_and_requires_zero_issues_for_
     assert!(md.contains("## New regressions (1)"));
     assert!(md.contains("**Verdict:** not clean: 1 open, 1 not tested, 1 new."));
     assert!(md.contains("| p95 DB time | 147 ms | 17 ms |"));
+    assert!(md.contains("## Audit Pack Breakdown"));
+    assert!(md.contains("| Security | 1 | A01:2025, CWE-639, OWASP API1:2023 |"));
+    assert!(md.contains("| Integrity | 1 | ACID, PG MVCC |"));
+}
+
+#[test]
+fn single_capture_report_includes_audit_pack_breakdown() {
+    let cap = Capture {
+        id: "cap-s".to_owned(),
+        label: "single-run".to_owned(),
+        started_ts_ms: 100,
+        stopped_ts_ms: Some(200),
+        status: vein_core::event::CaptureStatus::Stopped,
+        timeout_s: 300,
+        pinned: false,
+    };
+    let findings = vec![mk_finding(
+        "mass-write",
+        RuleClass::Critical,
+        "DELETE",
+        "/api/cart",
+        "fp1",
+    )];
+    let md = render_single_capture_report_markdown(&cap, 1, &findings, None);
+    assert!(md.contains("# Vein capture report: `single-run` (`cap-s`)"));
+    assert!(md.contains("## Audit Pack Breakdown"));
+    assert!(md.contains("| Integrity | 1 | CWE-89, PG Safety |"));
+    assert!(md.contains("**Verdict:** not clean: 1 findings."));
 }
