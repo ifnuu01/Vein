@@ -108,154 +108,136 @@
   });
 </script>
 
-<div class="flex h-full min-w-0 flex-1 items-center gap-1">
+<div class="flex h-full min-w-0 items-center gap-0.5">
   {#if canScrollLeft}
     <button
       type="button"
       aria-label="Geser tab ke kiri"
       onclick={() => scrollByDelta(-180)}
-      class="inline-flex h-6 w-5 shrink-0 items-center justify-center rounded border transition-colors hover:bg-[var(--accent)]"
-      style="background-color: var(--background); border-color: var(--border); color: var(--muted-foreground);"
+      class="inline-flex h-6 w-5 shrink-0 items-center justify-center rounded-md transition-colors hover:bg-[var(--accent)]"
+      style="color: var(--muted-foreground);"
     >
       <ChevronLeft class="h-3.5 w-3.5" aria-hidden="true" />
     </button>
   {/if}
 
-  <div
-    bind:this={scrollerEl}
-    onscroll={updateScrollFlags}
-    class="no-scrollbar flex h-full min-w-0 flex-1 items-center gap-1 overflow-x-auto scroll-smooth"
-  >
-    {#each traces as t (t.key)}
-      {@const active = t.key === activeTabKey}
-      {@const isDuplicate = (duplicateEndpoints[t.endpoint] ?? 0) > 1}
-      {@const capLabel = captureBadgeFor(t.captureId)}
-      <div
-        data-testid="trace-tab"
-        data-work-tab-key={t.key}
-        class="relative flex h-7 max-w-[232px] shrink-0 items-center gap-1.5 rounded-md border px-2 text-xs transition-colors"
-        style:background-color={active ? 'var(--accent)' : 'var(--background)'}
-        style:border-color={active ? 'rgba(234, 75, 62, 0.55)' : 'var(--border)'}
-        style:color={active ? 'var(--foreground)' : 'var(--muted-foreground)'}
-      >
-        <button
-          type="button"
-          class="flex min-w-0 items-center gap-1.5 text-left"
-          aria-current={active ? 'page' : undefined}
-          title="{t.endpoint} ({capLabel})"
-          onclick={() => nav.select(t.key)}
+  {#if totalOpenTabs > 0}
+    <div
+      bind:this={scrollerEl}
+      onscroll={updateScrollFlags}
+      class="no-scrollbar flex h-full min-w-0 items-center gap-0.5 overflow-x-auto scroll-smooth"
+    >
+      {#each traces as t (t.key)}
+        {@const active = t.key === activeTabKey}
+        {@const isDuplicate = (duplicateEndpoints[t.endpoint] ?? 0) > 1}
+        {@const capLabel = captureBadgeFor(t.captureId)}
+        <div
+          data-testid="trace-tab"
+          data-work-tab-key={t.key}
+          class="group flex h-7 max-w-[232px] shrink-0 items-center gap-1 rounded-md px-2 text-xs transition-colors hover:bg-[var(--accent)]/60"
+          style:background-color={active ? 'var(--accent)' : 'transparent'}
+          style:color={active ? 'var(--foreground)' : 'var(--muted-foreground)'}
         >
-          <span
-            class="code-font shrink-0 rounded px-1 py-0.5 text-[9.5px] font-semibold uppercase leading-none"
-            style:color={methodColor(t.method)}
-            style:background-color="color-mix(in srgb, {methodColor(t.method)} 15%, transparent)"
-          >
-            {t.method}
-          </span>
-          <span class="code-font truncate text-[11.5px] font-medium">
-            {t.route}
-          </span>
-          {#if isDuplicate}
-            <span
-              class="shrink-0 max-w-[66px] truncate rounded px-1 py-0.5 text-[9.5px] font-medium"
-              style="background-color: var(--card); color: var(--muted-foreground);"
-            >
-              {capLabel}
-            </span>
-          {/if}
-        </button>
-
-        <button
-          type="button"
-          aria-label="Close trace tab"
-          onclick={() => nav.closeTrace(t.key)}
-          class="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded transition-colors hover:bg-[var(--card)] hover:text-[var(--foreground)]"
-          style="color: var(--muted-foreground);"
-        >
-          <X class="h-3 w-3" aria-hidden="true" />
-        </button>
-
-        {#if active}
-          <span
-            class="pointer-events-none absolute right-1.5 bottom-0 left-1.5 h-0.5 rounded-full"
-            style="background-color: var(--vein-primary);"
-          ></span>
-        {/if}
-      </div>
-    {/each}
-
-    {#each flows as f (f.key)}
-      {@const active = f.key === activeTabKey}
-      <div
-        data-testid="flow-tab"
-        data-work-tab-key={f.key}
-        data-recording={f.recording ? 'true' : 'false'}
-        class="relative flex h-7 max-w-[196px] shrink-0 items-center gap-1.5 rounded-md border px-2 text-xs transition-colors"
-        style:background-color={active ? 'var(--accent)' : 'var(--background)'}
-        style:border-color={f.recording
-          ? 'rgba(239, 68, 68, 0.6)'
-          : active
-            ? 'rgba(234, 75, 62, 0.55)'
-            : 'var(--border)'}
-        style:color={active ? 'var(--foreground)' : 'var(--muted-foreground)'}
-      >
-        <button
-          type="button"
-          class="flex min-w-0 items-center gap-1.5 text-left"
-          aria-current={active ? 'page' : undefined}
-          title={f.title}
-          onclick={() => nav.select(f.key)}
-        >
-          {#if f.recording}
-            <span
-              class="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full"
-              style="background-color: var(--vein-critical);"
-            ></span>
-          {:else}
-            <GitBranch
-              class="h-3 w-3 shrink-0"
-              style="color: {active ? '#EA4B3E' : 'var(--muted-foreground)'};"
-              aria-hidden="true"
-            />
-          {/if}
-          <span class="truncate text-[11.5px] font-medium">{f.title}</span>
-        </button>
-
-        {#if !f.recording}
           <button
             type="button"
-            aria-label="Close flow tab"
-            onclick={() => nav.closeFlow(f.key)}
-            class="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded transition-colors hover:bg-[var(--card)] hover:text-[var(--foreground)]"
+            class="flex min-w-0 items-center gap-1.5 text-left"
+            aria-current={active ? 'page' : undefined}
+            title="{t.endpoint} ({capLabel})"
+            onclick={() => nav.select(t.key)}
+          >
+            <span
+              class="code-font shrink-0 rounded px-1 py-0.5 text-[9.5px] font-semibold uppercase leading-none"
+              style:color={methodColor(t.method)}
+              style:background-color="color-mix(in srgb, {methodColor(t.method)} 15%, transparent)"
+            >
+              {t.method}
+            </span>
+            <span class="code-font truncate text-[11.5px] font-medium">
+              {t.route}
+            </span>
+            {#if isDuplicate}
+              <span
+                class="shrink-0 max-w-[66px] truncate rounded px-1 py-0.5 text-[9.5px] font-medium"
+                style="background-color: var(--background); color: var(--muted-foreground);"
+              >
+                {capLabel}
+              </span>
+            {/if}
+          </button>
+
+          <button
+            type="button"
+            aria-label="Close trace tab"
+            onclick={() => nav.closeTrace(t.key)}
+            class="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded transition-colors hover:bg-[var(--background)] hover:text-[var(--foreground)]"
             style="color: var(--muted-foreground);"
           >
             <X class="h-3 w-3" aria-hidden="true" />
           </button>
-        {/if}
+        </div>
+      {/each}
 
-        {#if active}
-          <span
-            class="pointer-events-none absolute right-1.5 bottom-0 left-1.5 h-0.5 rounded-full"
-            style="background-color: var(--vein-primary);"
-          ></span>
-        {/if}
-      </div>
-    {/each}
-  </div>
+      {#each flows as f (f.key)}
+        {@const active = f.key === activeTabKey}
+        <div
+          data-testid="flow-tab"
+          data-work-tab-key={f.key}
+          data-recording={f.recording ? 'true' : 'false'}
+          class="group flex h-7 max-w-[196px] shrink-0 items-center gap-1 rounded-md px-2 text-xs transition-colors hover:bg-[var(--accent)]/60"
+          style:background-color={active ? 'var(--accent)' : 'transparent'}
+          style:color={active ? 'var(--foreground)' : 'var(--muted-foreground)'}
+        >
+          <button
+            type="button"
+            class="flex min-w-0 items-center gap-1.5 text-left"
+            aria-current={active ? 'page' : undefined}
+            title={f.title}
+            onclick={() => nav.select(f.key)}
+          >
+            {#if f.recording}
+              <span
+                class="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full"
+                style="background-color: var(--vein-critical);"
+              ></span>
+            {:else}
+              <GitBranch
+                class="h-3.5 w-3.5 shrink-0"
+                style="color: {active ? '#EA4B3E' : 'var(--muted-foreground)'};"
+                aria-hidden="true"
+              />
+            {/if}
+            <span class="truncate text-[11.5px] font-medium">{f.title}</span>
+          </button>
+
+          {#if !f.recording}
+            <button
+              type="button"
+              aria-label="Close flow tab"
+              onclick={() => nav.closeFlow(f.key)}
+              class="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded transition-colors hover:bg-[var(--background)] hover:text-[var(--foreground)]"
+              style="color: var(--muted-foreground);"
+            >
+              <X class="h-3 w-3" aria-hidden="true" />
+            </button>
+          {/if}
+        </div>
+      {/each}
+    </div>
+  {/if}
 
   {#if canScrollRight}
     <button
       type="button"
       aria-label="Geser tab ke kanan"
       onclick={() => scrollByDelta(180)}
-      class="inline-flex h-6 w-5 shrink-0 items-center justify-center rounded border transition-colors hover:bg-[var(--accent)]"
-      style="background-color: var(--background); border-color: var(--border); color: var(--muted-foreground);"
+      class="inline-flex h-6 w-5 shrink-0 items-center justify-center rounded-md transition-colors hover:bg-[var(--accent)]"
+      style="color: var(--muted-foreground);"
     >
       <ChevronRight class="h-3.5 w-3.5" aria-hidden="true" />
     </button>
   {/if}
 
-  <div class="flex h-full shrink-0 items-center gap-1">
+  <div class="flex h-full shrink-0 items-center gap-0.5">
     <FlowMenu {nav} />
 
     {#if totalOpenTabs >= 2}
@@ -268,14 +250,14 @@
           aria-label="Semua tab terbuka ({totalOpenTabs})"
           title="Daftar tab terbuka ({totalOpenTabs})"
           onclick={() => (switcherOpen = !switcherOpen)}
-          class="inline-flex h-6 items-center gap-1 rounded border px-1.5 text-[11px] font-medium transition-colors hover:bg-[var(--accent)]"
+          class="inline-flex h-7 items-center gap-1 rounded-md px-1.5 text-[11px] font-medium transition-colors hover:bg-[var(--accent)]"
           style="background-color: {switcherOpen
             ? 'var(--accent)'
-            : 'var(--background)'}; border-color: var(--border); color: var(--foreground);"
+            : 'transparent'}; color: var(--muted-foreground);"
         >
-          <Layers class="h-3 w-3 shrink-0" style="color: var(--muted-foreground);" aria-hidden="true" />
+          <Layers class="h-3 w-3 shrink-0" aria-hidden="true" />
           <span class="code-font num-tabular">{totalOpenTabs}</span>
-          <ChevronDown class="h-3 w-3 shrink-0" style="color: var(--muted-foreground);" aria-hidden="true" />
+          <ChevronDown class="h-3 w-3 shrink-0" aria-hidden="true" />
         </button>
 
         {#if switcherOpen}
