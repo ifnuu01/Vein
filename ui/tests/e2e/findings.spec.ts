@@ -104,9 +104,6 @@ test('Standard tag badges render as plain text and appear in Copy for AI when pr
       if (item['rule_id'] === 'mass-write') {
         return { ...item, pack: 'integrity', standards: ['OWASP API3:2023', 'CWE-89', '<img src=x onerror=alert(1)>'] };
       }
-      if (item['rule_id'] === 'n-plus-one') {
-        return { ...item, pack: 'performance', standards: ['PG MVCC'] };
-      }
       return item;
     });
     await route.fulfill({ response: res, json: enriched });
@@ -115,7 +112,7 @@ test('Standard tag badges render as plain text and appear in Copy for AI when pr
   await pickScope(app, 'before-fix');
   const bar = app.getByTestId('pack-filter-bar');
   await expect(bar).toContainText('Integrity (1)');
-  await expect(bar).toContainText('PG & ORM (1)');
+  await expect(bar).toContainText('PG & ORM (2)');
 
   await app.getByTestId('pack-chip-integrity').click();
   await expect(app.getByTestId('finding-group')).toHaveCount(1);

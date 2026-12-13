@@ -8,11 +8,13 @@ use axum::http::{HeaderValue, StatusCode, header::CONTENT_TYPE};
 use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use std::collections::{BTreeSet, HashMap};
 use std::fmt::Write as _;
 use std::path::Path;
 use std::sync::Arc;
 use vein_core::compare::{CompareOutput, FindingDiffItem, compare_captures};
 use vein_core::event::{Capture, Finding};
+use vein_core::rules::{AuditPack, rule_meta};
 use vein_store::{RequestListQuery, SqliteStore, Store};
 
 const MAX_MERMAID_STEPS: usize = 30;
@@ -309,6 +311,14 @@ pub fn render_compare_report_markdown(diff: &CompareOutput, mermaid: Option<&str
         out.push('\n');
     }
 
+    append_audit_pack_breakdown(
+        &mut out,
+        diff.findings_open
+            .iter()
+            .chain(diff.findings_new.iter())
+            .map(|item| item.rule_id.as_str()),
+    );
+
     if let Some(m) = mermaid {
         let _ = writeln!(out, "## Flow sequence\n\n{m}\n");
     }
@@ -362,6 +372,8 @@ pub fn render_single_capture_report_markdown(
         out.push('\n');
     }
 
+    append_audit_pack_breakdown(&mut out, findings.iter().map(|f| f.rule_id.as_str()));
+
     if let Some(m) = mermaid {
         let _ = writeln!(out, "## Flow sequence\n\n{m}\n");
     }
@@ -372,6 +384,44 @@ pub fn render_single_capture_report_markdown(
         let _ = writeln!(out, "**Verdict:** not clean: {} findings.", findings.len());
     }
     out
+}
+
+fn append_audit_pack_breakdown<'a>(out: &mut String, rule_ids: impl IntoIterator<Item = &'a str>) {
+    const PACKS: [AuditPack; 5] = [
+        AuditPack::Security,
+        AuditPack::Integrity,
+        AuditPack::Performance,
+        AuditPack::Hygiene,
+        AuditPack::AiAgentic,
+    ];
+    let mut counts: HashMap<&'static str, usize> = HashMap::new();
+    let mut standards: HashMap<&'static str, BTreeSet<&'static str>> = HashMap::new();
+
+    for id in rule_ids {
+        let Some(meta) = rule_meta(id) else {
+            continue;
+        };
+        let key = meta.pack.as_str();
+        *counts.entry(key).or_insert(0) += 1;
+        standards.entry(key).or_default().extend(meta.standards);
+    }
+
+    out.push_str("## Audit Pack Breakdown\n\n");
+    out.push_str("| Pack | Findings | Standards Impacted |\n");
+    out.push_str("| :--- | ---: | :--- |\n");
+    for pack in PACKS {
+        let key = pack.as_str();
+        let count = counts.get(key).copied().unwrap_or(0);
+        let tags = standards
+            .get(key)
+            .filter(|set| !set.is_empty())
+            .map_or_else(
+                || "–".to_owned(),
+                |set| set.iter().copied().collect::<Vec<_>>().join(", "),
+            );
+        let _ = writeln!(out, "| {} | {count} | {tags} |", pack.label());
+    }
+    out.push('\n');
 }
 
 fn append_diff_section(out: &mut String, title: &str, items: &[FindingDiffItem]) {
