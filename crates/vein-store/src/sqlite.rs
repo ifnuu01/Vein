@@ -389,6 +389,14 @@ impl Store for SqliteStore {
         captures::capture_summary(&conn, capture_id)
     }
 
+    fn capture_counts(
+        &self,
+        capture_ids: &[String],
+    ) -> Result<std::collections::HashMap<String, crate::CaptureCounts>, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
+        captures::capture_counts(&conn, capture_ids)
+    }
+
     fn load_capture_snapshot(
         &self,
         capture_id: &str,

@@ -54,8 +54,8 @@ impl Workspace {
         start_dir: &Path,
         home_dir: Option<&Path>,
     ) -> Result<Self, WorkspaceError> {
-        // 1. Existing `.vein/` in `start_dir` or any ancestor.
-        if let Some(existing_vein) = find_ancestor_entry(start_dir, ".vein", true) {
+        // 1. Existing `.vein/` in `start_dir` or any ancestor (skipping global `~/.vein`).
+        if let Some(existing_vein) = find_ancestor_workspace_vein(start_dir, home_dir) {
             let root = existing_vein
                 .parent()
                 .map_or_else(|| start_dir.to_path_buf(), Path::to_path_buf);
@@ -89,7 +89,18 @@ impl Workspace {
     /// Finds an existing `.vein/` directory without creating one on disk.
     #[must_use]
     pub fn find_existing(start_dir: &Path) -> Option<PathBuf> {
-        find_ancestor_entry(start_dir, ".vein", true)
+        if let Some(vein_dir) = find_ancestor_workspace_vein(start_dir, None) {
+            return Some(vein_dir);
+        }
+        if find_ancestor_entry(start_dir, ".git", false).is_none()
+            && let Some(home) = dirs::home_dir()
+        {
+            let home_vein = home.join(".vein");
+            if home_vein.join("daemon.json").is_file() {
+                return Some(home_vein);
+            }
+        }
+        None
     }
 
     /// Loads `vein.yml` / `vein.yaml` from a workspace root if present.
@@ -138,6 +149,25 @@ pub fn default_global_vein_dir() -> Result<PathBuf, WorkspaceError> {
         ),
     })?;
     Ok(home.join(".vein"))
+}
+
+fn is_global_home_dir(dir: &Path, explicit_home: Option<&Path>) -> bool {
+    explicit_home == Some(dir) || dirs::home_dir().as_deref() == Some(dir)
+}
+
+fn find_ancestor_workspace_vein(start_dir: &Path, explicit_home: Option<&Path>) -> Option<PathBuf> {
+    let mut current = Some(start_dir);
+    while let Some(dir) = current {
+        // `~/.vein` also stores the shared global CA; never let it hijack nested workspaces.
+        if dir == start_dir || !is_global_home_dir(dir, explicit_home) {
+            let candidate = dir.join(".vein");
+            if candidate.is_dir() {
+                return Some(candidate);
+            }
+        }
+        current = dir.parent();
+    }
+    None
 }
 
 fn find_ancestor_entry(start_dir: &Path, name: &str, must_be_dir: bool) -> Option<PathBuf> {
@@ -332,5 +362,26 @@ mod tests {
         let ws = Workspace::discover_or_init_with_home(dir.path(), Some(home.path())).unwrap();
         assert_eq!(ws.vein_dir, home.path().join(".vein"));
         assert!(ws.vein_dir.join(".gitignore").is_file());
+    }
+
+    #[test]
+    fn ignores_home_global_vein_dir_when_discovering_nested_git_repo_or_cwd() {
+        let home = tempdir().unwrap();
+        fs::create_dir_all(home.path().join(".vein")).unwrap();
+        fs::write(home.path().join(".vein").join("ca.pem"), "dummy-ca").unwrap();
+
+        let repo = home.path().join("projects").join("demo");
+        let nested = repo.join("src");
+        fs::create_dir_all(repo.join(".git")).unwrap();
+        fs::create_dir_all(&nested).unwrap();
+
+        let repo_ws = Workspace::discover_or_init_with_home(&nested, Some(home.path())).unwrap();
+        assert_eq!(repo_ws.vein_dir, repo.join(".vein"));
+
+        let standalone = home.path().join("scratch").join("api");
+        fs::create_dir_all(&standalone).unwrap();
+        let standalone_ws =
+            Workspace::discover_or_init_with_home(&standalone, Some(home.path())).unwrap();
+        assert_eq!(standalone_ws.vein_dir, standalone.join(".vein"));
     }
 }

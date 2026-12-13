@@ -63,14 +63,20 @@ pub struct DiscoveredWorkspace {
 /// Walks up from `start_dir` for `.vein/` or `.git` to identify the workspace root.
 #[must_use]
 pub fn discover_workspace_root(start_dir: &Path) -> DiscoveredWorkspace {
-    if let Some(vein_dir) = find_ancestor_entry(start_dir, ".vein", true) {
-        let root = vein_dir
-            .parent()
-            .map_or_else(|| start_dir.to_path_buf(), Path::to_path_buf);
-        return DiscoveredWorkspace {
-            daemon_json_path: vein_dir.join("daemon.json"),
-            workspace_root: root,
-        };
+    let home = os_home_dir();
+    let mut current = Some(start_dir);
+    while let Some(dir) = current {
+        // Skip `~/.vein` (used by the global CA) unless `start_dir` is the home directory itself.
+        if dir == start_dir || home.as_deref() != Some(dir) {
+            let vein_dir = dir.join(".vein");
+            if vein_dir.is_dir() {
+                return DiscoveredWorkspace {
+                    daemon_json_path: vein_dir.join("daemon.json"),
+                    workspace_root: dir.to_path_buf(),
+                };
+            }
+        }
+        current = dir.parent();
     }
 
     if let Some(git_entry) = find_ancestor_entry(start_dir, ".git", false) {
@@ -321,6 +327,16 @@ async fn write_json_line<W: AsyncWrite + Unpin>(
     line.push('\n');
     writer.write_all(line.as_bytes()).await?;
     writer.flush().await
+}
+
+fn os_home_dir() -> Option<PathBuf> {
+    #[cfg(windows)]
+    let key = "USERPROFILE";
+    #[cfg(not(windows))]
+    let key = "HOME";
+    std::env::var_os(key)
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
 }
 
 fn find_ancestor_entry(start_dir: &Path, name: &str, must_be_dir: bool) -> Option<PathBuf> {

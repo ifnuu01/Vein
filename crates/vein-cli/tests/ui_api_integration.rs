@@ -227,7 +227,11 @@ async fn ui_auth_dual_workspace_cookies_csp_and_path_traversal_work() {
         .to_owned();
     assert!(cookie_a.starts_with(&format!("vein_{}=", daemon_a.info.workspace_id)));
     let body_a = login_a.text().await.unwrap();
-    assert!(body_a.contains("Vein daemon is running"));
+    // Embedded Svelte bundle when `ui/dist` was built, plain fallback page otherwise (07b-1).
+    assert!(
+        body_a.contains("<div id=\"app\">") || body_a.contains("Vein daemon is running"),
+        "unexpected index body: {body_a}"
+    );
 
     let login_b = client
         .get(format!(
@@ -408,6 +412,39 @@ async fn ui_api_ws_flows_capture_lifecycle_and_report_end_to_end() {
         .unwrap();
     let flow_id = stop_resp["flow_id"].as_str().unwrap().to_owned();
     assert!(!flow_id.is_empty());
+
+    // 07b-2 C0: the stored flow uses the shared step rule (lanes + request ids), and the capture
+    // list carries its totals.
+    let created_flow: Value = client
+        .get(format!("{base}/api/flows/{flow_id}"))
+        .header("Authorization", &auth)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let lane = &created_flow["steps"][0]["lanes"][0];
+    assert_eq!(lane["endpoint"], "GET /api/products");
+    assert_eq!(lane["request_ids"], json!(["req-clean"]));
+    assert_eq!(created_flow["steps"][0]["start_ts_ms"], t0);
+    let caps: Value = client
+        .get(format!("{base}/api/captures"))
+        .header("Authorization", &auth)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let listed = caps
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["id"] == cap_before.as_str())
+        .expect("stopped capture is listed");
+    assert_eq!(listed["request_count"], 1);
+    assert_eq!(listed["findings_count"], 0);
 
     // Query /api/requests, /api/requests/{id}, and /api/map
     let reqs_page: Value = client

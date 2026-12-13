@@ -280,3 +280,50 @@ fn requests_page_map_and_ui_detail_support_filters_pagination_and_topology() {
             .any(|e| e.kind == MapEdgeKind::EndpointTable && e.from == "POST /api/orders")
     );
 }
+
+#[test]
+fn capture_counts_groups_requests_and_findings_per_capture_in_one_pass() {
+    let store = SqliteStore::open_in_memory().unwrap();
+    for (i, cap) in ["cap-a", "cap-a", "cap-a", "cap-b"].iter().enumerate() {
+        let ts = 1_000 + i64::try_from(i).unwrap() * 100;
+        let evt = redact_http_event(
+            mk_http(&format!("r{i}"), Some(cap), "GET", "/x", ts),
+            64 * 1024,
+        );
+        store.insert_request(&evt).unwrap();
+    }
+    let rolling = redact_http_event(mk_http("r-roll", None, "GET", "/x", 5_000), 64 * 1024);
+    store.insert_request(&rolling).unwrap();
+    let finding = |id: &str, cap: &str, route: &str| vein_core::event::Finding {
+        id: id.to_owned(),
+        capture_id: Some(cap.to_owned()),
+        rule_id: "n-plus-one".to_owned(),
+        class: vein_core::event::RuleClass::Performance,
+        method: "GET".to_owned(),
+        route: route.to_owned(),
+        sql_fingerprint: format!("fp-{id}"),
+        attribution: Some(Attribution::Exact),
+        summary: "s".to_owned(),
+        why: "w".to_owned(),
+        fix_direction: "f".to_owned(),
+        evidence: serde_json::json!({}),
+        occurrences: 3,
+        first_seen_ts_ms: 1_000,
+        last_seen_ts_ms: 1_000,
+    };
+    store.upsert_finding(&finding("f1", "cap-a", "/x")).unwrap();
+    store.upsert_finding(&finding("f2", "cap-a", "/y")).unwrap();
+
+    let ids = vec![
+        "cap-a".to_owned(),
+        "cap-b".to_owned(),
+        "cap-empty".to_owned(),
+    ];
+    let counts = store.capture_counts(&ids).unwrap();
+    assert_eq!(counts["cap-a"].request_count, 3);
+    assert_eq!(counts["cap-a"].findings_count, 2, "rows, not occurrences");
+    assert_eq!(counts["cap-b"].request_count, 1);
+    assert_eq!(counts["cap-b"].findings_count, 0);
+    assert!(!counts.contains_key("cap-empty"));
+    assert!(store.capture_counts(&[]).unwrap().is_empty());
+}

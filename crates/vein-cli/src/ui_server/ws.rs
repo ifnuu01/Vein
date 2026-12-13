@@ -6,7 +6,9 @@ use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::response::Response;
 use chrono::Utc;
 use serde::Serialize;
-use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 use tokio::sync::broadcast;
 use tokio::sync::broadcast::error::RecvError;
 use vein_core::event::RuleClass;
@@ -82,6 +84,8 @@ pub struct UiBroadcaster {
     tx: broadcast::Sender<UiEvent>,
     last_query_emit_ms: AtomicI64,
     pending_unattributed: AtomicU64,
+    pending_capture_id: Mutex<Option<String>>,
+    flush_scheduled: AtomicBool,
 }
 
 impl Default for UiBroadcaster {
@@ -98,6 +102,8 @@ impl UiBroadcaster {
             tx,
             last_query_emit_ms: AtomicI64::new(0),
             pending_unattributed: AtomicU64::new(0),
+            pending_capture_id: Mutex::new(None),
+            flush_scheduled: AtomicBool::new(false),
         }
     }
 
@@ -112,22 +118,73 @@ impl UiBroadcaster {
         self.tx.subscribe()
     }
 
-    /// Accumulates unattributed query ingest notifications, emitting at most once per 100 ms (10/s).
-    pub fn record_query_ingested(&self, capture_id: Option<String>, now_ms: i64) {
-        let count = self.pending_unattributed.fetch_add(1, Ordering::Relaxed) + 1;
+    /// Flushes any throttled `QueryIngested` count accumulated within the 100 ms window.
+    pub fn flush_pending_queries(&self) {
+        self.flush_scheduled.store(false, Ordering::Release);
+        let drained = self.pending_unattributed.swap(0, Ordering::AcqRel);
+        if drained == 0 {
+            return;
+        }
+        let now_ms = Utc::now().timestamp_millis();
+        self.last_query_emit_ms.store(now_ms, Ordering::Relaxed);
+        let capture_id = self
+            .pending_capture_id
+            .lock()
+            .ok()
+            .and_then(|mut guard| guard.take());
+        self.emit(UiEvent::QueryIngested {
+            ts_ms: now_ms,
+            capture_id,
+            count_unattributed: drained,
+        });
+    }
+
+    /// Accumulates unattributed query ingest notifications, emitting at most once per 100 ms (10/s)
+    /// and scheduling a trailing timer flush so bursts never drop their final counts.
+    pub fn record_query_ingested(self: &Arc<Self>, capture_id: Option<String>, now_ms: i64) {
+        if let Ok(mut guard) = self.pending_capture_id.lock() {
+            *guard = capture_id;
+        }
+        self.pending_unattributed.fetch_add(1, Ordering::AcqRel);
+
         let last = self.last_query_emit_ms.load(Ordering::Relaxed);
-        if now_ms.saturating_sub(last) >= QUERY_THROTTLE_MS
+        let elapsed = now_ms.saturating_sub(last);
+        if elapsed >= QUERY_THROTTLE_MS
             && self
                 .last_query_emit_ms
                 .compare_exchange(last, now_ms, Ordering::Relaxed, Ordering::Relaxed)
                 .is_ok()
         {
-            let drained = self.pending_unattributed.swap(0, Ordering::Relaxed);
-            self.emit(UiEvent::QueryIngested {
-                ts_ms: now_ms.max(Utc::now().timestamp_millis()),
-                capture_id,
-                count_unattributed: drained.max(count),
-            });
+            let drained = self.pending_unattributed.swap(0, Ordering::AcqRel);
+            if drained > 0 {
+                let cap = self
+                    .pending_capture_id
+                    .lock()
+                    .ok()
+                    .and_then(|mut guard| guard.take());
+                self.emit(UiEvent::QueryIngested {
+                    ts_ms: now_ms.max(Utc::now().timestamp_millis()),
+                    capture_id: cap,
+                    count_unattributed: drained,
+                });
+            }
+            return;
+        }
+
+        if !self.flush_scheduled.swap(true, Ordering::AcqRel) {
+            if let Ok(handle) = tokio::runtime::Handle::try_current() {
+                let remaining = (QUERY_THROTTLE_MS - elapsed).clamp(1, QUERY_THROTTLE_MS);
+                let delay_ms = u64::try_from(remaining).unwrap_or(100);
+                let weak = Arc::downgrade(self);
+                handle.spawn(async move {
+                    tokio::time::sleep(Duration::from_millis(delay_ms)).await;
+                    if let Some(this) = weak.upgrade() {
+                        this.flush_pending_queries();
+                    }
+                });
+            } else {
+                self.flush_scheduled.store(false, Ordering::Release);
+            }
         }
     }
 }
@@ -170,5 +227,49 @@ async fn serve_ws(mut socket: WebSocket, state: ApiState) {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn throttled_query_ingested_flushes_trailing_count() {
+        let broadcaster = Arc::new(UiBroadcaster::new());
+        let mut rx = broadcaster.subscribe();
+        let base_ms = Utc::now().timestamp_millis();
+
+        broadcaster.record_query_ingested(Some("cap-1".to_owned()), base_ms);
+        broadcaster.record_query_ingested(Some("cap-1".to_owned()), base_ms + 10);
+        broadcaster.record_query_ingested(Some("cap-1".to_owned()), base_ms + 20);
+
+        let first = tokio::time::timeout(Duration::from_secs(1), rx.recv())
+            .await
+            .expect("first event")
+            .expect("recv first");
+        let UiEvent::QueryIngested {
+            count_unattributed: first_count,
+            ..
+        } = first
+        else {
+            panic!("expected QueryIngested");
+        };
+        assert_eq!(first_count, 1);
+
+        let trailing = tokio::time::timeout(Duration::from_secs(1), rx.recv())
+            .await
+            .expect("trailing flush")
+            .expect("recv trailing");
+        let UiEvent::QueryIngested {
+            count_unattributed: trailing_count,
+            capture_id,
+            ..
+        } = trailing
+        else {
+            panic!("expected trailing QueryIngested");
+        };
+        assert_eq!(trailing_count, 2);
+        assert_eq!(capture_id.as_deref(), Some("cap-1"));
     }
 }

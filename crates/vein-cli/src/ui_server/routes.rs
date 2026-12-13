@@ -1,6 +1,7 @@
 //! HTTP handlers for `/api/requests`, `/api/map`, `/api/flows`, and `PATCH`/`DELETE /api/captures/{id}`.
 
 use crate::daemon::ApiState;
+use crate::ui_server::flow_steps::{StepInput, group_steps};
 use crate::ui_server::ws::UiEvent;
 use axum::Json;
 use axum::extract::{Path as AxumPath, Query, State};
@@ -9,7 +10,6 @@ use axum::response::{IntoResponse, Response};
 use chrono::Utc;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::collections::BTreeSet;
 use std::sync::Arc;
 use vein_core::event::{Attribution, format_endpoint};
 use vein_store::{
@@ -306,52 +306,42 @@ pub(crate) async fn handle_get_ui_request_detail(state: &ApiState, request_id: &
     }
 }
 
-/// Builds a [`feature_flows`] row synchronously from a stopped capture's chronological requests.
+const FLOW_PAGE_LIMIT: usize = 500;
+
+/// Builds a [`feature_flows`] row synchronously from all of a stopped capture's requests, grouped
+/// into steps by [`group_steps`] (the same rule as the UI live reducer).
 pub(crate) fn create_flow_from_capture_sync(
     store: &dyn Store,
     capture_id: &str,
     label: &str,
 ) -> Result<Option<String>, StoreError> {
-    let page = store.list_requests_page(&RequestListQuery {
-        capture_id: Some(capture_id.to_owned()),
-        include_noise: false,
-        limit: Some(500),
-        ..RequestListQuery::default()
-    })?;
-
-    if page.items.is_empty() {
-        return Ok(None);
-    }
-
-    let mut items = page.items;
-    items.reverse();
-
-    let mut seen_steps: Vec<(String, String, u64)> = Vec::new();
-    let mut _seen_endpoints: BTreeSet<String> = BTreeSet::new();
-    for item in &items {
-        if let Some(last) = seen_steps.last_mut()
-            && last.0 == item.method
-            && last.1 == item.normalized_route
-        {
-            last.2 = last.2.saturating_add(1);
-        } else {
-            seen_steps.push((item.method.clone(), item.normalized_route.clone(), 1));
-            _seen_endpoints.insert(item.endpoint.clone());
+    let mut inputs: Vec<StepInput> = Vec::new();
+    let mut cursor: Option<String> = None;
+    loop {
+        let page = store.list_requests_page(&RequestListQuery {
+            capture_id: Some(capture_id.to_owned()),
+            include_noise: false,
+            limit: Some(FLOW_PAGE_LIMIT),
+            cursor: cursor.take(),
+            ..RequestListQuery::default()
+        })?;
+        inputs.extend(page.items.into_iter().map(|item| StepInput {
+            id: item.id,
+            method: item.method,
+            normalized_route: item.normalized_route,
+            start_ts_ms: item.start_ts_ms,
+            end_ts_ms: item.end_ts_ms,
+        }));
+        match page.next_cursor {
+            Some(next) => cursor = Some(next),
+            None => break,
         }
     }
 
-    let steps: Vec<Value> = seen_steps
-        .into_iter()
-        .enumerate()
-        .map(|(idx, (method, normalized_route, hit_count))| {
-            json!({
-                "order": idx + 1,
-                "method": method,
-                "normalized_route": normalized_route,
-                "hit_count": hit_count,
-            })
-        })
-        .collect();
+    if inputs.is_empty() {
+        return Ok(None);
+    }
+    let steps = group_steps(&inputs);
 
     let now_ms = Utc::now().timestamp_millis();
     let flow_id = format!("flow_{capture_id}");
