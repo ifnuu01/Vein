@@ -1024,3 +1024,176 @@ async fn catalog_json_and_openapi_endpoints_return_structured_payloads() {
 
     daemon.shutdown().await;
 }
+
+#[tokio::test]
+async fn otlp_export_and_html_report_endpoints_and_cli_work() {
+    let dir = tempdir().unwrap();
+    let (daemon, _g) = spin_up_daemon(dir.path()).await;
+    let base = format!("http://127.0.0.1:{}", daemon.info.ports.ui);
+    let auth = format!("Bearer {}", daemon.info.token);
+    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+
+    // 1. Unauthenticated /api/export/otlp is rejected (401).
+    let unauth_otlp = client
+        .get(format!("{base}/api/export/otlp?capture_id=cap-missing"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(unauth_otlp.status(), StatusCode::UNAUTHORIZED);
+
+    // 2. Start capture with XSS payload in label and ingest HTTP + attributed SQL + background SQL.
+    let cap_resp: Value = client
+        .post(format!("{base}/api/captures/start"))
+        .header("Authorization", &auth)
+        .json(&json!({ "label": "audit <script>alert(1)</script>" }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let cap_id = cap_resp["capture"]["id"].as_str().unwrap().to_owned();
+
+    let t0 = Utc::now().timestamp_millis() - 1_000;
+    let tp = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
+    let mut req = mk_http(
+        "req-otlp-1",
+        "DELETE",
+        "/api/search/<script>alert(1)</script>",
+        200,
+        t0,
+    );
+    req.traceparent = Some(tp.to_owned());
+    req.request_headers.push((
+        "authorization".to_owned(),
+        "Bearer top-secret-token".to_owned(),
+    ));
+    req.query_string = Some("api_key=raw-secret-key".to_owned());
+    daemon.sink.record_http(req).await.unwrap();
+
+    let mut child_qry = mk_query(
+        "qry-otlp-child",
+        "DELETE FROM draft_orders",
+        "fp-otlp",
+        t0 + 5,
+    );
+    child_qry.traceparent = Some(tp.to_owned());
+    child_qry.command_tag = Some("DELETE 150".to_owned());
+    child_qry.rows_affected = Some(150);
+    daemon.sink.record_query(child_qry).await.unwrap();
+
+    let bg_qry = mk_query("qry-otlp-bg", "SELECT 1", "fp-bg-1", t0 + 200);
+    daemon.sink.record_query(bg_qry).await.unwrap();
+
+    daemon.settlement.flush().await.unwrap();
+    let stop_resp = client
+        .post(format!("{base}/api/captures/stop"))
+        .header("Authorization", &auth)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(stop_resp.status(), StatusCode::OK);
+
+    // 3. GET /api/report?capture=...&format=html returns escaped self-contained HTML.
+    let html_resp = client
+        .get(format!("{base}/api/report?capture={cap_id}&format=html"))
+        .header("Authorization", &auth)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(html_resp.status(), StatusCode::OK);
+    let ct = html_resp
+        .headers()
+        .get("content-type")
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .to_owned();
+    assert!(ct.contains("text/html"));
+    let html_body = html_resp.text().await.unwrap();
+    assert!(html_body.starts_with("<!doctype html>"));
+    assert!(!html_body.contains("<script>alert(1)</script>"));
+    assert!(html_body.contains("&lt;script&gt;alert(1)&lt;/script&gt;"));
+
+    // 4. GET /api/export/otlp?capture_id=... returns valid resourceSpans JSON without secrets.
+    let otlp_resp = client
+        .get(format!("{base}/api/export/otlp?capture_id={cap_id}"))
+        .header("Authorization", &auth)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(otlp_resp.status(), StatusCode::OK);
+    let otlp_text = otlp_resp.text().await.unwrap();
+    assert!(!otlp_text.contains("top-secret-token"));
+    assert!(!otlp_text.contains("raw-secret-key"));
+    let otlp_json: Value = serde_json::from_str(&otlp_text).unwrap();
+    let spans = otlp_json["resourceSpans"][0]["scopeSpans"][0]["spans"]
+        .as_array()
+        .unwrap();
+    assert_eq!(spans.len(), 3);
+    let http_span = spans.iter().find(|s| s["kind"] == 2).unwrap();
+    assert_eq!(http_span["traceId"], "4bf92f3577b34da6a3ce929d0e0e4736");
+    assert_eq!(http_span["spanId"], "00f067aa0ba902b7");
+    assert!(
+        http_span["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|ev| ev["name"] == "finding.mass-write")
+    );
+    let child_db = spans
+        .iter()
+        .find(|s| s["kind"] == 3 && s.get("parentSpanId").is_some())
+        .unwrap();
+    assert_eq!(child_db["traceId"], "4bf92f3577b34da6a3ce929d0e0e4736");
+    assert_eq!(child_db["parentSpanId"], "00f067aa0ba902b7");
+
+    // 5. CLI `vein report --format html` & `vein export-otlp` work against live daemon.
+    let bin = env!("CARGO_BIN_EXE_vein");
+    let html_out_path = dir.path().join("out").join("report.html");
+    let cli_html = Command::new(bin)
+        .args([
+            "report",
+            &cap_id,
+            "--format",
+            "html",
+            "--output",
+            html_out_path.to_str().unwrap(),
+        ])
+        .current_dir(dir.path())
+        .output()
+        .await
+        .unwrap();
+    assert!(
+        cli_html.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&cli_html.stderr)
+    );
+    let written_html = std::fs::read_to_string(&html_out_path).unwrap();
+    assert!(written_html.starts_with("<!doctype html>"));
+    assert!(!written_html.contains("<script>alert(1)</script>"));
+    assert!(written_html.contains("&lt;script&gt;alert(1)&lt;/script&gt;"));
+
+    let otlp_out_path = dir.path().join("out").join("traces.otlp.json");
+    let cli_otlp = Command::new(bin)
+        .args([
+            "export-otlp",
+            &cap_id,
+            "--output",
+            otlp_out_path.to_str().unwrap(),
+        ])
+        .current_dir(dir.path())
+        .output()
+        .await
+        .unwrap();
+    assert!(
+        cli_otlp.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&cli_otlp.stderr)
+    );
+    let written_otlp: Value =
+        serde_json::from_str(&std::fs::read_to_string(&otlp_out_path).unwrap()).unwrap();
+    assert!(written_otlp["resourceSpans"].is_array());
+
+    daemon.shutdown().await;
+}

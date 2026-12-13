@@ -388,3 +388,9 @@ pub fn is_sensitive_field_name(key: &str) -> bool {
 
     false
 }
+
+/// Scrubs recognized credential/token/email/digit secret patterns from arbitrary display text.
+#[must_use]
+pub fn scrub_secret_patterns(raw: &str) -> String {
+    redact_secret_value_patterns(raw).0
+}

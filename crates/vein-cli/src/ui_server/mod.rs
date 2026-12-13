@@ -10,6 +10,7 @@ pub use ws::{UiBroadcaster, UiEvent};
 use crate::catalog::handle_catalog;
 use crate::daemon::ApiState;
 use crate::explain::handle_explain;
+use crate::export_otlp::handle_export_otlp;
 use crate::report::handle_report;
 use axum::Router;
 use axum::extract::Path as AxumPath;
@@ -63,6 +64,7 @@ pub(crate) fn ui_routes() -> Router<ApiState> {
                 .delete(routes::handle_delete_capture),
         )
         .route("/api/report", get(handle_report))
+        .route("/api/export/otlp", get(handle_export_otlp))
         .route("/api/check", get(routes::handle_check))
         .route("/api/explain", post(handle_explain))
         .route("/api/catalog", get(handle_catalog))

@@ -6,6 +6,7 @@ pub(crate) mod flows;
 mod pruning;
 #[cfg(test)]
 mod tests;
+mod trace_export;
 pub(crate) mod ui_queries;
 #[cfg(test)]
 mod ui_queries_tests;
@@ -14,9 +15,10 @@ pub(crate) mod workspace_map;
 use crate::captures;
 use crate::migrations;
 use crate::{
-    CaptureSummary, FeatureFlowRecord, PruneReport, PruningPolicy, RequestListQuery, RequestsPage,
-    SettledQueryUpdate, SettledRequestUpdate, SettlementWindowData, Store, StoreError, StoreStats,
-    StoredRequestDetail, UiRequestDetail, UpsertFeatureFlow, WorkspaceMap,
+    CaptureSummary, CaptureTraceData, FeatureFlowRecord, PruneReport, PruningPolicy,
+    RequestListQuery, RequestsPage, SettledQueryUpdate, SettledRequestUpdate, SettlementWindowData,
+    Store, StoreError, StoreStats, StoredRequestDetail, UiRequestDetail, UpsertFeatureFlow,
+    WorkspaceMap,
 };
 use findings::upsert_finding_in_tx;
 pub(crate) use findings::{parse_attribution, parse_rule_class};
@@ -419,6 +421,14 @@ impl Store for SqliteStore {
     ) -> Result<Option<CaptureSnapshot>, StoreError> {
         let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         captures::load_capture_snapshot(&conn, capture_id)
+    }
+
+    fn load_capture_trace_data(
+        &self,
+        capture_id: &str,
+    ) -> Result<Option<CaptureTraceData>, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
+        trace_export::load_capture_trace_data(&conn, capture_id)
     }
 
     fn latest_unsettled_end_ts(&self) -> Result<Option<i64>, StoreError> {

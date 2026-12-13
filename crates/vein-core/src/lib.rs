@@ -10,6 +10,7 @@ pub mod config;
 pub mod correlate;
 pub mod event;
 pub mod explain;
+pub mod otlp;
 pub mod redact;
 pub mod route;
 pub mod rules;

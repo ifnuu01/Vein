@@ -9,9 +9,10 @@ use vein_cli::check::run_check_command;
 use vein_cli::compare::run_compare_command;
 use vein_cli::daemon::{DaemonOptions, StartOutcome, StopOutcome, start_daemon, stop_daemon};
 use vein_cli::explain::run_explain_command;
+use vein_cli::export_otlp::run_export_otlp_command;
 use vein_cli::findings::{PackArg, SeverityArg, run_findings_command};
 use vein_cli::mcp::run_mcp_command;
-use vein_cli::report::run_report_command;
+use vein_cli::report::{ReportFormatArg, run_report_command};
 use vein_cli::status::{collect_status, format_status};
 
 #[derive(Debug, Parser)]
@@ -82,14 +83,25 @@ enum Command {
         #[arg(long)]
         print_config: bool,
     },
-    /// Generate a Markdown + Mermaid audit report for a capture (single or `--vs` baseline diff).
+    /// Generate a Markdown + Mermaid or single-file HTML audit report for a capture (single or `--vs` baseline diff).
     Report {
         /// Capture ID (or baseline capture ID when `--vs` is given).
         capture: String,
         /// Optional comparison ("After") capture ID.
         #[arg(long)]
         vs: Option<String>,
-        /// Optional output file path (prints Markdown to stdout when omitted).
+        /// Output format (`markdown` or `html`).
+        #[arg(long, value_enum, default_value_t = ReportFormatArg::Markdown)]
+        format: ReportFormatArg,
+        /// Optional output file path (prints report to stdout when omitted).
+        #[arg(long)]
+        output: Option<std::path::PathBuf>,
+    },
+    /// Export OpenTelemetry OTLP/JSON traces (`resourceSpans`) for a capture window.
+    ExportOtlp {
+        /// Capture ID to export.
+        capture: String,
+        /// Optional output file path (prints JSON to stdout when omitted).
         #[arg(long)]
         output: Option<std::path::PathBuf>,
     },
@@ -254,9 +266,16 @@ async fn run(cli: Cli) -> Result<ExitCode, String> {
         Command::Report {
             capture,
             vs,
+            format,
             output,
         } => {
-            let out = run_report_command(&cwd, &capture, vs.as_deref(), output.as_deref()).await?;
+            let out = run_report_command(&cwd, &capture, vs.as_deref(), format, output.as_deref())
+                .await?;
+            println!("{out}");
+            Ok(ExitCode::SUCCESS)
+        }
+        Command::ExportOtlp { capture, output } => {
+            let out = run_export_otlp_command(&cwd, &capture, output.as_deref()).await?;
             println!("{out}");
             Ok(ExitCode::SUCCESS)
         }

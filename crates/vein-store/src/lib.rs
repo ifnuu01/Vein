@@ -203,6 +203,15 @@ pub struct StoredRequestDetail {
     pub queries: Vec<QueryEvent>,
 }
 
+/// Complete redacted capture bundle loaded for OTLP trace export.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CaptureTraceData {
+    pub capture: Capture,
+    pub requests: Vec<HttpEvent>,
+    pub queries: Vec<QueryEvent>,
+    pub findings: Vec<Finding>,
+}
+
 /// Storage abstraction implemented by [`SqliteStore`] (disk or in-memory).
 pub trait Store: Send + Sync {
     fn insert_request(&self, event: &RedactedHttpEvent) -> Result<(), StoreError>;
@@ -256,6 +265,10 @@ pub trait Store: Send + Sync {
         &self,
         capture_id: &str,
     ) -> Result<Option<CaptureSnapshot>, StoreError>;
+    fn load_capture_trace_data(
+        &self,
+        capture_id: &str,
+    ) -> Result<Option<CaptureTraceData>, StoreError>;
     fn latest_unsettled_end_ts(&self) -> Result<Option<i64>, StoreError>;
     fn unsettled_window_bounds(
         &self,
