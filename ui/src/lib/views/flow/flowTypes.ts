@@ -87,6 +87,27 @@ export const stepNodeKey = (order: number): string => `step-${order}`;
 export const stepDbNodeKey = (order: number): string => `step-${order}:db`;
 export const stepFindingNodeKey = (order: number): string => `step-${order}:findings`;
 
+export interface FlowSelectionTarget {
+  nodeId: string;
+  order: number;
+  kind: 'step' | 'db' | 'findings';
+  step: FlowStep;
+}
+
+export function resolveFlowSelection(
+  nodeId: string | null,
+  steps: readonly FlowStep[]
+): FlowSelectionTarget | null {
+  if (!nodeId) return null;
+  const m = /^step-(\d+)(?::(db|findings))?$/.exec(nodeId);
+  if (!m) return null;
+  const order = Number(m[1]);
+  const kind: FlowSelectionTarget['kind'] =
+    m[2] === 'db' ? 'db' : m[2] === 'findings' ? 'findings' : 'step';
+  const step = steps.find((s) => s.order === order);
+  return step ? { nodeId, order, kind, step } : null;
+}
+
 export function highestSeverityOf(items: readonly { class: RuleClass }[]): RuleClass | null {
   let best: RuleClass | null = null;
   for (const item of items) {

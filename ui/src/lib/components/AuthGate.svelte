@@ -54,23 +54,26 @@
         class="shrink-0"
       >
         <path
-          d="M16 4V11.5M16 11.5L9.5 18.5V27.5M16 11.5L22.5 18.5V27.5M9.5 18.5L5.5 23.5"
+          d="M6.5 6.5L15 24.5"
           stroke="currentColor"
-          stroke-width="2.1"
+          stroke-width="2.7"
           stroke-linecap="round"
-          stroke-linejoin="round"
         />
         <path
-          d="M16 11.5L22.5 18.5L26.5 23.5"
+          d="M15 24.5L23 6.5"
+          stroke="#EA4B3E"
+          stroke-width="2.5"
+          stroke-linecap="round"
+        />
+        <path
+          d="M17.5 18.8C19.5 15.6 22.8 13.8 27 10.5"
           stroke="#EA4B3E"
           stroke-width="2.1"
           stroke-linecap="round"
-          stroke-linejoin="round"
         />
-        <circle cx="16" cy="4.5" r="2.2" fill="currentColor" />
-        <circle cx="16" cy="11.5" r="2.5" fill="#EA4B3E" />
-        <circle cx="9.5" cy="27.5" r="2" fill="currentColor" />
-        <circle cx="22.5" cy="27.5" r="2" fill="#EA4B3E" />
+        <circle cx="15" cy="24.5" r="2.1" fill="#EA4B3E" />
+        <circle cx="23" cy="6.5" r="1.8" fill="#EA4B3E" />
+        <circle cx="27" cy="10.5" r="1.8" fill="#EA4B3E" />
       </svg>
       <div>
         <h1 id="vein-auth-title" class="text-base font-semibold tracking-tight">
