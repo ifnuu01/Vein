@@ -14,7 +14,7 @@ test('Ctrl+K finds an endpoint and opens its trace', async ({ app }) => {
   await expect(app.getByTestId('trace-view')).toContainText('POST /api/orders');
 });
 
-test('Export shows /api/report as-is with Copy and Download .md', async ({ app }) => {
+test('Export shows /api/report as-is with Copy, Download .md, Download HTML, and Export OTLP JSON', async ({ app }) => {
   await app.getByRole('button', { name: /Export/ }).click();
   const modal = app.getByTestId('export-modal');
   await expect(modal).toContainText('# Vein report');
@@ -22,6 +22,12 @@ test('Export shows /api/report as-is with Copy and Download .md', async ({ app }
   await expect(modal).toContainText('# Vein report: `before-fix` vs `after-fix`');
   await expect(modal.getByRole('button', { name: 'Copy' })).toBeVisible();
   await expect(modal.getByRole('button', { name: /Download \.md/ })).toBeVisible();
+  await expect(modal.getByTestId('download-html-btn')).toBeVisible();
+  await expect(modal.getByTestId('download-html-btn')).toContainText('Download HTML');
+  await expect(modal.getByTestId('download-html-btn')).toBeEnabled();
+  await expect(modal.getByTestId('download-otlp-btn')).toBeVisible();
+  await expect(modal.getByTestId('download-otlp-btn')).toContainText('Export OTLP JSON');
+  await expect(modal.getByTestId('download-otlp-btn')).toBeEnabled();
   await app.keyboard.press('Escape');
   await expect(modal).toBeHidden();
 });

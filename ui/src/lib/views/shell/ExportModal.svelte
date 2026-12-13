@@ -40,6 +40,8 @@
   let error = $state<string | null>(null);
   let markdown = $state<string | null>(null);
   let copied = $state(false);
+  let exportingKind = $state<'html' | 'otlp' | null>(null);
+  let exportFeedback = $state<{ ok: boolean; message: string } | null>(null);
   let fetchSeq = 0;
 
   const selectedCapture = $derived(
@@ -53,9 +55,13 @@
     return sortedCaptures.find((c) => c.id === id)?.started_ts_ms ?? 0;
   }
 
+  function orderedReportPair(capId: string, vsId: string | null): [string, string | null] {
+    if (!vsId) return [capId, null];
+    return startedAt(capId) <= startedAt(vsId) ? [capId, vsId] : [vsId, capId];
+  }
+
   async function loadOrderedReport(capId: string, vsId: string | null): Promise<string> {
-    if (!vsId) return apiClient.getReportMarkdown(capId, null);
-    const [before, after] = startedAt(capId) <= startedAt(vsId) ? [capId, vsId] : [vsId, capId];
+    const [before, after] = orderedReportPair(capId, vsId);
     return apiClient.getReportMarkdown(before, after);
   }
 
@@ -63,6 +69,7 @@
     const seq = ++fetchSeq;
     loading = true;
     error = null;
+    exportFeedback = null;
     try {
       // API: `capture` is Before and `vs` is After. Whichever picker holds which capture, the older
       // one is Before; the reverse order reports fixed findings as new regressions.
@@ -84,6 +91,7 @@
     if (!selectedCaptureId) {
       markdown = null;
       loading = false;
+      exportFeedback = null;
       return;
     }
     void loadReport(selectedCaptureId, selectedVsId);
@@ -102,17 +110,69 @@
     }
   }
 
-  function handleDownload(): void {
-    if (!markdown || !selectedCaptureId) return;
-    const blob = new Blob([markdown], { type: 'text/markdown;charset=utf-8' });
+  function triggerDownload(content: string, mimeType: string, filename: string): void {
+    const blob = new Blob([content], { type: mimeType });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `vein-report-${selectedCaptureId}.md`;
+    a.download = filename;
     document.body.appendChild(a);
     a.click();
     a.remove();
     URL.revokeObjectURL(url);
+  }
+
+  function handleDownload(): void {
+    if (!markdown || !selectedCaptureId) return;
+    triggerDownload(markdown, 'text/markdown;charset=utf-8', `vein-report-${selectedCaptureId}.md`);
+  }
+
+  async function runExport(
+    kind: 'html' | 'otlp',
+    task: (captureId: string) => Promise<void>,
+    successMessage: string,
+    fallbackError: string
+  ): Promise<void> {
+    const captureId = selectedCaptureId;
+    if (!captureId || exportingKind !== null) return;
+    exportingKind = kind;
+    exportFeedback = null;
+    try {
+      await task(captureId);
+      exportFeedback = { ok: true, message: successMessage };
+    } catch (err: unknown) {
+      exportFeedback = {
+        ok: false,
+        message: err instanceof Error ? err.message : fallbackError
+      };
+    } finally {
+      exportingKind = null;
+    }
+  }
+
+  function handleDownloadHtml(): Promise<void> {
+    return runExport(
+      'html',
+      async (captureId) => {
+        const [before, after] = orderedReportPair(captureId, selectedVsId);
+        const html = await apiClient.getReportHtml(before, after);
+        triggerDownload(html, 'text/html;charset=utf-8', `vein-report-${captureId}.html`);
+      },
+      'HTML report downloaded.',
+      'Gagal mengekspor laporan HTML.'
+    );
+  }
+
+  function handleDownloadOtlp(): Promise<void> {
+    return runExport(
+      'otlp',
+      async (captureId) => {
+        const otlpJson = await apiClient.getExportOtlp(captureId);
+        triggerDownload(otlpJson, 'application/json;charset=utf-8', `vein-traces-${captureId}.otlp.json`);
+      },
+      'OTLP JSON exported.',
+      'Gagal mengekspor OTLP JSON.'
+    );
   }
 </script>
 
@@ -322,9 +382,18 @@
     </div>
 
     <div
-      class="flex items-center justify-end gap-2 border-t px-4 py-3"
+      class="flex flex-wrap items-center justify-end gap-2 border-t px-4 py-3"
       style="border-color: var(--border);"
     >
+      {#if exportFeedback}
+        <span
+          data-testid="export-feedback"
+          class="mr-auto text-xs"
+          style="color: {exportFeedback.ok ? 'var(--vein-ok)' : 'var(--vein-critical)'};"
+        >
+          {exportFeedback.message}
+        </span>
+      {/if}
       <button
         type="button"
         disabled={!markdown || loading}
@@ -349,6 +418,28 @@
       >
         <Download class="h-3.5 w-3.5" />
         <span>Download .md</span>
+      </button>
+      <button
+        type="button"
+        data-testid="download-html-btn"
+        disabled={!selectedCaptureId || exportingKind !== null}
+        onclick={() => void handleDownloadHtml()}
+        class="inline-flex h-7 items-center gap-1.5 rounded-md border px-3 text-xs font-medium transition-colors hover:bg-[var(--accent)] disabled:opacity-50"
+        style="border-color: var(--border); color: var(--foreground);"
+      >
+        <Download class="h-3.5 w-3.5" />
+        <span>{exportingKind === 'html' ? 'Downloading HTML...' : 'Download HTML'}</span>
+      </button>
+      <button
+        type="button"
+        data-testid="download-otlp-btn"
+        disabled={!selectedCaptureId || exportingKind !== null}
+        onclick={() => void handleDownloadOtlp()}
+        class="inline-flex h-7 items-center gap-1.5 rounded-md border px-3 text-xs font-medium transition-colors hover:bg-[var(--accent)] disabled:opacity-50"
+        style="border-color: var(--border); color: var(--foreground);"
+      >
+        <Download class="h-3.5 w-3.5" />
+        <span>{exportingKind === 'otlp' ? 'Exporting OTLP...' : 'Export OTLP JSON'}</span>
       </button>
       <button
         type="button"
