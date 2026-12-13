@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { RefreshCw, ShieldAlert, X } from 'lucide-svelte';
+  import { RefreshCw, ShieldAlert } from 'lucide-svelte';
   import {
     ApiError,
     apiClient,
@@ -35,7 +35,7 @@
   import CapturePopover from './lib/views/recording/CapturePopover.svelte';
   import RecordingView from './lib/views/recording/RecordingView.svelte';
   import FlowView from './lib/views/flow/FlowView.svelte';
-  import FlowMenu from './lib/views/flow/FlowMenu.svelte';
+  import WorkTabsBar from './lib/components/WorkTabsBar.svelte';
 
   let loading = $state(true);
   let authRequired = $state(false);
@@ -255,63 +255,13 @@
     />
 
     {#snippet workTabs()}
-      {#each navState.traces as t (t.key)}
-        {@const active = t.key === navState.active}
-        <div
-          class="relative flex max-w-[220px] items-center gap-1 px-2 text-xs"
-          style="color: {active ? 'var(--foreground)' : 'var(--muted-foreground)'};"
-          data-testid="trace-tab"
-        >
-          <button
-            type="button"
-            class="code-font truncate"
-            aria-current={active ? 'page' : undefined}
-            title={t.endpoint}
-            onclick={() => nav.select(t.key)}>{t.endpoint}</button
-          >
-          <button type="button" aria-label="Close trace tab" onclick={() => nav.closeTrace(t.key)}>
-            <X class="h-3 w-3" />
-          </button>
-          {#if active}
-            <span
-              class="absolute right-1 bottom-0 left-1 h-0.5 rounded-full"
-              style="background-color: var(--vein-primary);"
-            ></span>
-          {/if}
-        </div>
-      {/each}
-      {#each navState.flows as f (f.key)}
-        {@const active = f.key === navState.active}
-        <div
-          class="relative flex max-w-[200px] items-center gap-1 px-2 text-xs"
-          style="color: {active ? 'var(--foreground)' : 'var(--muted-foreground)'};"
-          data-testid="flow-tab"
-          data-recording={f.recording ? 'true' : 'false'}
-        >
-          {#if f.recording}
-            <span class="h-1.5 w-1.5 shrink-0 rounded-full" style="background-color: var(--vein-critical);"></span>
-          {/if}
-          <button
-            type="button"
-            class="truncate"
-            aria-current={active ? 'page' : undefined}
-            title={f.title}
-            onclick={() => nav.select(f.key)}>{f.title}</button
-          >
-          {#if !f.recording}
-            <button type="button" aria-label="Close flow tab" onclick={() => nav.closeFlow(f.key)}>
-              <X class="h-3 w-3" />
-            </button>
-          {/if}
-          {#if active}
-            <span
-              class="absolute right-1 bottom-0 left-1 h-0.5 rounded-full"
-              style="background-color: var(--vein-primary);"
-            ></span>
-          {/if}
-        </div>
-      {/each}
-      <FlowMenu {nav} />
+      <WorkTabsBar
+        traces={navState.traces}
+        flows={navState.flows}
+        {captures}
+        activeTabKey={navState.active}
+        {nav}
+      />
     {/snippet}
 
     <RequestsDrawer open={listOpen} {scope} {findings} {nav} onClose={() => (listOpen = false)} />

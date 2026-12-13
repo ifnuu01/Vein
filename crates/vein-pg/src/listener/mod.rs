@@ -16,6 +16,7 @@ use crate::tls::{
     ClientTlsConfig, LocalCaIdentity, TlsError, UpstreamTlsVerification, build_upstream_connector,
 };
 use crate::upstream::{UpstreamEndpoint, UpstreamParseError, UpstreamProbeCache};
+use rand::RngCore;
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
@@ -130,6 +131,7 @@ pub async fn spawn_proxy(
     let task = tokio::spawn(async move {
         let mut connections: JoinSet<()> = JoinSet::new();
         let mut conn_seq: u64 = 0;
+        let run_tag = rand::rng().next_u64() & 0x0000_ffff_ffff_ffff;
 
         loop {
             tokio::select! {
@@ -137,7 +139,7 @@ pub async fn spawn_proxy(
                     match accepted {
                         Ok((stream, _peer)) => {
                             conn_seq = conn_seq.saturating_add(1);
-                            let conn_id = format!("pg-{conn_seq}");
+                            let conn_id = format!("pg-{run_tag:012x}-{conn_seq}");
                             state.metrics.inc_connections_accepted();
                             let conn_state = Arc::clone(&state);
                             let conn_shutdown = shutdown.clone();

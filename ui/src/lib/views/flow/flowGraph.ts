@@ -16,10 +16,36 @@ import {
 } from './flowTypes';
 
 export const FLOW_STEP_X = 70;
-export const FLOW_DB_X = 438;
-export const FLOW_FINDING_X = 748;
-const STEP_TOP_Y = 110;
-const STEP_GAP_Y = 36;
+export const FLOW_DB_X = 472;
+export const FLOW_FINDING_X = 816;
+const STEP_TOP_Y = 104;
+const STEP_GAP_Y = 44;
+
+function buildEndpointMetricsMap(
+  captureMap: WorkspaceMap | null
+): Map<string, { totalSql: number; avgDbMs: number }> {
+  const out = new Map<string, { totalSql: number; avgDbMs: number }>();
+  if (!captureMap) return out;
+  for (const ep of captureMap.endpoints) {
+    out.set(normalizeEndpointKey(ep.method, ep.route), {
+      totalSql: ep.total_sql,
+      avgDbMs: ep.avg_db_ms
+    });
+  }
+  return out;
+}
+
+function formatStepGap(prev: FlowStep, curr: FlowStep): string | undefined {
+  if (typeof prev.start_ts_ms !== 'number' || typeof curr.start_ts_ms !== 'number') {
+    return undefined;
+  }
+  const base = typeof prev.end_ts_ms === 'number' && prev.end_ts_ms >= prev.start_ts_ms
+    ? prev.end_ts_ms
+    : prev.start_ts_ms;
+  const delta = Math.max(0, curr.start_ts_ms - base);
+  if (delta >= 1000) return `+${(delta / 1000).toFixed(1)}s`;
+  return `+${Math.round(delta)} ms`;
+}
 
 function normalizeEndpointKey(method: string, route: string): string {
   return `${method.trim().toUpperCase()} ${route.trim()}`;
@@ -140,13 +166,15 @@ export function buildFlowGraph(params: {
   onRemoveStep?: (order: number) => void;
 }): { nodes: FlowCanvasNode[]; edges: CanvasEdge[] } {
   const defaultPos = computeColumnLayout(params.steps, params.findings, params.captureMap);
+  const endpointMetrics = buildEndpointMetricsMap(params.captureMap);
+  const hasFocus = params.playStepKey !== null || params.selectedNodeId !== null;
   const nodes: FlowCanvasNode[] = [];
-  const stepNodes: FlowStepCanvasNode[] = [];
+  const stepNodes: { node: FlowStepCanvasNode; step: FlowStep; highlighted: boolean }[] = [];
   const edges: CanvasEdge[] = [];
 
   for (const step of params.steps) {
     const stepKey = stepNodeKey(step.order);
-    const lanes = buildLaneViews(step, params.findings);
+    const lanes = buildLaneViews(step, params.findings, endpointMetrics);
     if (params.collapseClean && isStepClean(lanes)) continue;
 
     const dbId = stepDbNodeKey(step.order);
@@ -159,6 +187,7 @@ export function buildFlowGraph(params: {
       params.selectedNodeId === stepKey ||
       params.selectedNodeId === dbId ||
       params.selectedNodeId === findingId;
+    const dimmed = hasFocus && !isRowHighlighted;
 
     const pos = params.layoutNodes[stepKey] ?? defaultPos[stepKey] ?? { x: FLOW_STEP_X, y: STEP_TOP_Y };
     const stepSev = highestSeverityOf(
@@ -166,6 +195,10 @@ export function buildFlowGraph(params: {
     );
     const firstEndpoint =
       lanes[0]?.endpoint ?? formatEndpoint(step.method, step.normalized_route);
+    const laneSqlSum = lanes.reduce((sum, l) => sum + (l.sqlCount ?? 0), 0);
+    const tableSqlSum = tables.reduce((sum, t) => sum + t.sqlCount, 0);
+    const totalSql = Math.max(laneSqlSum, tableSqlSum);
+    const avgDbMs = lanes.reduce((sum, l) => sum + (l.avgDbMs ?? 0), 0);
 
     const stepNode: FlowStepCanvasNode = {
       id: stepKey,
@@ -177,8 +210,13 @@ export function buildFlowGraph(params: {
         stepKey,
         firstLaneEndpoint: firstEndpoint,
         lanes,
+        totalSql,
+        avgDbMs,
+        hasCaptureMetrics: params.captureMap !== null,
+        hasFindings: stepFindings.length > 0,
         isManual: params.isManual,
         selected: params.selectedNodeId === stepKey,
+        dimmed,
         highestSeverity: stepSev,
         interactive: params.interactive,
         playActive: isPlayActive,
@@ -186,11 +224,11 @@ export function buildFlowGraph(params: {
       }
     };
     nodes.push(stepNode);
-    stepNodes.push(stepNode);
+    stepNodes.push({ node: stepNode, step, highlighted: isRowHighlighted });
 
     if (tables.length > 0) {
       const dbPos = params.layoutNodes[dbId] ?? defaultPos[dbId] ?? { x: FLOW_DB_X, y: pos.y };
-      const totalSql = tables.reduce((sum, t) => sum + t.sqlCount, 0);
+      const dbTotalSql = tables.reduce((sum, t) => sum + t.sqlCount, 0);
       const hasAmbiguous = tables.some((t) => t.hasAmbiguous);
       nodes.push({
         id: dbId,
@@ -201,10 +239,11 @@ export function buildFlowGraph(params: {
           order: step.order,
           stepKey,
           tables,
-          totalSql,
+          totalSql: dbTotalSql,
           hasAmbiguous,
           hasFindings: stepFindings.length > 0,
           selected: params.selectedNodeId === dbId,
+          dimmed,
           interactive: params.interactive,
           playActive: isPlayActive
         }
@@ -221,12 +260,12 @@ export function buildFlowGraph(params: {
         sourceHandle: 'right',
         target: dbId,
         targetHandle: 'left',
-        label: `${totalSql} SQL`,
+        label: `${dbTotalSql} SQL`,
         data: {
           kind: 'endpoint_table',
-          sqlCount: totalSql,
+          sqlCount: dbTotalSql,
           hasAmbiguous,
-          dimmed: false,
+          dimmed,
           highlighted: isRowHighlighted,
           playFlow: dbPlayFlow,
           playColor: dbPlayFlow ? '#EA4B3E' : undefined,
@@ -269,6 +308,7 @@ export function buildFlowGraph(params: {
           findings: stepFindings,
           highestSeverity: highestSev,
           selected: params.selectedNodeId === findingId,
+          dimmed,
           interactive: params.interactive,
           playActive: isPlayActive
         }
@@ -280,11 +320,12 @@ export function buildFlowGraph(params: {
         sourceHandle: 'right',
         target: findingId,
         targetHandle: 'left',
+        label: `${stepFindings.length} ${stepFindings.length === 1 ? 'finding' : 'findings'}`,
         data: {
           kind: 'table_finding',
           severity: highestSev,
           dashed: true,
-          dimmed: false,
+          dimmed,
           highlighted: isRowHighlighted,
           playFlow: findingPlayFlow,
           playColor: findingPlayFlow ? fColor : undefined,
@@ -301,17 +342,21 @@ export function buildFlowGraph(params: {
   for (let i = 1; i < stepNodes.length; i++) {
     const prev = stepNodes[i - 1];
     const curr = stepNodes[i];
+    const seqActive = curr.node.id === params.playStepKey;
     edges.push({
-      id: `flow-seq:${prev.id}->${curr.id}`,
+      id: `flow-seq:${prev.node.id}->${curr.node.id}`,
       type: 'veinEdge',
-      source: prev.id,
+      source: prev.node.id,
       sourceHandle: 'bottom',
-      target: curr.id,
+      target: curr.node.id,
       targetHandle: 'top',
+      label: formatStepGap(prev.step, curr.step),
       data: {
         kind: 'endpoint_table',
-        dimmed: false,
-        highlighted: false
+        dimmed: hasFocus && !curr.highlighted && !prev.highlighted,
+        highlighted: seqActive,
+        playFlow: seqActive ? 'done' : undefined,
+        playColor: seqActive ? '#EA4B3E' : undefined
       }
     });
   }

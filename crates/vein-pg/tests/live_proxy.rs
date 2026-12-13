@@ -1441,3 +1441,61 @@ async fn localhost_simple_query_p50_overhead_is_under_one_millisecond() {
     upstream.stop().await;
     assert_eq!(sink.queries().len(), 105);
 }
+
+#[tokio::test]
+async fn proxy_restarts_emit_distinct_query_and_connection_ids() {
+    let ca = generate_test_ca();
+    let upstream = MockPgServer::start(MockPgBehavior::default()).await;
+    let url = format!("postgres://app@127.0.0.1:{}/db", upstream.addr.port());
+
+    let run_once = |url: String| {
+        let ca_ref = &ca;
+        async move {
+            let (proxy, sink, shutdown_tx) = start_test_proxy(
+                Some(url),
+                TlsMode::Disable,
+                UpstreamTlsVerification::WebpkiRoots,
+                ca_ref,
+            )
+            .await;
+
+            let mut tcp = TcpStream::connect(proxy.local_addr).await.unwrap();
+            tcp.write_all(&frame_startup(&[("user", "app")]))
+                .await
+                .unwrap();
+            let mut dec = BackendDecoder::new();
+            while !matches!(
+                read_next_backend_msg(&mut tcp, &mut dec).await,
+                BackendMessage::ReadyForQuery { .. }
+            ) {}
+
+            tcp.write_all(&frame_simple_query("SELECT 1"))
+                .await
+                .unwrap();
+            tcp.flush().await.unwrap();
+            while !matches!(
+                read_next_backend_msg(&mut tcp, &mut dec).await,
+                BackendMessage::ReadyForQuery { .. }
+            ) {}
+
+            drop(tcp);
+            shutdown_proxy(proxy, shutdown_tx).await;
+            sink.queries()
+        }
+    };
+
+    let first_queries = run_once(url.clone()).await;
+    let second_queries = run_once(url).await;
+    upstream.stop().await;
+
+    assert_eq!(first_queries.len(), 1);
+    assert_eq!(second_queries.len(), 1);
+    assert_ne!(
+        first_queries[0].connection_id, second_queries[0].connection_id,
+        "connection_id must not collide across proxy restarts"
+    );
+    assert_ne!(
+        first_queries[0].id, second_queries[0].id,
+        "query id must not collide across proxy restarts"
+    );
+}
