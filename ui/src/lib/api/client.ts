@@ -42,6 +42,24 @@ export function stripTokenFromUrl(): void {
   }
 }
 
+async function assertOk(resp: Response): Promise<void> {
+  if (resp.ok) return;
+  let msg = resp.statusText || `HTTP ${resp.status}`;
+  try {
+    const data = (await resp.json()) as { error?: string };
+    if (data.error) msg = data.error;
+  } catch {
+    // Fallback to status text
+  }
+  const code =
+    resp.status === 401
+      ? 'unauthorized'
+      : resp.status === 409
+        ? 'conflict'
+        : `http_${resp.status}`;
+  throw new ApiError(resp.status, code, msg);
+}
+
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   const resp = await fetch(url, {
     credentials: 'same-origin',
@@ -53,24 +71,17 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
     }
   });
 
-  if (!resp.ok) {
-    let msg = resp.statusText || `HTTP ${resp.status}`;
-    try {
-      const data = (await resp.json()) as { error?: string };
-      if (data.error) msg = data.error;
-    } catch {
-      // Fallback to status text
-    }
-    const code =
-      resp.status === 401
-        ? 'unauthorized'
-        : resp.status === 409
-          ? 'conflict'
-          : `http_${resp.status}`;
-    throw new ApiError(resp.status, code, msg);
-  }
-
+  await assertOk(resp);
   return (await resp.json()) as T;
+}
+
+async function requestText(url: string, init?: RequestInit): Promise<string> {
+  const resp = await fetch(url, {
+    credentials: 'same-origin',
+    ...init
+  });
+  await assertOk(resp);
+  return resp.text();
 }
 
 export const apiClient = {
@@ -183,15 +194,18 @@ export const apiClient = {
     if (captureId) params.set('capture_id', captureId);
     return requestJson<ApiCatalog>(`/api/catalog?${params.toString()}`);
   },
-  async getReportMarkdown(capture: string, vs?: string | null): Promise<string> {
+  getReportMarkdown(capture: string, vs?: string | null): Promise<string> {
     const params = new URLSearchParams({ capture, format: 'markdown' });
     if (vs) params.set('vs', vs);
-    const resp = await fetch(`/api/report?${params.toString()}`, {
-      credentials: 'same-origin'
-    });
-    if (!resp.ok) {
-      throw new ApiError(resp.status, `http_${resp.status}`, `Report failed (${resp.status})`);
-    }
-    return resp.text();
+    return requestText(`/api/report?${params.toString()}`);
+  },
+  getReportHtml(capture: string, vs?: string | null): Promise<string> {
+    const params = new URLSearchParams({ capture, format: 'html' });
+    if (vs) params.set('vs', vs);
+    return requestText(`/api/report?${params.toString()}`);
+  },
+  getExportOtlp(captureId: string): Promise<string> {
+    const params = new URLSearchParams({ capture_id: captureId });
+    return requestText(`/api/export/otlp?${params.toString()}`);
   }
 };

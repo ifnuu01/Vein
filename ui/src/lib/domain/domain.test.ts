@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { apiClient } from '../api/client';
+import { ApiError, apiClient } from '../api/client';
 import type { EnrichedQueryEvent, RouteComparison } from '../api/types';
 import type { CanvasNode } from '../canvas/types';
 import { formatAttributionLabel, formatAttributionMixSummary, formatCandidateOverlap } from './attribution';
@@ -193,6 +193,56 @@ describe('domain mappers', () => {
         '/api/catalog?format=json&capture_id=cap_1',
         expect.anything()
       );
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it('calls getReportHtml and getExportOtlp with expected endpoints and propagates ApiError', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response('<!doctype html><html><body>Vein Report</body></html>', {
+          status: 200,
+          headers: { 'Content-Type': 'text/html' }
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ resourceSpans: [] }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' }
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ error: 'Capture not found' }), {
+          status: 404,
+          headers: { 'Content-Type': 'application/json' }
+        })
+      );
+
+    try {
+      const html = await apiClient.getReportHtml('cap_1', 'cap_2');
+      expect(html).toContain('Vein Report');
+      expect(fetchSpy).toHaveBeenNthCalledWith(
+        1,
+        '/api/report?capture=cap_1&format=html&vs=cap_2',
+        expect.objectContaining({ credentials: 'same-origin' })
+      );
+
+      const otlp = await apiClient.getExportOtlp('cap_1');
+      expect(JSON.parse(otlp)).toEqual({ resourceSpans: [] });
+      expect(fetchSpy).toHaveBeenNthCalledWith(
+        2,
+        '/api/export/otlp?capture_id=cap_1',
+        expect.objectContaining({ credentials: 'same-origin' })
+      );
+
+      await expect(apiClient.getExportOtlp('missing')).rejects.toMatchObject({
+        name: 'Error',
+        status: 404,
+        code: 'http_404',
+        message: 'Capture not found'
+      } satisfies Partial<ApiError>);
     } finally {
       fetchSpy.mockRestore();
     }

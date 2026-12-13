@@ -132,3 +132,45 @@ fn single_capture_report_includes_audit_pack_breakdown() {
     assert!(md.contains("| Integrity | 1 | CWE-89, PG Safety |"));
     assert!(md.contains("**Verdict:** not clean: 1 findings."));
 }
+
+#[test]
+fn html_reports_are_self_contained_and_escape_xss_vectors() {
+    let cap = Capture {
+        id: "cap-\"xss'".to_owned(),
+        label: "<script>alert(1)</script> & \"demo\"".to_owned(),
+        started_ts_ms: 100,
+        stopped_ts_ms: Some(200),
+        status: vein_core::event::CaptureStatus::Stopped,
+        timeout_s: 300,
+        pinned: false,
+    };
+    let mut finding = mk_finding(
+        "sensitive-leak",
+        RuleClass::High,
+        "GET",
+        "/api/search/<script>alert(1)</script>",
+        "fp-xss",
+    );
+    finding.summary = "Summary with \"><img src=x onerror=alert(1)> & 'quote'".to_owned();
+    finding.why = "Why <script>bad()</script>".to_owned();
+    finding.fix_direction = "Fix 'onclick=evil()'".to_owned();
+
+    let html = render_single_capture_report_html(
+        &cap,
+        1,
+        &[finding],
+        Some("sequenceDiagram\nApp->>DB: <script>alert(1)</script>"),
+    );
+
+    assert!(html.starts_with("<!doctype html>"));
+    assert!(!html.contains("<script>alert(1)</script>"));
+    assert!(!html.contains("<script>bad()</script>"));
+    assert!(!html.contains("<img src=x onerror=alert(1)>"));
+    assert!(!html.contains("<link "));
+    assert!(!html.contains("http://"));
+    assert!(!html.contains("https://"));
+    assert!(html.contains("&lt;script&gt;alert(1)&lt;/script&gt;"));
+    assert!(html.contains("&quot;&gt;&lt;img src=x onerror=alert(1)&gt;"));
+    assert!(html.contains("&#39;quote&#39;"));
+    assert!(html.contains("Verdict: not clean (1 findings)."));
+}

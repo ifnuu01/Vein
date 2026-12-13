@@ -1,4 +1,10 @@
-//! Markdown + Mermaid report generator, `GET /api/report`, and `vein report` CLI command.
+//! Markdown, Mermaid, and single-file HTML report generator, `GET /api/report`, and `vein report`.
+
+mod html;
+mod markdown;
+
+pub use html::{escape_html, render_compare_report_html, render_single_capture_report_html};
+pub use markdown::{render_compare_report_markdown, render_single_capture_report_markdown};
 
 use crate::capture::{build_cli_client, existing_db_path, resolve_live_daemon_async};
 use crate::daemon::ApiState;
@@ -6,18 +12,55 @@ use axum::Json;
 use axum::extract::{Query, State};
 use axum::http::{HeaderValue, StatusCode, header::CONTENT_TYPE};
 use axum::response::{IntoResponse, Response};
+use clap::ValueEnum;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use std::collections::{BTreeSet, HashMap};
 use std::fmt::Write as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use vein_core::compare::{CompareOutput, FindingDiffItem, compare_captures};
+use vein_core::compare::{CompareOutput, compare_captures};
 use vein_core::event::{Capture, Finding};
-use vein_core::rules::{AuditPack, rule_meta};
 use vein_store::{RequestListQuery, SqliteStore, Store};
 
 const MAX_MERMAID_STEPS: usize = 30;
+
+/// Output format for `vein report --format`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum ReportFormatArg {
+    Markdown,
+    Html,
+}
+
+impl ReportFormatArg {
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Markdown => "markdown",
+            Self::Html => "html",
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+enum ApiReportFormat {
+    Markdown,
+    Html,
+    Json,
+}
+
+impl ApiReportFormat {
+    fn parse(raw: Option<&str>) -> Result<Self, String> {
+        match raw.map(str::trim).filter(|s| !s.is_empty()) {
+            None => Ok(Self::Markdown),
+            Some(s) if s.eq_ignore_ascii_case("markdown") => Ok(Self::Markdown),
+            Some(s) if s.eq_ignore_ascii_case("html") => Ok(Self::Html),
+            Some(s) if s.eq_ignore_ascii_case("json") => Ok(Self::Json),
+            Some(other) => Err(format!(
+                "invalid report format `{other}`; expected markdown, html, or json"
+            )),
+        }
+    }
+}
 
 #[derive(Deserialize)]
 pub(crate) struct ReportQuery {
@@ -33,11 +76,18 @@ struct SingleReportJson {
     findings_count: usize,
 }
 
-/// Handler for `GET /api/report?capture=<id>[&vs=<id>][&format=markdown|json]`.
+/// Handler for `GET /api/report?capture=<id>[&vs=<id>][&format=markdown|html|json]`.
 pub(crate) async fn handle_report(
     State(state): State<ApiState>,
     Query(q): Query<ReportQuery>,
 ) -> Response {
+    let format = match ApiReportFormat::parse(q.format.as_deref()) {
+        Ok(f) => f,
+        Err(msg) => {
+            return (StatusCode::BAD_REQUEST, Json(json!({ "error": msg }))).into_response();
+        }
+    };
+
     if state.settlement.flush().await.is_err() {
         return (
             StatusCode::SERVICE_UNAVAILABLE,
@@ -59,10 +109,6 @@ pub(crate) async fn handle_report(
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .map(ToOwned::to_owned);
-    let as_json = matches!(
-        q.format.as_deref().map(str::trim),
-        Some(f) if f.eq_ignore_ascii_case("json")
-    );
 
     let store = Arc::clone(&state.store);
     let result =
@@ -70,29 +116,15 @@ pub(crate) async fn handle_report(
             .await;
 
     match result {
-        Ok(Ok(ReportPayload::Compare { diff, markdown })) => {
-            if as_json {
-                Json(json!({ "compare": diff, "markdown": markdown })).into_response()
-            } else {
-                markdown_response(&markdown)
+        Ok(Ok(payload)) => match format {
+            ApiReportFormat::Json => payload.into_json_response(),
+            ApiReportFormat::Markdown => {
+                text_response("text/markdown; charset=utf-8", payload.render_markdown())
             }
-        }
-        Ok(Ok(ReportPayload::Single {
-            capture,
-            findings,
-            markdown,
-        })) => {
-            if as_json {
-                Json(SingleReportJson {
-                    capture,
-                    markdown,
-                    findings_count: findings.len(),
-                })
-                .into_response()
-            } else {
-                markdown_response(&markdown)
+            ApiReportFormat::Html => {
+                text_response("text/html; charset=utf-8", payload.render_html())
             }
-        }
+        },
         Ok(Err(ReportErr::NotFound(msg))) => {
             (StatusCode::NOT_FOUND, Json(json!({ "error": msg }))).into_response()
         }
@@ -104,17 +136,18 @@ pub(crate) async fn handle_report(
     }
 }
 
-/// Executes `vein report <capture> [--vs <capture>] [--output <path>]`.
+/// Executes `vein report <capture> [--vs <capture>] [--format markdown|html] [--output <path>]`.
 pub async fn run_report_command(
     start_dir: &Path,
     capture: &str,
     vs: Option<&str>,
+    format: ReportFormatArg,
     output: Option<&Path>,
 ) -> Result<String, String> {
-    let markdown = if let Some(info) = resolve_live_daemon_async(start_dir).await {
+    let rendered = if let Some(info) = resolve_live_daemon_async(start_dir).await {
         let client = build_cli_client()?;
         let url = format!("http://127.0.0.1:{}/api/report", info.ports.ui);
-        let mut params = vec![("capture", capture), ("format", "markdown")];
+        let mut params = vec![("capture", capture), ("format", format.as_str())];
         if let Some(vs_id) = vs {
             params.push(("vs", vs_id));
         }
@@ -143,35 +176,94 @@ pub async fn run_report_command(
                 return Err("no `.vein/vein.db` found in workspace".to_owned());
             };
             let store = SqliteStore::open(&db_path).map_err(|e| e.to_string())?;
-            match build_report_data(&store, &cap_owned, vs_owned.as_deref()) {
-                Ok(ReportPayload::Compare { markdown, .. })
-                | Ok(ReportPayload::Single { markdown, .. }) => Ok(markdown),
-                Err(ReportErr::NotFound(m)) => Err(m),
-                Err(ReportErr::Internal) => Err("failed to build report".to_owned()),
-            }
+            let payload = match build_report_data(&store, &cap_owned, vs_owned.as_deref()) {
+                Ok(p) => p,
+                Err(ReportErr::NotFound(m)) => return Err(m),
+                Err(ReportErr::Internal) => return Err("failed to build report".to_owned()),
+            };
+            Ok(match format {
+                ReportFormatArg::Markdown => payload.render_markdown(),
+                ReportFormatArg::Html => payload.render_html(),
+            })
         })
         .await
         .map_err(|e| e.to_string())??
     };
 
     if let Some(out_path) = output {
-        write_atomic(out_path, markdown.as_bytes()).await?;
+        write_atomic(out_path, rendered.as_bytes()).await?;
         Ok(format!("wrote report to `{}`", out_path.display()))
     } else {
-        Ok(markdown)
+        Ok(rendered)
     }
 }
 
 enum ReportPayload {
     Compare {
         diff: Box<CompareOutput>,
-        markdown: String,
+        mermaid: Option<String>,
     },
     Single {
         capture: Capture,
+        request_count: usize,
         findings: Vec<Finding>,
-        markdown: String,
+        mermaid: Option<String>,
     },
+}
+
+impl ReportPayload {
+    fn render_markdown(&self) -> String {
+        match self {
+            Self::Compare { diff, mermaid } => {
+                render_compare_report_markdown(diff, mermaid.as_deref())
+            }
+            Self::Single {
+                capture,
+                request_count,
+                findings,
+                mermaid,
+            } => render_single_capture_report_markdown(
+                capture,
+                *request_count,
+                findings,
+                mermaid.as_deref(),
+            ),
+        }
+    }
+
+    fn render_html(&self) -> String {
+        match self {
+            Self::Compare { diff, mermaid } => render_compare_report_html(diff, mermaid.as_deref()),
+            Self::Single {
+                capture,
+                request_count,
+                findings,
+                mermaid,
+            } => render_single_capture_report_html(
+                capture,
+                *request_count,
+                findings,
+                mermaid.as_deref(),
+            ),
+        }
+    }
+
+    fn into_json_response(self) -> Response {
+        let markdown = self.render_markdown();
+        match self {
+            Self::Compare { diff, .. } => {
+                Json(json!({ "compare": diff, "markdown": markdown })).into_response()
+            }
+            Self::Single {
+                capture, findings, ..
+            } => Json(SingleReportJson {
+                capture,
+                markdown,
+                findings_count: findings.len(),
+            })
+            .into_response(),
+        }
+    }
 }
 
 enum ReportErr {
@@ -197,10 +289,9 @@ fn build_report_data(
         let diff = compare_captures(&before_snap, &after_snap);
         let mermaid =
             build_mermaid_for_capture(store, after_id).map_err(|_| ReportErr::Internal)?;
-        let markdown = render_compare_report_markdown(&diff, mermaid.as_deref());
         Ok(ReportPayload::Compare {
             diff: Box::new(diff),
-            markdown,
+            mermaid,
         })
     } else {
         let capture = store
@@ -216,16 +307,11 @@ fn build_report_data(
             .ok_or_else(|| ReportErr::NotFound(format!("capture `{capture_id}` not found")))?;
         let mermaid =
             build_mermaid_for_capture(store, capture_id).map_err(|_| ReportErr::Internal)?;
-        let markdown = render_single_capture_report_markdown(
-            &capture,
-            snap.requests.len(),
-            &findings,
-            mermaid.as_deref(),
-        );
         Ok(ReportPayload::Single {
             capture,
+            request_count: snap.requests.len(),
             findings,
-            markdown,
+            mermaid,
         })
     }
 }
@@ -270,195 +356,24 @@ fn sanitize_mermaid_text(raw: &str) -> String {
     raw.replace(['\r', '\n', ';'], " ")
 }
 
-/// Renders an honest Markdown comparison report sourced strictly from [`CompareOutput`].
-#[must_use]
-pub fn render_compare_report_markdown(diff: &CompareOutput, mermaid: Option<&str>) -> String {
-    let t = &diff.totals;
-    let mut out = String::new();
-    let _ = writeln!(
-        out,
-        "# Vein report: `{}` vs `{}`\n",
-        diff.before.label, diff.after.label
-    );
-    let _ = writeln!(out, "| | Before | After |");
-    let _ = writeln!(out, "| :--- | ---: | ---: |");
-    let _ = writeln!(
-        out,
-        "| Requests | {} | {} |",
-        t.before_requests, t.after_requests
-    );
-    let _ = writeln!(
-        out,
-        "| Avg SQL / request | {:.2} | {:.2} |",
-        t.before_avg_queries_per_req, t.after_avg_queries_per_req
-    );
-    let _ = writeln!(
-        out,
-        "| p95 DB time | {} ms | {} ms |\n",
-        t.before_p95_db_ms, t.after_p95_db_ms
-    );
-
-    append_diff_section(&mut out, "Resolved", &diff.findings_resolved);
-    append_diff_section(&mut out, "Open (still present)", &diff.findings_open);
-    append_diff_section(&mut out, "Not tested in After", &diff.findings_untested);
-    append_diff_section(&mut out, "New regressions", &diff.findings_new);
-
-    if !diff.only_in_after.is_empty() {
-        let _ = writeln!(out, "## Only in After ({})", diff.only_in_after.len());
-        for ep in &diff.only_in_after {
-            let _ = writeln!(out, "- `{ep}`");
-        }
-        out.push('\n');
-    }
-
-    append_audit_pack_breakdown(
-        &mut out,
-        diff.findings_open
-            .iter()
-            .chain(diff.findings_new.iter())
-            .map(|item| item.rule_id.as_str()),
-    );
-
-    if let Some(m) = mermaid {
-        let _ = writeln!(out, "## Flow sequence\n\n{m}\n");
-    }
-
-    let is_clean =
-        t.findings_open_count == 0 && t.findings_untested_count == 0 && t.findings_new_count == 0;
-    if is_clean {
-        let _ = writeln!(out, "**Verdict:** clean.");
-    } else {
-        let _ = writeln!(
-            out,
-            "**Verdict:** not clean: {} open, {} not tested, {} new.",
-            t.findings_open_count, t.findings_untested_count, t.findings_new_count
-        );
-    }
-
-    out
-}
-
-/// Renders a Markdown audit report for a single capture window.
-#[must_use]
-pub fn render_single_capture_report_markdown(
-    capture: &Capture,
-    request_count: usize,
-    findings: &[Finding],
-    mermaid: Option<&str>,
-) -> String {
-    let mut out = String::new();
-    let _ = writeln!(
-        out,
-        "# Vein capture report: `{}` (`{}`)\n",
-        capture.label, capture.id
-    );
-    let _ = writeln!(out, "- Requests: {request_count}");
-    let _ = writeln!(out, "- Findings: {}\n", findings.len());
-
-    if findings.is_empty() {
-        out.push_str("## Findings (0)\n- None\n\n");
-    } else {
-        let _ = writeln!(out, "## Findings ({})", findings.len());
-        for f in findings {
-            let _ = writeln!(
-                out,
-                "- `{}` ({}) on `{}`: {}",
-                f.rule_id,
-                f.class.as_str(),
-                f.endpoint(),
-                f.summary
-            );
-        }
-        out.push('\n');
-    }
-
-    append_audit_pack_breakdown(&mut out, findings.iter().map(|f| f.rule_id.as_str()));
-
-    if let Some(m) = mermaid {
-        let _ = writeln!(out, "## Flow sequence\n\n{m}\n");
-    }
-
-    if findings.is_empty() {
-        out.push_str("**Verdict:** clean.\n");
-    } else {
-        let _ = writeln!(out, "**Verdict:** not clean: {} findings.", findings.len());
-    }
-    out
-}
-
-fn append_audit_pack_breakdown<'a>(out: &mut String, rule_ids: impl IntoIterator<Item = &'a str>) {
-    const PACKS: [AuditPack; 5] = [
-        AuditPack::Security,
-        AuditPack::Integrity,
-        AuditPack::Performance,
-        AuditPack::Hygiene,
-        AuditPack::AiAgentic,
-    ];
-    let mut counts: HashMap<&'static str, usize> = HashMap::new();
-    let mut standards: HashMap<&'static str, BTreeSet<&'static str>> = HashMap::new();
-
-    for id in rule_ids {
-        let Some(meta) = rule_meta(id) else {
-            continue;
-        };
-        let key = meta.pack.as_str();
-        *counts.entry(key).or_insert(0) += 1;
-        standards.entry(key).or_default().extend(meta.standards);
-    }
-
-    out.push_str("## Audit Pack Breakdown\n\n");
-    out.push_str("| Pack | Findings | Standards Impacted |\n");
-    out.push_str("| :--- | ---: | :--- |\n");
-    for pack in PACKS {
-        let key = pack.as_str();
-        let count = counts.get(key).copied().unwrap_or(0);
-        let tags = standards
-            .get(key)
-            .filter(|set| !set.is_empty())
-            .map_or_else(
-                || "–".to_owned(),
-                |set| set.iter().copied().collect::<Vec<_>>().join(", "),
-            );
-        let _ = writeln!(out, "| {} | {count} | {tags} |", pack.label());
-    }
-    out.push('\n');
-}
-
-fn append_diff_section(out: &mut String, title: &str, items: &[FindingDiffItem]) {
-    let _ = writeln!(out, "## {title} ({})", items.len());
-    if items.is_empty() {
-        out.push_str("- None\n\n");
-        return;
-    }
-    for item in items {
-        let _ = writeln!(
-            out,
-            "- `{}` ({}) on `{}`: {}",
-            item.rule_id,
-            item.class.as_str(),
-            item.endpoint,
-            item.summary
-        );
-    }
-    out.push('\n');
-}
-
-fn markdown_response(markdown: &str) -> Response {
-    let mut resp = (StatusCode::OK, markdown.to_owned()).into_response();
-    if let Ok(val) = HeaderValue::from_str("text/markdown; charset=utf-8") {
+fn text_response(content_type: &str, body: String) -> Response {
+    let mut resp = (StatusCode::OK, body).into_response();
+    if let Ok(val) = HeaderValue::from_str(content_type) {
         resp.headers_mut().insert(CONTENT_TYPE, val);
     }
     resp
 }
 
-async fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
+pub(crate) async fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
     let target = path.to_path_buf();
     let data = bytes.to_vec();
     tokio::task::spawn_blocking(move || {
         if let Some(parent) = target.parent().filter(|p| !p.as_os_str().is_empty()) {
             std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
-        let tmp = target.with_extension("md.tmp");
+        let mut tmp_os = target.as_os_str().to_os_string();
+        tmp_os.push(".tmp");
+        let tmp = PathBuf::from(tmp_os);
         std::fs::write(&tmp, &data).map_err(|e| e.to_string())?;
         std::fs::rename(&tmp, &target).map_err(|e| e.to_string())
     })
