@@ -14,6 +14,7 @@
   import FlowDbNode from './FlowDbNode.svelte';
   import FlowDockActions from './FlowDockActions.svelte';
   import FlowFindingNode from './FlowFindingNode.svelte';
+  import FlowInspector from './FlowInspector.svelte';
   import FlowLoadState from './FlowLoadState.svelte';
   import FlowStepNode from './FlowStepNode.svelte';
   import FlowSubbar from './FlowSubbar.svelte';
@@ -23,14 +24,9 @@
     handleFlowPointerDown, moveCanvasText, removeCanvasText,
     updateCanvasTextStyle, type FlowWindowHandlersContext
   } from './canvasTextController';
-  import {
-    buildFlowGraph, computeColumnLayout,
-    removeStepAndRenumber, snapshotNodePositions
-  } from './flowGraph';
+  import { buildFlowGraph, computeColumnLayout, removeStepAndRenumber, snapshotNodePositions } from './flowGraph';
   import { createFlowSaver, fetchFlowBundle } from './flowPersistence';
-  import {
-    createDefaultHeaders, normalizeCanvasTexts, stepNodeKey, type FlowCanvasNode
-  } from './flowTypes';
+  import { createDefaultHeaders, normalizeCanvasTexts, resolveFlowSelection, stepNodeKey, type FlowCanvasNode } from './flowTypes';
 
   interface Props {
     tab: FlowTab;
@@ -100,6 +96,7 @@
   const selectedText = $derived(
     selectedTextId ? (canvasTexts.find((t) => t.id === selectedTextId) ?? null) : null
   );
+  const selectedTarget = $derived(resolveFlowSelection(selectedNodeId, steps));
 
   let fetchSeq = 0;
   let endpointsSeq = 0;
@@ -289,6 +286,7 @@
     if (editingTextId) textLayerRef?.flushActiveEdit();
     selectedTextId = null;
     selectedNodeId = nodeId;
+    if (canvasApi) void canvasApi.ensureNodeVisible(nodeId, true);
   }
 
   function handlePaneClick(event: MouseEvent): void {
@@ -404,68 +402,26 @@
         bind:edges={flowEdges}
         {layoutVersion}
         {extraNodeTypes}
+        inspectorOpen={selectedTarget !== null}
         fitPadding={{ top: '170px', bottom: '90px', x: '12%' }}
         onNodeClick={handleNodeClick}
         onPaneClick={handlePaneClick}
         onNodeDragStop={handleNodeDragStop}
-        onApiReady={(api) => {
-          canvasApi = api;
-        }}
+        onApiReady={(api) => { canvasApi = api; }}
       >
         {#snippet viewportLayer()}
-          <CanvasTextLayer
-            bind:this={textLayerRef}
-            texts={canvasTexts}
-            selectedId={selectedTextId}
-            editingId={editingTextId}
-            {addTextMode}
-            getZoom={() => canvasApi?.zoom() ?? 1}
-            onSelect={handleSelectText}
-            onStartEdit={handleStartTextEdit}
-            onCommitEdit={handleCommitTextEdit}
-            onMove={handleMoveText}
-          />
+          <CanvasTextLayer bind:this={textLayerRef} texts={canvasTexts} selectedId={selectedTextId} editingId={editingTextId} {addTextMode} getZoom={() => canvasApi?.zoom() ?? 1} onSelect={handleSelectText} onStartEdit={handleStartTextEdit} onCommitEdit={handleCommitTextEdit} onMove={handleMoveText} />
         {/snippet}
-
         {#snippet subbar()}
-          <FlowSubbar
-            {title}
-            {captureId}
-            {captureStatus}
-            {captures}
-            {nav}
-            {addTextMode}
-            {selectedText}
-            {availableEndpoints}
-            {endpointsLoading}
-            {endpointsError}
-            onRenameTitle={handleRenameTitle}
-            onOpenEndpointPicker={() => void loadManualEndpoints()}
-            onAddManualStep={addManualStep}
-            onChangeTextFontSize={(nextSize) =>
-              updateSelectedText((t) => ({ ...t, fontSize: nextSize }))}
-            onToggleTextBold={() =>
-              updateSelectedText((t) => ({ ...t, fontWeight: t.fontWeight >= 700 ? 400 : 700 }))}
-            onSetTextColor={(color) => updateSelectedText((t) => ({ ...t, color }))}
-            onDeleteText={deleteCanvasText}
-          />
+          <FlowSubbar {title} {captureId} {captureStatus} {captures} {nav} {addTextMode} {selectedText} {availableEndpoints} {endpointsLoading} {endpointsError} onRenameTitle={handleRenameTitle} onOpenEndpointPicker={() => void loadManualEndpoints()} onAddManualStep={addManualStep} onChangeTextFontSize={(nextSize) => updateSelectedText((t) => ({ ...t, fontSize: nextSize }))} onToggleTextBold={() => updateSelectedText((t) => ({ ...t, fontWeight: t.fontWeight >= 700 ? 400 : 700 }))} onSetTextColor={(color) => updateSelectedText((t) => ({ ...t, color }))} onDeleteText={deleteCanvasText} />
         {/snippet}
-
         {#snippet dockExtra()}
-          <FlowDockActions
-            {canPlay}
-            stepPlaying={stepPlayActive}
-            {waterfallOpen}
-            {collapseClean}
-            {addTextMode}
-            canUndoTidy={tidyUndoSnapshot !== null}
-            onToggleStepPlay={() => void waterfallRef?.toggleStepPlay()}
-            onToggleWaterfall={() => void waterfallRef?.toggleWaterfall()}
-            onToggleCollapseClean={() => (collapseClean = !collapseClean)}
-            onToggleAddText={toggleAddTextMode}
-            onTidy={handleTidy}
-            onUndo={handleUndo}
-          />
+          <FlowDockActions {canPlay} stepPlaying={stepPlayActive} {waterfallOpen} {collapseClean} {addTextMode} canUndoTidy={tidyUndoSnapshot !== null} onToggleStepPlay={() => void waterfallRef?.toggleStepPlay()} onToggleWaterfall={() => void waterfallRef?.toggleWaterfall()} onToggleCollapseClean={() => (collapseClean = !collapseClean)} onToggleAddText={toggleAddTextMode} onTidy={handleTidy} onUndo={handleUndo} />
+        {/snippet}
+        {#snippet inspector()}
+          {#if selectedTarget}
+            <FlowInspector nodeId={selectedTarget.nodeId} selectedKind={selectedTarget.kind} step={selectedTarget.step} {captureId} {captureStatus} {findings} {captureMap} {nav} onClose={() => (selectedNodeId = null)} />
+          {/if}
         {/snippet}
       </FlowCanvas>
 
