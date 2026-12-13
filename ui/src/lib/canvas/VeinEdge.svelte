@@ -37,6 +37,7 @@
 
   const strokeColor = $derived.by(() => {
     if (playFlow) return flowColor;
+    if (data?.kind === 'fe_origin') return '#60A5FA';
     if (data?.highlighted) return '#EA4B3E';
     if (data?.severity === 'critical') return '#EF4444';
     if (data?.severity === 'high' || data?.hasAmbiguous) return '#F59E0B';
@@ -45,19 +46,21 @@
   });
 
   const baseStrokeColor = $derived.by(() => {
+    if (data?.kind === 'fe_origin') return '#60A5FA';
     if (data?.severity === 'critical') return '#EF4444';
     if (data?.severity === 'high' || data?.hasAmbiguous) return '#F59E0B';
     return 'var(--muted-foreground)';
   });
 
   const strokeOpacity = $derived(
-    data?.dimmed ? 0.16 : playFlow ? 0.28 : data?.highlighted ? 1 : 0.65
+    data?.dimmed ? 0.16 : playFlow ? 0.28 : data?.highlighted ? 1 : data?.kind === 'fe_origin' ? 0.85 : 0.65
   );
 
   const strokeWidth = $derived(data?.highlighted && !playFlow ? 2.2 : 1.5);
 
   const labelColor = $derived.by(() => {
     if (playFlow) return flowColor;
+    if (data?.kind === 'fe_origin') return '#60A5FA';
     if (data?.highlighted) return '#EA4B3E';
     if (data?.hasAmbiguous || data?.severity === 'high') return '#F59E0B';
     if (data?.severity === 'critical') return '#EF4444';
@@ -99,9 +102,10 @@
   stroke={playFlow ? baseStrokeColor : strokeColor}
   stroke-width={strokeWidth}
   stroke-opacity={strokeOpacity}
-  stroke-dasharray={data?.dashed ? '5 4' : undefined}
+  stroke-dasharray={data?.dashed ? '5 4' : data?.kind === 'fe_origin' ? '6 4' : undefined}
   marker-end="url(#{markerId})"
   class="svelte-flow__edge-path transition-opacity duration-150"
+  style={data?.kind === 'fe_origin' && !playFlow ? 'animation: vein-fe-dash 1.2s linear infinite;' : undefined}
 />
 
 {#if playFlow === 'done'}

@@ -1,9 +1,10 @@
-import type { Finding, FlowStep, WorkspaceMap } from '../../api/types';
+import type { FeOrigin, Finding, FlowStep, WorkspaceMap } from '../../api/types';
 import type { CanvasEdge } from '../../canvas/types';
 import { formatEndpoint, severityRank } from '../../domain/severity';
 import { stepLanes } from '../../flow/steps';
 import {
   buildLaneViews,
+  feOriginNodeKey,
   highestSeverityOf,
   isStepClean,
   stepDbNodeKey,
@@ -15,6 +16,7 @@ import {
   type FlowStepCanvasNode
 } from './flowTypes';
 
+export const FLOW_FE_X = -320;
 export const FLOW_STEP_X = 60;
 export const FLOW_DB_X = 560;
 export const FLOW_FINDING_X = 1010;
@@ -23,6 +25,7 @@ const LEGACY_DB_X = 472;
 const LEGACY_FINDING_X = 816;
 const STEP_TOP_Y = 104;
 const STEP_GAP_Y = 48;
+const FE_STACK_GAP_Y = 124;
 
 export function upgradeLegacyColumnLayout(
   nodes: Record<string, { x: number; y: number }>
@@ -140,19 +143,85 @@ export function stepFindingsFor(
   );
 }
 
+export function matchFeOriginsToSteps(
+  feOrigins: readonly FeOrigin[],
+  steps: readonly FlowStep[],
+  requestTraceIds?: ReadonlyMap<string, string | null>
+): {
+  byStepOrder: Map<number, FeOrigin[]>;
+  byNodeId: Map<string, { origin: FeOrigin; step: FlowStep }>;
+} {
+  const byStepOrder = new Map<number, FeOrigin[]>();
+  const byNodeId = new Map<string, { origin: FeOrigin; step: FlowStep }>();
+  if (feOrigins.length === 0 || steps.length === 0) {
+    return { byStepOrder, byNodeId };
+  }
+
+  const stepTraceSets = new Map<number, Set<string>>();
+  for (const step of steps) {
+    const traces = new Set<string>();
+    for (const lane of stepLanes(step)) {
+      for (const reqId of lane.request_ids) {
+        const tid = requestTraceIds?.get(reqId);
+        if (tid) traces.add(tid.toLowerCase());
+      }
+    }
+    stepTraceSets.set(step.order, traces);
+  }
+
+  for (const origin of feOrigins) {
+    const traceLower = origin.trace_id.trim().toLowerCase();
+    let matchedStep: FlowStep | undefined = traceLower
+      ? steps.find((s) => stepTraceSets.get(s.order)?.has(traceLower))
+      : undefined;
+
+    if (!matchedStep) {
+      let bestDist = Infinity;
+      for (const s of steps) {
+        if (typeof s.start_ts_ms !== 'number') continue;
+        const end = typeof s.end_ts_ms === 'number' && s.end_ts_ms >= s.start_ts_ms
+          ? s.end_ts_ms
+          : s.start_ts_ms;
+        if (origin.ts_ms >= s.start_ts_ms - 5000 && origin.ts_ms <= end + 1000) {
+          const dist = Math.abs(s.start_ts_ms - origin.ts_ms);
+          if (dist < bestDist) {
+            bestDist = dist;
+            matchedStep = s;
+          }
+        }
+      }
+    }
+
+    if (!matchedStep) continue;
+    const list = byStepOrder.get(matchedStep.order) ?? [];
+    list.push(origin);
+    byStepOrder.set(matchedStep.order, list);
+    byNodeId.set(feOriginNodeKey(origin.id), { origin, step: matchedStep });
+  }
+
+  return { byStepOrder, byNodeId };
+}
+
 export function computeColumnLayout(
   steps: readonly FlowStep[],
   findings: readonly Finding[] = [],
-  captureMap: WorkspaceMap | null = null
+  captureMap: WorkspaceMap | null = null,
+  feOrigins: readonly FeOrigin[] = [],
+  requestTraceIds?: ReadonlyMap<string, string | null>
 ): Record<string, { x: number; y: number }> {
   const out: Record<string, { x: number; y: number }> = {};
+  const { byStepOrder } = matchFeOriginsToSteps(feOrigins, steps, requestTraceIds);
   let y = STEP_TOP_Y;
 
   for (const step of steps) {
     const lanes = stepLanes(step);
     const tables = stepTablesFor(step, captureMap);
     const stepFindings = stepFindingsFor(step, findings);
+    const stepOrigins = byStepOrder.get(step.order) ?? [];
 
+    stepOrigins.forEach((origin, idx) => {
+      out[feOriginNodeKey(origin.id)] = { x: FLOW_FE_X, y: y + idx * FE_STACK_GAP_Y };
+    });
     out[stepNodeKey(step.order)] = { x: FLOW_STEP_X, y };
     if (tables.length > 0) {
       out[stepDbNodeKey(step.order)] = { x: FLOW_DB_X, y };
@@ -164,7 +233,8 @@ export function computeColumnLayout(
     const stepH = 54 + Math.max(1, lanes.length) * 40;
     const dbH = tables.length > 0 ? 42 + tables.length * 32 : 0;
     const findingH = stepFindings.length > 0 ? 40 + stepFindings.length * 60 : 0;
-    y += Math.max(stepH, dbH, findingH) + STEP_GAP_Y;
+    const feH = stepOrigins.length > 0 ? stepOrigins.length * FE_STACK_GAP_Y - 16 : 0;
+    y += Math.max(stepH, dbH, findingH, feH) + STEP_GAP_Y;
   }
 
   return out;
@@ -184,9 +254,23 @@ export function buildFlowGraph(params: {
   isPlaying?: boolean;
   isManual: boolean;
   interactive: boolean;
+  feOrigins?: readonly FeOrigin[];
+  requestTraceIds?: ReadonlyMap<string, string | null>;
   onRemoveStep?: (order: number) => void;
 }): { nodes: FlowCanvasNode[]; edges: CanvasEdge[] } {
-  const defaultPos = computeColumnLayout(params.steps, params.findings, params.captureMap);
+  const feOrigins = params.feOrigins ?? [];
+  const defaultPos = computeColumnLayout(
+    params.steps,
+    params.findings,
+    params.captureMap,
+    feOrigins,
+    params.requestTraceIds
+  );
+  const { byStepOrder: originsByStep } = matchFeOriginsToSteps(
+    feOrigins,
+    params.steps,
+    params.requestTraceIds
+  );
   const endpointMetrics = buildEndpointMetricsMap(params.captureMap);
   const hasFocus = params.playStepKey !== null || params.selectedNodeId !== null;
   const nodes: FlowCanvasNode[] = [];
@@ -202,9 +286,12 @@ export function buildFlowGraph(params: {
     const findingId = stepFindingNodeKey(step.order);
     const tables = stepTablesFor(step, params.captureMap);
     const stepFindings = stepFindingsFor(step, params.findings);
+    const stepOrigins = originsByStep.get(step.order) ?? [];
+    const isFeSelected = stepOrigins.some((o) => feOriginNodeKey(o.id) === params.selectedNodeId);
     const isPlayActive = params.playStepKey === stepKey;
     const isRowHighlighted =
       isPlayActive ||
+      isFeSelected ||
       params.selectedNodeId === stepKey ||
       params.selectedNodeId === dbId ||
       params.selectedNodeId === findingId;
@@ -220,6 +307,52 @@ export function buildFlowGraph(params: {
     const tableSqlSum = tables.reduce((sum, t) => sum + t.sqlCount, 0);
     const totalSql = Math.max(laneSqlSum, tableSqlSum);
     const avgDbMs = lanes.reduce((sum, l) => sum + (l.avgDbMs ?? 0), 0);
+
+    stepOrigins.forEach((origin, idx) => {
+      const feId = feOriginNodeKey(origin.id);
+      const fePos =
+        params.layoutNodes[feId] ??
+        defaultPos[feId] ?? { x: FLOW_FE_X, y: pos.y + idx * FE_STACK_GAP_Y };
+      nodes.push({
+        id: feId,
+        type: 'fe_origin',
+        position: { x: fePos.x, y: fePos.y },
+        data: {
+          kind: 'fe_origin',
+          origin,
+          stepOrder: step.order,
+          stepKey,
+          selected: params.selectedNodeId === feId,
+          dimmed,
+          interactive: params.interactive,
+          playActive: isPlayActive
+        }
+      });
+      const fePlayFlow: 'active' | 'done' | undefined = isPlayActive
+        ? !params.isPlaying || (params.playHop ?? 1) >= 1
+          ? 'done'
+          : 'active'
+        : undefined;
+      edges.push({
+        id: `flow-fe:${feId}->${stepKey}`,
+        type: 'veinEdge',
+        source: feId,
+        sourceHandle: 'right',
+        target: stepKey,
+        targetHandle: 'left',
+        label: origin.action,
+        data: {
+          kind: 'fe_origin',
+          dimmed,
+          highlighted: isRowHighlighted,
+          playFlow: fePlayFlow,
+          playColor: fePlayFlow ? '#60A5FA' : undefined,
+          playDurationMs: fePlayFlow === 'active' ? params.playDurationMs : undefined,
+          playPulseKey:
+            fePlayFlow === 'active' && params.playPulseKey ? `${params.playPulseKey}-fe` : undefined
+        }
+      });
+    });
 
     const stepNode: FlowStepCanvasNode = {
       id: stepKey,

@@ -25,6 +25,10 @@ pub(super) static SLACK_RE: LazyLock<Option<Regex>> =
     LazyLock::new(|| Regex::new(r"xox[bp]-[A-Za-z0-9-]+").ok());
 pub(super) static GITHUB_RE: LazyLock<Option<Regex>> =
     LazyLock::new(|| Regex::new(r"ghp_[A-Za-z0-9]{10,}").ok());
+pub(super) static EMAIL_RE: LazyLock<Option<Regex>> =
+    LazyLock::new(|| Regex::new(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]+").ok());
+pub(super) static LONG_DIGITS_RE: LazyLock<Option<Regex>> =
+    LazyLock::new(|| Regex::new(r"[0-9]{8,}").ok());
 
 // Raw-text fallback regexes for invalid or truncated JSON bodies.
 pub(super) static RAW_JSON_QUOTED_KV_RE: LazyLock<Option<Regex>> =
@@ -203,6 +207,24 @@ pub(super) fn redact_secret_value_patterns(input: &str) -> (String, Vec<Redactio
     }
 
     (current, matched)
+}
+
+pub(super) fn redact_fe_text(input: &str) -> String {
+    let (mut current, _) = redact_secret_value_patterns(input);
+    if let Some(re) = EMAIL_RE.as_ref() {
+        current = re.replace_all(&current, "[email]").into_owned();
+    }
+    if let Some(re) = LONG_DIGITS_RE.as_ref() {
+        current = re.replace_all(&current, "[digits]").into_owned();
+    }
+    current
+}
+
+pub(super) fn truncate_chars(input: &str, max_chars: usize) -> String {
+    match input.char_indices().nth(max_chars) {
+        Some((idx, _)) => input[..idx].to_owned(),
+        None => input.to_owned(),
+    }
 }
 
 pub(super) fn truncate_utf8(input: &str, max_bytes: usize) -> String {

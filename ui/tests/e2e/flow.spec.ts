@@ -42,7 +42,7 @@ async function reloadAndReopen(app: Page, title: string): Promise<Locator> {
 
 const left = async (l: Locator): Promise<number> => (await l.boundingBox())?.x ?? NaN;
 
-test('a saved flow opens from + with read-only step labels, parallel lanes and FE Origins disabled', async ({
+test('a saved flow opens from + with read-only step labels, parallel lanes and FE Origins enabled', async ({
   app
 }) => {
   const view = await openFromMenu(app, 'before-fix');
@@ -54,8 +54,71 @@ test('a saved flow opens from + with read-only step labels, parallel lanes and F
   await steps.first().getByTestId('step-label').dblclick();
   await expect(steps.first().getByRole('textbox')).toHaveCount(0);
   const origins = view.getByRole('button', { name: 'FE Origins' });
-  await expect(origins).toBeDisabled();
-  await expect(origins).toHaveAttribute('title', /butuh Vein Bridge \(08a\)/);
+  await expect(origins).toBeEnabled();
+  await expect(origins).toHaveAttribute('title', /Tampilkan asal interaksi FE \(Vein Bridge\)/);
+});
+
+test('toggling FE Origins fetches /api/fe-origins, renders upstream node without XSS and inspects details', async ({
+  app,
+  request,
+  dialogs
+}) => {
+  const reqDetail = await api<{ request: { traceparent: string | null; start_ts_ms: number } }>(
+    request,
+    'GET',
+    '/api/requests/b_products'
+  );
+  const traceId =
+    reqDetail.request.traceparent?.split('-')[1] ?? '00000000000000000000000000000002';
+
+  const originPayload = {
+    id: 'fe_e2e_1',
+    trace_id: traceId,
+    capture_id: seed.before(),
+    page: '/products',
+    action: 'click',
+    element: 'btn <script>alert(1)</script>',
+    component: 'ProductList',
+    call_site: 'src/ProductList.tsx:12',
+    dom_effect: 'rendered 6 rows',
+    ts_ms: reqDetail.request.start_ts_ms
+  };
+
+  const auth = { Authorization: `Bearer ${seed.token()}` };
+  let bridgeRes = await request.post(`${seed.daemonUrl()}/api/bridge/events`, {
+    headers: auth,
+    data: originPayload
+  });
+  if (bridgeRes.status() === 400 || bridgeRes.status() === 422) {
+    bridgeRes = await request.post(`${seed.daemonUrl()}/api/bridge/events`, {
+      headers: auth,
+      data: { events: [originPayload] }
+    });
+  }
+  expect(bridgeRes.ok()).toBe(true);
+
+  const view = await openFromMenu(app, 'before-fix');
+  const originsBtn = view.getByRole('button', { name: 'FE Origins' });
+  await originsBtn.click();
+  await expect(originsBtn).toHaveAttribute('aria-pressed', 'true');
+
+  const feNode = view.getByTestId('flow-fe-origin').first();
+  await expect(feNode).toBeVisible();
+  await expect(feNode).toContainText('/products');
+  await expect(feNode).toContainText('click');
+  await expect(feNode).toContainText('<script>alert(1)</script>');
+  await expect(feNode.locator('script')).toHaveCount(0);
+
+  await feNode.click();
+  const inspector = view.getByTestId('flow-inspector-fe-origin');
+  await expect(inspector).toBeVisible();
+  await expect(inspector).toContainText('ProductList');
+  await expect(inspector).toContainText(traceId);
+
+  await originsBtn.click();
+  await expect(originsBtn).toHaveAttribute('aria-pressed', 'false');
+  await expect(view.getByTestId('flow-fe-origin')).toHaveCount(0);
+  expect(dialogs).toEqual([]);
 });
 
 test('renaming the flow, a canvas text and a dragged step survive a reload (AC#4, AC#5)', async ({

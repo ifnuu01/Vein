@@ -440,6 +440,19 @@ export interface FlowWrite {
   layout: FlowLayout | null;
 }
 
+export interface FeOrigin {
+  id: string;
+  trace_id: string;
+  capture_id: string | null;
+  page: string;
+  action: string;
+  element: string;
+  component: string | null;
+  call_site: string | null;
+  dom_effect: string | null;
+  ts_ms: number;
+}
+
 export type UiEvent =
   | {
       type: 'request_completed';

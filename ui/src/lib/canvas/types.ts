@@ -42,7 +42,7 @@ export interface CanvasNodeData extends Record<string, unknown> {
 export type CanvasNode = Node<CanvasNodeData, 'veinNode'>;
 
 export interface CanvasEdgeData extends Record<string, unknown> {
-  kind: VeinGraphEdge['data']['kind'] | 'pattern_link';
+  kind: VeinGraphEdge['data']['kind'] | 'pattern_link' | 'fe_origin';
   sqlCount?: number;
   hasAmbiguous?: boolean;
   severity?: RuleClass | null;

@@ -276,3 +276,61 @@ fn redact_url_credentials_scrubs_passwords_and_tokens_across_schemes() {
         "https://example.com:8443/@alice?secret=[REDACTED]"
     );
 }
+
+#[test]
+fn redact_fe_origin_masks_pii_strips_query_and_truncates_utf8() {
+    use crate::event::FeOrigin;
+
+    let origin = FeOrigin {
+        id: "fe-1".to_owned(),
+        trace_id: "0123456789abcdef0123456789abcdef".to_owned(),
+        capture_id: Some("cap-1".to_owned()),
+        page: "https://user:supersecret@app.local:3000/checkout?token=tok_123&email=a@b.c#sec"
+            .to_owned(),
+        action: "click".to_owned(),
+        element: "button Pay for alice.smith@example.com card 4111222233334444 now".to_owned(),
+        component: Some("CheckoutForm".to_owned()),
+        call_site: Some("src/Checkout.tsx:42".to_owned()),
+        dom_effect: Some("é".repeat(50)),
+        ts_ms: 1_700_000_000_000,
+    };
+
+    let redacted = redact_fe_origin(origin);
+    assert_eq!(
+        redacted.page,
+        "https://user:[REDACTED]@app.local:3000/checkout"
+    );
+    assert!(!redacted.page.contains("supersecret"));
+    assert!(!redacted.page.contains("tok_123"));
+    assert!(!redacted.page.contains("a@b.c"));
+    assert!(!redacted.element.contains("alice.smith@example.com"));
+    assert!(!redacted.element.contains("4111222233334444"));
+    assert!(redacted.element.contains("[email]"));
+    assert!(redacted.element.chars().count() <= 40);
+
+    let dom = redacted.dom_effect.as_deref().unwrap();
+    assert_eq!(dom.chars().count(), 40);
+    assert_eq!(dom, "é".repeat(40));
+
+    // Digit sequence masking + trace_id preserved intact even when containing 8+ digits.
+    let origin_digits = FeOrigin {
+        id: "fe-2".to_owned(),
+        trace_id: "12345678901234567890123456789012".to_owned(),
+        capture_id: None,
+        page: "/users/987654321".to_owned(),
+        action: "submit".to_owned(),
+        element: "input 12345678 a@b.c".to_owned(),
+        component: None,
+        call_site: None,
+        dom_effect: Some("updated 123456789 rows".to_owned()),
+        ts_ms: 1_700_000_000_001,
+    };
+    let redacted_digits = redact_fe_origin(origin_digits);
+    assert_eq!(redacted_digits.trace_id, "12345678901234567890123456789012");
+    assert_eq!(redacted_digits.page, "/users/[digits]");
+    assert_eq!(redacted_digits.element, "input [digits] [email]");
+    assert_eq!(
+        redacted_digits.dom_effect.as_deref(),
+        Some("updated [digits] rows")
+    );
+}

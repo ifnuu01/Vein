@@ -4,7 +4,7 @@
   import { apiClient } from '../../api/client';
   import type {
     CanvasTextAnnotation, CaptureListItem, EndpointMapNode,
-    Finding, FlowCaptureStatus, FlowStep, WorkspaceMap
+    FeOrigin, Finding, FlowCaptureStatus, FlowStep, WorkspaceMap
   } from '../../api/types';
   import type { CanvasApi } from '../../canvas/CanvasControls.svelte';
   import FlowCanvas from '../../canvas/FlowCanvas.svelte';
@@ -13,6 +13,7 @@
   import CanvasTextLayer from './CanvasTextLayer.svelte';
   import FlowDbNode from './FlowDbNode.svelte';
   import FlowDockActions from './FlowDockActions.svelte';
+  import FlowFeOriginNode from './FlowFeOriginNode.svelte';
   import FlowFindingNode from './FlowFindingNode.svelte';
   import FlowInspector from './FlowInspector.svelte';
   import FlowLoadState from './FlowLoadState.svelte';
@@ -24,12 +25,10 @@
     handleFlowPointerDown, moveCanvasText, removeCanvasText,
     updateCanvasTextStyle, type FlowWindowHandlersContext
   } from './canvasTextController';
+  import { createFeOriginsController, type FeOriginsNotice } from './flowFeOrigins';
   import {
-    buildFlowGraph,
-    computeColumnLayout,
-    removeStepAndRenumber,
-    snapshotNodePositions,
-    upgradeLegacyColumnLayout
+    buildFlowGraph, computeColumnLayout, matchFeOriginsToSteps,
+    removeStepAndRenumber, snapshotNodePositions, upgradeLegacyColumnLayout
   } from './flowGraph';
   import { createFlowSaver, fetchFlowBundle } from './flowPersistence';
   import {
@@ -53,7 +52,8 @@
   const extraNodeTypes: NodeTypes = {
     flowStep: FlowStepNode,
     flowDb: FlowDbNode,
-    flowFinding: FlowFindingNode
+    flowFinding: FlowFindingNode,
+    fe_origin: FlowFeOriginNode
   } as unknown as NodeTypes;
 
   let currentFlowId = $state<string | null>(untrack(() => tab.flowId));
@@ -77,6 +77,10 @@
   let saveError = $state<string | null>(null);
 
   let collapseClean = $state(false);
+  let showFeOrigins = $state(false);
+  let feOrigins = $state<FeOrigin[]>([]);
+  let feOriginsNotice = $state<FeOriginsNotice | null>(null);
+  let requestTraceIds = $state<Map<string, string | null>>(new Map());
   let selectedNodeId = $state<string | null>(null);
   let selectedTextId = $state<string | null>(null);
   let editingTextId = $state<string | null>(null);
@@ -113,10 +117,26 @@
   const selectedText = $derived(
     selectedTextId ? (canvasTexts.find((t) => t.id === selectedTextId) ?? null) : null
   );
-  const selectedTarget = $derived(resolveFlowSelection(selectedNodeId, steps));
+  const feOriginMatches = $derived(
+    showFeOrigins ? matchFeOriginsToSteps(feOrigins, steps, requestTraceIds).byNodeId : undefined
+  );
+  const selectedTarget = $derived(resolveFlowSelection(selectedNodeId, steps, feOriginMatches));
 
   let fetchSeq = 0;
   let endpointsSeq = 0;
+
+  const feOriginsCtrl = createFeOriginsController({
+    getShow: () => showFeOrigins,
+    setShow: (next) => (showFeOrigins = next),
+    getCaptureId: () => captureId,
+    getSteps: () => steps,
+    getTraceMap: () => requestTraceIds,
+    setTraceMap: (next) => (requestTraceIds = next),
+    setOrigins: (next) => (feOrigins = next),
+    setNotice: (next) => (feOriginsNotice = next),
+    onClearSelectedFeOrigin: () => { if (selectedNodeId?.startsWith('fe-origin:')) selectedNodeId = null; },
+    onOriginsLoaded: () => { layoutVersion += 1; }
+  });
 
   const saver = createFlowSaver({
     getFlowId: () => currentFlowId,
@@ -166,6 +186,7 @@
       selectedTextId = null;
       editingTextId = null;
       addTextMode = false;
+      feOriginsCtrl.reset();
       layoutVersion += 1;
     } catch (err: unknown) {
       if (seq !== fetchSeq) return;
@@ -199,6 +220,7 @@
       canvasTexts = createDefaultHeaders();
       loading = false;
       loadError = null;
+      feOriginsCtrl.reset();
     }
   });
 
@@ -216,19 +238,10 @@
     const isManual = captureId === null;
     const stepMs = playSpeed === 2 ? 900 : 1800;
     const graph = buildFlowGraph({
-      steps,
-      findings,
-      captureMap,
-      layoutNodes,
-      collapseClean,
-      selectedNodeId,
-      playStepKey,
-      playHop,
-      playPulseKey: `${playPulseSeq}`,
-      playDurationMs: Math.round(stepMs * 0.46),
-      isPlaying: playPlaying,
-      isManual,
-      interactive: !addTextMode,
+      steps, findings, captureMap, layoutNodes, collapseClean, selectedNodeId,
+      playStepKey, playHop, playPulseKey: `${playPulseSeq}`, playDurationMs: Math.round(stepMs * 0.46),
+      isPlaying: playPlaying, isManual, interactive: !addTextMode,
+      feOrigins: showFeOrigins ? feOrigins : [], requestTraceIds,
       onRemoveStep: isManual ? removeManualStep : undefined
     });
     flowNodes = graph.nodes;
@@ -285,7 +298,7 @@
       nodes: snapshotNodePositions(flowNodes),
       canvasTexts: canvasTexts.map((t) => ({ ...t }))
     };
-    layoutNodes = computeColumnLayout(steps, findings, captureMap);
+    layoutNodes = computeColumnLayout(steps, findings, captureMap, showFeOrigins ? feOrigins : [], requestTraceIds);
     canvasTexts = resetDefaultHeaderPositions(canvasTexts);
     saver.schedule(true);
   }
@@ -438,22 +451,24 @@
           <FlowSubbar {title} {captureId} {captureStatus} {captures} {nav} {addTextMode} {selectedText} {availableEndpoints} {endpointsLoading} {endpointsError} onRenameTitle={handleRenameTitle} onOpenEndpointPicker={() => void loadManualEndpoints()} onAddManualStep={addManualStep} onChangeTextFontSize={(nextSize) => updateSelectedText((t) => ({ ...t, fontSize: nextSize }))} onToggleTextBold={() => updateSelectedText((t) => ({ ...t, fontWeight: t.fontWeight >= 700 ? 400 : 700 }))} onSetTextColor={(color) => updateSelectedText((t) => ({ ...t, color }))} onDeleteText={deleteCanvasText} />
         {/snippet}
         {#snippet dockExtra()}
-          <FlowDockActions {canPlay} stepPlaying={stepPlayActive} {waterfallOpen} {collapseClean} {addTextMode} canUndoTidy={tidyUndoSnapshot !== null} onToggleStepPlay={() => void waterfallRef?.toggleStepPlay()} onToggleWaterfall={() => void waterfallRef?.toggleWaterfall()} onToggleCollapseClean={() => (collapseClean = !collapseClean)} onToggleAddText={toggleAddTextMode} onTidy={handleTidy} onUndo={handleUndo} />
+          <FlowDockActions {canPlay} stepPlaying={stepPlayActive} {waterfallOpen} {collapseClean} {addTextMode} {showFeOrigins} canUndoTidy={tidyUndoSnapshot !== null} onToggleStepPlay={() => void waterfallRef?.toggleStepPlay()} onToggleWaterfall={() => void waterfallRef?.toggleWaterfall()} onToggleCollapseClean={() => (collapseClean = !collapseClean)} onToggleAddText={toggleAddTextMode} onToggleFeOrigins={() => void feOriginsCtrl.toggle()} onTidy={handleTidy} onUndo={handleUndo} />
         {/snippet}
         {#snippet inspector()}
           {#if selectedTarget}
-            <FlowInspector nodeId={selectedTarget.nodeId} selectedKind={selectedTarget.kind} step={selectedTarget.step} {captureId} {captureStatus} {findings} {captureMap} {nav} onClose={() => (selectedNodeId = null)} />
+            <FlowInspector nodeId={selectedTarget.nodeId} selectedKind={selectedTarget.kind} step={selectedTarget.step} feOrigin={selectedTarget.feOrigin ?? null} {captureId} {captureStatus} {findings} {captureMap} {nav} onClose={() => (selectedNodeId = null)} />
           {/if}
         {/snippet}
       </FlowCanvas>
 
-      {#if saveError}
+      {#if saveError || feOriginsNotice}
+        {@const isAlert = Boolean(saveError) || feOriginsNotice?.kind === 'error'}
         <div
-          role="alert"
+          role={isAlert ? 'alert' : 'status'}
+          data-testid={feOriginsNotice && !saveError ? 'fe-origins-toast' : undefined}
           class="fixed right-4 bottom-14 z-40 rounded-lg border px-3 py-2 text-xs shadow-md"
-          style="background-color: var(--card); border-color: var(--vein-critical); color: var(--vein-critical);"
+          style="background-color: var(--card); border-color: {isAlert ? 'var(--vein-critical)' : 'var(--border)'}; color: {isAlert ? 'var(--vein-critical)' : 'var(--muted-foreground)'};"
         >
-          {saveError}
+          {saveError ?? feOriginsNotice?.message}
         </div>
       {/if}
 
