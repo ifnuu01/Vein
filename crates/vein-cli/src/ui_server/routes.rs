@@ -1,5 +1,6 @@
 //! HTTP handlers for `/api/requests`, `/api/map`, `/api/flows`, and `PATCH`/`DELETE /api/captures/{id}`.
 
+use crate::check::{CheckApiQuery, handle_api_check};
 use crate::daemon::ApiState;
 use crate::ui_server::flow_steps::{StepInput, group_steps};
 use crate::ui_server::ws::UiEvent;
@@ -388,6 +389,13 @@ pub(crate) fn emit_capture_stopped(
 
 pub(crate) async fn handle_list_rules() -> Response {
     Json(ALL_RULE_META).into_response()
+}
+
+pub(crate) async fn handle_check(
+    State(state): State<ApiState>,
+    Query(q): Query<CheckApiQuery>,
+) -> Response {
+    handle_api_check(&state, q).await
 }
 
 pub(crate) fn parse_rule_class_param(raw: &str) -> Result<RuleClass, String> {

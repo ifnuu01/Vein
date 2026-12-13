@@ -1,4 +1,4 @@
-//! Implementation of the 7 MCP tools with strict redaction and <= 4 KB pagination.
+//! Implementation of the 8 MCP tools with strict redaction and <= 4 KB pagination.
 
 mod budget;
 
@@ -10,7 +10,7 @@ use crate::{
     McpStatusData,
 };
 use budget::{
-    CompactFinding, compact_finding, fit_compare_page, fit_request_detail,
+    CompactFinding, compact_finding, fit_compare_page, fit_request_detail, fit_verify_fix,
     pack_items_within_budget, scrub_text, serialize_fitting, truncate_utf8,
 };
 use serde::Deserialize;
@@ -59,7 +59,15 @@ struct ListCapturesArgs {
     cursor: Option<String>,
 }
 
-/// Dispatches one of the 7 MCP tools and guarantees a redacted response <= 4 KB.
+#[derive(Debug, Deserialize)]
+struct VerifyFixArgs {
+    before_capture_id: String,
+    after_capture_id: String,
+    #[serde(default)]
+    route: Option<String>,
+}
+
+/// Dispatches one of the 8 MCP tools and guarantees a redacted response <= 4 KB.
 pub async fn call_tool(backend: &dyn McpBackend, name: &str, args: Value) -> CallToolResult {
     let outcome = match name {
         "get_status" => handle_get_status(backend).await,
@@ -69,6 +77,7 @@ pub async fn call_tool(backend: &dyn McpBackend, name: &str, args: Value) -> Cal
         "get_request" => handle_get_request(backend, args).await,
         "compare_captures" => handle_compare_captures(backend, args).await,
         "list_captures" => handle_list_captures(backend, args).await,
+        "verify_fix" => handle_verify_fix(backend, args).await,
         other => Err(McpBackendError::InvalidInput(format!(
             "unknown tool `{other}`"
         ))),
@@ -287,6 +296,27 @@ async fn handle_list_captures(
         "next_cursor": next_cursor,
         "captures": page,
     }))
+}
+
+async fn handle_verify_fix(
+    backend: &dyn McpBackend,
+    args: Value,
+) -> Result<String, McpBackendError> {
+    let parsed: VerifyFixArgs =
+        serde_json::from_value(args).map_err(|e| McpBackendError::InvalidInput(e.to_string()))?;
+    if parsed.before_capture_id.trim().is_empty() || parsed.after_capture_id.trim().is_empty() {
+        return Err(McpBackendError::InvalidInput(
+            "`before_capture_id` and `after_capture_id` must not be empty".to_owned(),
+        ));
+    }
+    let out = backend
+        .verify_fix(
+            parsed.before_capture_id.trim(),
+            parsed.after_capture_id.trim(),
+            parsed.route.as_deref(),
+        )
+        .await?;
+    fit_verify_fix(&out)
 }
 
 fn parse_cursor(cursor: Option<&str>) -> Result<usize, McpBackendError> {

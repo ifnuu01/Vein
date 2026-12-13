@@ -164,3 +164,43 @@ rules:
     let bad_pack = VeinConfig::from_yaml_str("rules:\n  packs: [bogus-pack]\n").unwrap_err();
     assert!(bad_pack.to_string().contains("rules.packs"));
 }
+
+#[test]
+fn parses_budgets_config_backward_compatibly_and_rejects_unknown_keys() {
+    let legacy = VeinConfig::from_yaml_str("upstream:\n  app: http://127.0.0.1:3000\n").unwrap();
+    assert_eq!(legacy.budgets, BudgetsConfig::default());
+    assert!(legacy.budgets.fail_on.is_none());
+    assert!(legacy.budgets.routes.is_empty());
+
+    let yaml = r#"
+budgets:
+  fail_on: high
+  routes:
+    "POST /api/orders":
+      max_sql: 5
+      max_db_ms: 80
+      max_duration_ms: 250
+    "GET /api/health":
+      max_sql: 0
+"#;
+    let cfg = VeinConfig::from_yaml_str(yaml).unwrap();
+    assert_eq!(cfg.budgets.fail_on, Some(RuleClass::High));
+    assert_eq!(cfg.budgets.routes.len(), 2);
+    let orders = &cfg.budgets.routes["POST /api/orders"];
+    assert_eq!(orders.max_sql, Some(5));
+    assert_eq!(orders.max_db_ms, Some(80));
+    assert_eq!(orders.max_duration_ms, Some(250));
+    assert_eq!(cfg.budgets.routes["GET /api/health"].max_sql, Some(0));
+
+    let bad_key = VeinConfig::from_yaml_str(
+        "budgets:\n  routes:\n    \"GET /api/test\":\n      max_latency: 10\n",
+    )
+    .unwrap_err();
+    assert!(bad_key.to_string().contains("max_latency"));
+    assert!(bad_key.to_string().contains("line 4"));
+
+    let empty_route =
+        VeinConfig::from_yaml_str("budgets:\n  routes:\n    \"  \":\n      max_sql: 1\n")
+            .unwrap_err();
+    assert!(empty_route.to_string().contains("budgets.routes"));
+}

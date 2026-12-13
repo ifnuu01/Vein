@@ -2,7 +2,7 @@
 
 mod compare;
 
-pub(super) use compare::fit_compare_page;
+pub(super) use compare::{fit_compare_page, fit_verify_fix};
 
 use crate::{McpBackendError, StoredRequestDetail};
 use serde::Serialize;

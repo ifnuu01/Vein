@@ -1,4 +1,4 @@
-//! MCP Streamable HTTP server, 7 token-bounded tools, and thin stdio bridge for Vein.
+//! MCP Streamable HTTP server, 8 token-bounded tools, and thin stdio bridge for Vein.
 
 pub mod bridge;
 pub mod protocol;
@@ -7,6 +7,7 @@ pub mod tools;
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
+use vein_core::budget::VerifyFixOutput;
 use vein_core::compare::CompareOutput;
 use vein_core::config::TlsMode;
 pub use vein_core::event::{Capture, CaptureStatus, Finding, RuleClass};
@@ -100,4 +101,10 @@ pub trait McpBackend: Send + Sync {
         before: &str,
         after: &str,
     ) -> Result<CompareOutput, McpBackendError>;
+    async fn verify_fix(
+        &self,
+        before: &str,
+        after: &str,
+        route: Option<&str>,
+    ) -> Result<VerifyFixOutput, McpBackendError>;
 }

@@ -524,7 +524,8 @@ allow:
         .iter()
         .map(|t| t["name"].as_str().unwrap())
         .collect();
-    assert_eq!(tool_names.len(), 7);
+    assert_eq!(tool_names.len(), 8);
+    assert!(tool_names.contains("verify_fix"));
 
     // 1. get_status (must redact PG password)
     let (b_status, err, status) = mcp.call_tool("get_status", json!({})).await;
@@ -840,6 +841,36 @@ allow:
     assert_eq!(feed["before_avg_queries_per_req"], 10.0);
     assert_eq!(feed["after_avg_queries_per_req"], 1.0);
     assert_eq!(feed["delta_avg_queries_per_req"], -9.0);
+
+    // 8b. verify_fix(buggy, fixed) and route-scoped verify_fix(/api/feed)
+    let (b_vf, err, vf) = mcp
+        .call_tool(
+            "verify_fix",
+            json!({ "before_capture_id": buggy_id, "after_capture_id": fixed_id }),
+        )
+        .await;
+    assert!(!err);
+    logged_sizes.push(("verify_fix", b_vf));
+    assert_eq!(vf["verdict"], "fixed");
+    assert_eq!(vf["resolved_count"], 5);
+    assert_eq!(vf["open_count"], 0);
+    assert_eq!(vf["new_count"], 0);
+
+    let (b_vf_route, err, vf_route) = mcp
+        .call_tool(
+            "verify_fix",
+            json!({
+                "before_capture_id": buggy_id,
+                "after_capture_id": fixed_id,
+                "route": "GET /api/feed"
+            }),
+        )
+        .await;
+    assert!(!err);
+    logged_sizes.push(("verify_fix(route)", b_vf_route));
+    assert_eq!(vf_route["verdict"], "fixed");
+    assert_eq!(vf_route["before_avg_sql"], 10.0);
+    assert_eq!(vf_route["after_avg_sql"], 1.0);
 
     // 9. list_captures
     let (b_list, err, caps) = mcp.call_tool("list_captures", json!({ "limit": 10 })).await;
