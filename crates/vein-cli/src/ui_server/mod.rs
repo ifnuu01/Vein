@@ -7,7 +7,9 @@ pub mod ws;
 
 pub use ws::{UiBroadcaster, UiEvent};
 
+use crate::catalog::handle_catalog;
 use crate::daemon::ApiState;
+use crate::explain::handle_explain;
 use crate::report::handle_report;
 use axum::Router;
 use axum::extract::Path as AxumPath;
@@ -62,6 +64,8 @@ pub(crate) fn ui_routes() -> Router<ApiState> {
         )
         .route("/api/report", get(handle_report))
         .route("/api/check", get(routes::handle_check))
+        .route("/api/explain", post(handle_explain))
+        .route("/api/catalog", get(handle_catalog))
         .route("/bridge.js", get(bridge::handle_bridge_js))
         .route("/api/bridge/events", post(bridge::handle_post_bridge_event))
         .route("/api/fe-origins", get(bridge::handle_list_fe_origins))

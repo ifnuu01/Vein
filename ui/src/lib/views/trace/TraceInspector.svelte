@@ -66,6 +66,10 @@
     return detail.queries;
   });
 
+  const selectedPatternQuery = $derived(
+    selectedNode.data.kind === 'pattern' ? (scopedQueries[0] ?? null) : null
+  );
+
   const leakedPaths = $derived.by(() => {
     const set = new SvelteSet<string>();
     for (const f of findings) {
@@ -227,7 +231,13 @@
 
   <div role="tabpanel" class="min-h-0 flex-1 overflow-y-auto overscroll-contain text-xs">
     {#if activeTab === 'overview'}
-      <TraceOverviewTab {detail} {findings} {selectedFinding} />
+      <TraceOverviewTab
+        {detail}
+        {findings}
+        {selectedFinding}
+        {selectedNode}
+        selectedQuery={selectedPatternQuery}
+      />
     {:else if activeTab === 'sql'}
       {#if scopedQueries.length === 0}
         <div class="p-4" style="color: var(--muted-foreground);">

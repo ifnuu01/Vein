@@ -869,3 +869,158 @@ async fn bridge_js_post_events_redaction_auth_and_list_fe_origins_work() {
 
     daemon.shutdown().await;
 }
+
+#[tokio::test]
+async fn explain_rejects_writes_returns_503_unconfigured_and_parses_mock_pg_plan() {
+    let dir = tempdir().unwrap();
+    let (daemon, _g) = spin_up_daemon(dir.path()).await;
+    let base = format!("http://127.0.0.1:{}", daemon.info.ports.ui);
+    let auth = format!("Bearer {}", daemon.info.token);
+    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+
+    for bad_sql in [
+        "DELETE FROM users WHERE id = 1",
+        "WITH d AS (DELETE FROM users RETURNING id) SELECT * FROM d",
+        "SELECT 1; DROP TABLE users",
+    ] {
+        let resp = client
+            .post(format!("{base}/api/explain"))
+            .header("Authorization", &auth)
+            .json(&json!({ "sql": bad_sql }))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::BAD_REQUEST, "sql: {bad_sql}");
+    }
+
+    let unconfigured = client
+        .post(format!("{base}/api/explain"))
+        .header("Authorization", &auth)
+        .json(&json!({ "sql": "SELECT id FROM orders WHERE customer_id = 42" }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(unconfigured.status(), StatusCode::SERVICE_UNAVAILABLE);
+    let uncfg_body: Value = unconfigured.json().await.unwrap();
+    assert!(
+        uncfg_body["error"]
+            .as_str()
+            .unwrap()
+            .contains("upstream.postgres")
+    );
+
+    // Configure a mock plain-TCP Postgres v3 server in vein.yml and verify end-to-end EXPLAIN.
+    let pg_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let pg_port = pg_listener.local_addr().unwrap().port();
+    std::fs::write(
+        dir.path().join("vein.yml"),
+        format!("upstream:\n  postgres: \"postgres://postgres@127.0.0.1:{pg_port}/app\"\n"),
+    )
+    .unwrap();
+
+    let mock_pg = tokio::spawn(async move {
+        let (mut sock, _) = pg_listener.accept().await.unwrap();
+        let mut buf = [0_u8; 4096];
+        let _ = sock.read(&mut buf).await.unwrap();
+        // AuthenticationOk ('R', len=8, code=0) + ReadyForQuery ('Z', len=5, 'I')
+        sock.write_all(&[b'R', 0, 0, 0, 8, 0, 0, 0, 0, b'Z', 0, 0, 0, 5, b'I'])
+            .await
+            .unwrap();
+
+        let n = sock.read(&mut buf).await.unwrap();
+        let query_msg = String::from_utf8_lossy(&buf[5..n.saturating_sub(1)]).into_owned();
+        assert!(query_msg.starts_with("EXPLAIN (FORMAT JSON) SELECT "));
+
+        let plan_json = r#"[{"Plan":{"Node Type":"Seq Scan","Relation Name":"orders","Total Cost":250.5,"Plan Rows":4200,"Filter":"(customer_id = 42)"}}]"#;
+        let mut resp = Vec::new();
+        // DataRow ('D'): len = 4 + 2 + 4 + plan_json.len()
+        let row_len = i32::try_from(10 + plan_json.len()).unwrap();
+        resp.push(b'D');
+        resp.extend_from_slice(&row_len.to_be_bytes());
+        resp.extend_from_slice(&1_i16.to_be_bytes());
+        resp.extend_from_slice(&i32::try_from(plan_json.len()).unwrap().to_be_bytes());
+        resp.extend_from_slice(plan_json.as_bytes());
+        // ReadyForQuery ('Z')
+        resp.extend_from_slice(&[b'Z', 0, 0, 0, 5, b'I']);
+        sock.write_all(&resp).await.unwrap();
+    });
+
+    let ok_resp = client
+        .post(format!("{base}/api/explain"))
+        .header("Authorization", &auth)
+        .json(&json!({ "sql": "SELECT id FROM orders WHERE customer_id = 42" }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(ok_resp.status(), StatusCode::OK);
+    let body: Value = ok_resp.json().await.unwrap();
+    assert_eq!(body["has_seq_scan_warning"], true);
+    assert_eq!(body["seq_scans"][0]["relation"], "orders");
+    assert!(
+        body["recommendation"]
+            .as_str()
+            .unwrap()
+            .contains("missing-index-seq-scan")
+    );
+    assert!(body["raw_plan"].is_array());
+    mock_pg.await.unwrap();
+
+    daemon.shutdown().await;
+}
+
+#[tokio::test]
+async fn catalog_json_and_openapi_endpoints_return_structured_payloads() {
+    let dir = tempdir().unwrap();
+    let (daemon, _g) = spin_up_daemon(dir.path()).await;
+    let base = format!("http://127.0.0.1:{}", daemon.info.ports.ui);
+    let auth = format!("Bearer {}", daemon.info.token);
+    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+
+    let mut req = mk_http(
+        "cat-req-1",
+        "POST",
+        "/api/users/:id",
+        201,
+        1_700_000_000_000,
+    );
+    req.request_body = Some(r#"{"email":"a@b.com","password":"secret"}"#.to_owned());
+    req.request_meta.json_key_paths = vec!["email".to_owned(), "password".to_owned()];
+    req.response_meta.json_key_paths = vec!["id".to_owned(), "vendor_cost".to_owned()];
+    daemon.sink.record_http(req).await.unwrap();
+
+    let catalog: Value = client
+        .get(format!("{base}/api/catalog?format=json"))
+        .header("Authorization", &auth)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(catalog["total_endpoints"], 1);
+    assert_eq!(catalog["endpoints"][0]["method"], "POST");
+    assert_eq!(catalog["endpoints"][0]["route"], "/api/users/:id");
+    assert_eq!(
+        catalog["security_matrix"][0]["endpoint"],
+        "POST /api/users/:id"
+    );
+    let sensitive = catalog["security_matrix"][0]["sensitive_fields"]
+        .as_array()
+        .unwrap();
+    assert!(sensitive.iter().any(|v| v == "email"));
+    assert!(sensitive.iter().any(|v| v == "vendor_cost"));
+
+    let openapi: Value = client
+        .get(format!("{base}/api/catalog?format=openapi"))
+        .header("Authorization", &auth)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(openapi["openapi"], "3.1.0");
+    assert!(openapi["paths"]["/api/users/{id}"]["post"].is_object());
+
+    daemon.shutdown().await;
+}

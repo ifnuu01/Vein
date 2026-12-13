@@ -3,9 +3,11 @@
 
 pub mod ca;
 pub mod capture;
+pub mod catalog;
 pub mod check;
 pub mod compare;
 pub mod daemon;
+pub mod explain;
 pub mod findings;
 pub mod mcp;
 pub mod ports;

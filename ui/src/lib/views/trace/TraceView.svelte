@@ -460,15 +460,42 @@
         patternsByTable.set(node.data.tableNodeId, list);
       }
     }
+    let maxPatternRight = -Infinity;
     for (const [tableId, patNodes] of patternsByTable.entries()) {
       const tablePos = savedPositions[tableId] ?? { x: 400, y: 120 };
       const offsetCenter = (patNodes.length - 1) / 2;
+      const patX = Math.round(tablePos.x + 185);
+      maxPatternRight = Math.max(maxPatternRight, patX + 240);
       patNodes.forEach((patNode, idx) => {
         savedPositions[patNode.id] = {
-          x: Math.round(tablePos.x + 170),
+          x: patX,
           y: Math.round(tablePos.y + (idx - offsetCenter) * 78)
         };
       });
+    }
+
+    // Shift downstream response/finding nodes if newly placed pattern nodes would overlap them.
+    if (patternsByTable.size > 0 && Number.isFinite(maxPatternRight)) {
+      const minTableX = Math.min(
+        ...[...patternsByTable.keys()].map((id) => savedPositions[id]?.x ?? 400)
+      );
+      const needsShift = Object.entries(savedPositions).some(([id, pos]) => {
+        const node = augmented.nodes.find((n) => n.id === id);
+        return (
+          node &&
+          node.data.kind !== 'pattern' &&
+          pos.x > minTableX + 60 &&
+          pos.x < maxPatternRight + 40
+        );
+      });
+      if (needsShift) {
+        for (const [id, pos] of Object.entries(savedPositions)) {
+          const node = augmented.nodes.find((n) => n.id === id);
+          if (node && node.data.kind !== 'pattern' && pos.x > minTableX + 60) {
+            savedPositions[id] = { x: pos.x + 260, y: pos.y };
+          }
+        }
+      }
     }
 
     const posMap = new SvelteMap<string, { x: number; y: number }>();

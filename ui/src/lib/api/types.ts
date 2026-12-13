@@ -453,6 +453,45 @@ export interface FeOrigin {
   ts_ms: number;
 }
 
+export interface ExplainSeqScan {
+  relation: string;
+  estimated_rows: number;
+  total_cost: number;
+  filter: string | null;
+}
+
+export interface ExplainResponse {
+  sql: string;
+  total_cost: number;
+  seq_scans: ExplainSeqScan[];
+  has_seq_scan_warning: boolean;
+  recommendation: string | null;
+  raw_plan: unknown;
+}
+
+export interface CatalogEndpoint {
+  method: string;
+  route: string;
+  count: number;
+  statuses: number[];
+  avg_duration_ms: number;
+  request_keys: string[];
+  response_keys: string[];
+}
+
+export interface SecurityMatrixRow {
+  endpoint: string;
+  sensitive_fields: string[];
+  redaction_hits: number;
+  security_findings: string[];
+}
+
+export interface ApiCatalog {
+  total_endpoints: number;
+  endpoints: CatalogEndpoint[];
+  security_matrix: SecurityMatrixRow[];
+}
+
 export type UiEvent =
   | {
       type: 'request_completed';

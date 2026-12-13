@@ -4,9 +4,11 @@ use clap::{Parser, Subcommand};
 use std::process::ExitCode;
 use tracing_subscriber::EnvFilter;
 use vein_cli::capture::{CaptureCommand, run_capture_command};
+use vein_cli::catalog::{CatalogFormatArg, run_catalog_command};
 use vein_cli::check::run_check_command;
 use vein_cli::compare::run_compare_command;
 use vein_cli::daemon::{DaemonOptions, StartOutcome, StopOutcome, start_daemon, stop_daemon};
+use vein_cli::explain::run_explain_command;
 use vein_cli::findings::{PackArg, SeverityArg, run_findings_command};
 use vein_cli::mcp::run_mcp_command;
 use vein_cli::report::run_report_command;
@@ -108,6 +110,23 @@ enum Command {
         /// Emit a Markdown summary report.
         #[arg(long, conflicts_with = "json")]
         markdown: bool,
+    },
+    /// Run an opt-in read-only PostgreSQL `EXPLAIN (FORMAT JSON)` on a `SELECT` query.
+    Explain {
+        /// Read-only `SELECT` SQL query to explain.
+        sql: String,
+        /// Emit machine-readable JSON.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Generate an auto-discovered API catalog (JSON, OpenAPI 3.1, or Security Exposure Matrix).
+    Catalog {
+        /// Optional capture ID (defaults to all recorded requests).
+        #[arg(long)]
+        capture: Option<String>,
+        /// Output format (`json`, `openapi`, or `matrix`).
+        #[arg(long, value_enum, default_value_t = CatalogFormatArg::Json)]
+        format: CatalogFormatArg,
     },
 }
 
@@ -263,6 +282,16 @@ async fn run(cli: Cli) -> Result<ExitCode, String> {
             } else {
                 Ok(ExitCode::FAILURE)
             }
+        }
+        Command::Explain { sql, json } => {
+            let out = run_explain_command(&cwd, &sql, json).await?;
+            println!("{out}");
+            Ok(ExitCode::SUCCESS)
+        }
+        Command::Catalog { capture, format } => {
+            let out = run_catalog_command(&cwd, capture.as_deref(), format).await?;
+            println!("{out}");
+            Ok(ExitCode::SUCCESS)
         }
     }
 }
