@@ -255,8 +255,121 @@ pub(super) const fn is_2xx(status: u16) -> bool {
 }
 
 #[must_use]
+pub(super) const fn is_4xx_or_5xx(status: u16) -> bool {
+    status >= 400 && status <= 599
+}
+
+#[must_use]
 pub(super) const fn is_5xx(status: u16) -> bool {
     status >= 500 && status <= 599
+}
+
+pub(super) const ADMIN_ROUTE_SEGMENTS: [&str; 5] =
+    ["admin", "internal", "ops", "debug", "backoffice"];
+
+#[must_use]
+pub(super) fn header_value<'a>(headers: &'a [(String, String)], name: &str) -> Option<&'a str> {
+    headers.iter().find_map(|(k, v)| {
+        k.eq_ignore_ascii_case(name)
+            .then(|| v.trim())
+            .filter(|t| !t.is_empty())
+    })
+}
+
+#[must_use]
+pub(super) fn header_values<'a>(headers: &'a [(String, String)], name: &str) -> Vec<&'a str> {
+    headers
+        .iter()
+        .filter(|(k, _)| k.eq_ignore_ascii_case(name))
+        .map(|(_, v)| v.trim())
+        .filter(|t| !t.is_empty())
+        .collect()
+}
+
+#[must_use]
+pub(super) fn has_non_empty_header(headers: &[(String, String)], name: &str) -> bool {
+    header_value(headers, name).is_some()
+}
+
+#[must_use]
+pub(super) fn has_any_route_segment(
+    normalized_route: &str,
+    raw_path: &str,
+    targets: &[&str],
+) -> bool {
+    let norm_clean = strip_query_and_fragment(strip_action_route(normalized_route));
+    let raw_clean = strip_query_and_fragment(raw_path);
+    split_segments(norm_clean)
+        .into_iter()
+        .chain(split_segments(raw_clean))
+        .any(|seg| {
+            targets
+                .iter()
+                .any(|target| seg.eq_ignore_ascii_case(target))
+        })
+}
+
+#[must_use]
+pub(super) fn is_admin_route(normalized_route: &str, raw_path: &str) -> bool {
+    has_any_route_segment(normalized_route, raw_path, &ADMIN_ROUTE_SEGMENTS)
+}
+
+#[must_use]
+pub(super) fn json_key_path_matches_any(path: &str, normalized_targets: &[&str]) -> bool {
+    path.split('.').any(|seg| {
+        let trimmed = seg.trim_end_matches("[]");
+        if trimmed.is_empty() {
+            return false;
+        }
+        let norm = normalize_field_name(trimmed);
+        normalized_targets.iter().any(|t| *t == norm)
+    })
+}
+
+#[must_use]
+pub(super) fn split_identifier_words(ident: &str) -> Vec<String> {
+    let mut words = Vec::new();
+    let mut current = String::new();
+    let mut prev_is_lower_or_digit = false;
+
+    for ch in ident.chars() {
+        if ch == '_' || ch == '-' || ch == '.' || ch.is_whitespace() {
+            if !current.is_empty() {
+                words.push(std::mem::take(&mut current));
+            }
+            prev_is_lower_or_digit = false;
+            continue;
+        }
+
+        if ch.is_ascii_uppercase() && prev_is_lower_or_digit && !current.is_empty() {
+            words.push(std::mem::take(&mut current));
+        }
+
+        current.push(ch.to_ascii_lowercase());
+        prev_is_lower_or_digit = ch.is_ascii_lowercase() || ch.is_ascii_digit();
+    }
+
+    if !current.is_empty() {
+        words.push(current);
+    }
+
+    words
+}
+
+#[must_use]
+pub(super) fn is_non_ignored_read_query(
+    query: &QueryEvent,
+    facts: Option<&SqlFacts>,
+    config: &VeinConfig,
+) -> bool {
+    if is_tx_control_sql(&query.sql_normalized) != TxControlKind::None {
+        return false;
+    }
+    if let Some(f) = facts {
+        return f.kind == StatementKind::Select && !all_tables_ignored(&f.tables, config);
+    }
+    let (rows_read, _) = classify_query_rows(query);
+    rows_read > 0
 }
 
 #[must_use]

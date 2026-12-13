@@ -125,3 +125,42 @@ fn parses_noise_toggles_with_defaults_and_rejects_unknown_noise_fields() {
     assert!(msg.contains("custom_toggle"), "expected key in: {msg}");
     assert!(msg.contains("line 2"), "expected line number in: {msg}");
 }
+
+#[test]
+fn parses_and_validates_new_allow_and_rule_toggle_fields_backward_compatibly() {
+    let legacy =
+        VeinConfig::from_yaml_str("allow:\n  unauthenticated_mutation: [\"POST /api/login\"]\n")
+            .unwrap();
+    assert!(legacy.allow.unauthenticated_admin.is_empty());
+    assert!(legacy.allow.missing_idempotency.is_empty());
+    assert!(legacy.rules.enable.is_empty());
+    assert!(legacy.rules.packs.is_empty());
+    assert!(!legacy.rules.strict);
+
+    let full = VeinConfig::from_yaml_str(
+        r#"
+allow:
+  unauthenticated_admin: ["GET /admin/health"]
+  missing_idempotency: ["POST /api/orders/preview"]
+rules:
+  enable: [missing-idempotency-key]
+  packs: [security, pg, ai-agentic, ALL]
+  strict: true
+"#,
+    )
+    .unwrap();
+    assert_eq!(full.allow.unauthenticated_admin, vec!["GET /admin/health"]);
+    assert_eq!(
+        full.allow.missing_idempotency,
+        vec!["POST /api/orders/preview"]
+    );
+    assert_eq!(full.rules.enable, vec!["missing-idempotency-key"]);
+    assert_eq!(full.rules.packs.len(), 4);
+    assert!(full.rules.strict);
+
+    let bad_enable = VeinConfig::from_yaml_str("rules:\n  enable: [not-a-rule]\n").unwrap_err();
+    assert!(bad_enable.to_string().contains("rules.enable"));
+
+    let bad_pack = VeinConfig::from_yaml_str("rules:\n  packs: [bogus-pack]\n").unwrap_err();
+    assert!(bad_pack.to_string().contains("rules.packs"));
+}
