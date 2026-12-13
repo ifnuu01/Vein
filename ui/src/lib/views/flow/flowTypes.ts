@@ -158,7 +158,7 @@ export function createDefaultHeaders(): CanvasTextAnnotation[] {
   return [
     {
       id: 'hdr_flow_steps',
-      x: 70,
+      x: 60,
       y: 52,
       text: 'Flow Steps',
       fontSize: 13,
@@ -168,7 +168,7 @@ export function createDefaultHeaders(): CanvasTextAnnotation[] {
     },
     {
       id: 'hdr_db_activity',
-      x: 472,
+      x: 560,
       y: 52,
       text: 'Database Activity',
       fontSize: 13,
@@ -178,7 +178,7 @@ export function createDefaultHeaders(): CanvasTextAnnotation[] {
     },
     {
       id: 'hdr_findings',
-      x: 816,
+      x: 1010,
       y: 52,
       text: 'Findings',
       fontSize: 13,

@@ -15,11 +15,11 @@ import {
   type FlowStepCanvasNode
 } from './flowTypes';
 
-export const FLOW_STEP_X = 70;
-export const FLOW_DB_X = 472;
-export const FLOW_FINDING_X = 816;
+export const FLOW_STEP_X = 60;
+export const FLOW_DB_X = 560;
+export const FLOW_FINDING_X = 1010;
 const STEP_TOP_Y = 104;
-const STEP_GAP_Y = 44;
+const STEP_GAP_Y = 48;
 
 function buildEndpointMetricsMap(
   captureMap: WorkspaceMap | null

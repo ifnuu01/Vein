@@ -99,6 +99,11 @@
     });
   }
 
+  function captureLabelFor(capId: string | null): string {
+    if (!capId) return 'Rolling';
+    return captures.find((c) => c.id === capId)?.label ?? capId.slice(0, 8);
+  }
+
   async function loadTrace(targetTab: TraceTab): Promise<void> {
     const seq = ++fetchSeq;
     loading = true;
@@ -111,8 +116,8 @@
 
     try {
       const page = await apiClient.getRequests({
-        captureId: targetTab.captureId,
-        route: targetTab.route
+        route: targetTab.route,
+        limit: 50
       });
       if (seq !== fetchSeq) return;
 
@@ -126,7 +131,11 @@
       // Show newest runs first in the menu while preserving Run #1..#N chronological IDs.
       runs = [...numbered].reverse();
 
-      const chosenId = targetTab.requestId ?? runs[0]?.item.id ?? null;
+      const preferredInScope =
+        targetTab.captureId !== null
+          ? runs.find((r) => r.item.capture_id === targetTab.captureId)?.item.id
+          : undefined;
+      const chosenId = targetTab.requestId ?? preferredInScope ?? runs[0]?.item.id ?? null;
       activeRequestId = chosenId;
 
       if (!chosenId) {
@@ -135,9 +144,11 @@
         return;
       }
 
+      const chosenCaptureId =
+        runs.find((r) => r.item.id === chosenId)?.item.capture_id ?? targetTab.captureId;
       const [reqDetail, allFindings] = await Promise.all([
         apiClient.getRequestDetail(chosenId),
-        apiClient.getFindings(targetTab.captureId)
+        apiClient.getFindings(chosenCaptureId)
       ]);
       if (seq !== fetchSeq) return;
 
@@ -847,7 +858,7 @@
           <Clock class="h-3.5 w-3.5 shrink-0" style="color: var(--muted-foreground);" />
           {#if activeRunEntry}
             <span class="code-font num-tabular font-medium">
-              Run #{activeRunEntry.runNumber} · {formatTime(activeRunEntry.item.start_ts_ms)} · {activeRunEntry.item.status} · {activeRunEntry.item.query_count} SQL
+              Run #{activeRunEntry.runNumber} · {captureLabelFor(activeRunEntry.item.capture_id)} · {formatTime(activeRunEntry.item.start_ts_ms)} · {activeRunEntry.item.status} · {activeRunEntry.item.query_count} SQL
             </span>
           {:else if loading}
             <span class="code-font" style="color: var(--muted-foreground);">Run –</span>
@@ -861,11 +872,12 @@
           <div
             role="menu"
             aria-label="Pilih run request"
-            class="overscroll-contain absolute top-full left-0 z-40 mt-1.5 max-h-72 min-w-[300px] overflow-y-auto rounded-[10px] border p-1 shadow-xl"
+            class="overscroll-contain absolute top-full left-0 z-40 mt-1.5 max-h-72 min-w-[360px] overflow-y-auto rounded-[10px] border p-1 shadow-xl"
             style="background-color: var(--card); border-color: var(--border);"
           >
             {#each runs as entry (entry.item.id)}
               {@const isCurrent = entry.item.id === activeRunEntry?.item.id}
+              {@const capLabel = captureLabelFor(entry.item.capture_id)}
               <button
                 type="button"
                 role="menuitem"
@@ -875,7 +887,7 @@
                     endpoint: tab.endpoint,
                     method: tab.method,
                     route: tab.route,
-                    captureId: tab.captureId,
+                    captureId: entry.item.capture_id,
                     requestId: entry.item.id
                   });
                 }}
@@ -883,10 +895,18 @@
                 style:background-color={isCurrent ? 'var(--accent)' : 'transparent'}
                 style:font-weight={isCurrent ? 600 : 450}
               >
-                <span>
-                  Run #{entry.runNumber} · {formatTime(entry.item.start_ts_ms)} · {entry.item.status} · {entry.item.query_count} SQL
+                <span class="flex min-w-0 items-center gap-1.5">
+                  <span
+                    class="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium"
+                    style="background-color: var(--background); color: var(--muted-foreground);"
+                  >
+                    {capLabel}
+                  </span>
+                  <span class="truncate">
+                    Run #{entry.runNumber} · {formatTime(entry.item.start_ts_ms)} · {entry.item.status} · {entry.item.query_count} SQL
+                  </span>
                 </span>
-                <span style="color: var(--muted-foreground);">{entry.item.duration_ms} ms</span>
+                <span class="shrink-0" style="color: var(--muted-foreground);">{entry.item.duration_ms} ms</span>
               </button>
             {/each}
           </div>
