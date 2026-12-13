@@ -80,11 +80,20 @@ async fn auth_middleware(
 
     let provided = extract_bearer_token(request.headers())
         .or_else(|| extract_header_token(request.headers()))
-        .or_else(|| extract_cookie_token(request.headers(), &cookie_name))
         .or_else(|| {
-            came_from_query = query.token.is_some();
-            query.token.clone()
-        });
+            let token = query
+                .token
+                .as_deref()
+                .map(str::trim)
+                .filter(|t| !t.is_empty());
+            if let Some(t) = token {
+                came_from_query = true;
+                Some(t.to_owned())
+            } else {
+                None
+            }
+        })
+        .or_else(|| extract_cookie_token(request.headers(), &cookie_name));
 
     let Some(candidate) = provided else {
         return with_csp(unauthorized_response(accepts_html));

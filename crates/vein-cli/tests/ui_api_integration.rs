@@ -603,3 +603,38 @@ async fn ui_api_ws_flows_capture_lifecycle_and_report_end_to_end() {
 
     daemon.shutdown().await;
 }
+
+#[tokio::test]
+async fn fresh_query_token_overrides_stale_workspace_cookie() {
+    let dir = tempdir().unwrap();
+    let (daemon, _g) = spin_up_daemon(dir.path()).await;
+    let base = format!("http://127.0.0.1:{}", daemon.info.ports.ui);
+    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+
+    let stale_cookie = format!(
+        "vein_{}=stale-old-token-from-previous-daemon",
+        daemon.info.workspace_id
+    );
+    let resp = client
+        .get(format!("{base}/api/status?token={}", daemon.info.token))
+        .header("Cookie", stale_cookie)
+        .send()
+        .await
+        .unwrap();
+
+    assert_eq!(resp.status(), StatusCode::OK);
+    let set_cookie = resp
+        .headers()
+        .get("set-cookie")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("");
+    assert!(
+        set_cookie.contains(&format!(
+            "vein_{}={}",
+            daemon.info.workspace_id, daemon.info.token
+        )),
+        "expected Set-Cookie to refresh token, got: {set_cookie}"
+    );
+
+    daemon.shutdown().await;
+}
