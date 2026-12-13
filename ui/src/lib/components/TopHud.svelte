@@ -61,11 +61,14 @@
 </script>
 
 <header
-  class="hud-overlay fixed top-3 left-4 right-4 z-40 flex h-10 items-center justify-between gap-2 rounded-lg border px-2.5"
-  style="background-color: var(--card); border-color: var(--border);"
+  class="hud-overlay pointer-events-none fixed top-3 left-3 right-3 z-40 flex h-9 items-center justify-between gap-2"
 >
-  <div class="flex h-full shrink-0 items-center gap-2">
-    <div class="flex items-center gap-2 pr-1">
+  <!-- Island 1: Brand + Workspace + List + Status -->
+  <div
+    class="pointer-events-auto flex h-9 shrink-0 items-center gap-1 rounded-[10px] border px-1.5 shadow-sm"
+    style="background-color: var(--card); border-color: var(--border);"
+  >
+    <div class="flex items-center gap-1.5 px-1">
       <svg
         width="20"
         height="20"
@@ -97,19 +100,33 @@
         <circle cx="23" cy="6.5" r="1.8" fill="#EA4B3E" />
         <circle cx="27" cy="10.5" r="1.8" fill="#EA4B3E" />
       </svg>
-      <span class="max-w-[110px] xl:max-w-[140px] truncate text-xs font-semibold tracking-tight">
+      <span class="hidden sm:inline max-w-[104px] xl:max-w-[132px] truncate text-xs font-semibold tracking-tight">
         {workspaceLabel}
       </span>
     </div>
 
-    <div class="relative flex items-center">
+    <div class="h-4 w-px" style="background-color: var(--border);"></div>
+
+    <button
+      type="button"
+      onclick={onToggleList}
+      aria-pressed={listOpen}
+      class="inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-xs font-medium transition-colors hover:bg-[var(--accent)]"
+      style="background-color: {listOpen ? 'var(--accent)' : 'transparent'}; color: {listOpen ? 'var(--foreground)' : 'var(--muted-foreground)'};"
+    >
+      <ListFilter class="h-3.5 w-3.5" />
+      <span class="hidden sm:inline">List</span>
+    </button>
+
+    <div class="relative hidden xl:flex items-center">
+      <div class="mr-1 h-4 w-px" style="background-color: var(--border);"></div>
       <button
         type="button"
         onclick={() => {
           showPortsPopover = !showPortsPopover;
         }}
-        class="inline-flex h-6 items-center gap-1.5 rounded border px-2 text-[11px] font-medium"
-        style="background-color: var(--background); border-color: var(--border); color: var(--muted-foreground);"
+        class="inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-[11px] font-medium transition-colors hover:bg-[var(--accent)]"
+        style="color: var(--muted-foreground);"
         aria-expanded={showPortsPopover}
         title="Status port daemon lokal"
       >
@@ -119,15 +136,13 @@
         ></span>
         <span>{isCaptureActive ? status?.active_capture?.label : 'Ready'}</span>
         {#if status}
-          <span class="code-font hidden xl:inline text-[11px]">
-            :{status.ports.http}
-          </span>
+          <span class="code-font text-[11px]">:{status.ports.http}</span>
         {/if}
       </button>
 
       {#if showPortsPopover && status}
         <div
-          class="absolute top-8 left-0 z-50 w-64 rounded-lg border p-3 text-xs shadow-lg"
+          class="absolute top-9 left-0 z-50 w-64 rounded-lg border p-3 text-xs shadow-lg"
           style="background-color: var(--card); border-color: var(--border);"
           role="dialog"
           aria-label="Informasi daemon Vein"
@@ -159,75 +174,50 @@
         </div>
       {/if}
     </div>
-
-    <div class="h-4 w-px" style="background-color: var(--border);"></div>
-
-    <button
-      type="button"
-      onclick={onToggleList}
-      aria-pressed={listOpen}
-      class="inline-flex h-6 items-center gap-1.5 rounded px-2 text-xs font-medium transition-colors"
-      style="background-color: {listOpen ? 'var(--accent)' : 'transparent'}; color: {listOpen ? 'var(--foreground)' : 'var(--muted-foreground)'};"
-    >
-      <ListFilter class="h-3.5 w-3.5" />
-      <span class="hidden sm:inline">List</span>
-    </button>
   </div>
 
-  <div class="flex h-full min-w-0 flex-1 items-center gap-2">
-    <nav
-      class="flex h-7 shrink-0 items-center gap-0.5 rounded-md border p-0.5"
-      style="background-color: var(--background); border-color: var(--border);"
-      aria-label="Tampilan utama"
-    >
+  <!-- Island 2: Fixed Views + Dynamic Work Tabs -->
+  <div
+    class="pointer-events-auto flex h-9 min-w-0 items-center gap-0.5 rounded-[10px] border px-1.5 shadow-sm"
+    style="background-color: var(--card); border-color: var(--border);"
+  >
+    <nav class="flex h-full shrink-0 items-center gap-0.5" aria-label="Tampilan utama">
       <button
         type="button"
         onclick={() => onSelectTab('findings')}
         aria-current={activeTab === 'findings' ? 'page' : undefined}
-        class="relative inline-flex h-full items-center gap-1.5 rounded px-2 text-xs font-medium transition-colors"
-        style:background-color={activeTab === 'findings' ? 'var(--card)' : 'transparent'}
+        class="inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-xs font-medium transition-colors hover:bg-[var(--accent)]/60"
+        style:background-color={activeTab === 'findings' ? 'var(--accent)' : 'transparent'}
         style:color={activeTab === 'findings' ? 'var(--foreground)' : 'var(--muted-foreground)'}
       >
         <AlertTriangle class="h-3.5 w-3.5" style="color: {activeTab === 'findings' ? 'var(--vein-primary)' : 'currentColor'};" />
         <span>Findings</span>
         <span
           class="code-font num-tabular rounded px-1 py-0.5 text-[10px]"
-          style="background-color: var(--accent); color: var(--foreground);"
+          style="background-color: var(--background); color: var(--foreground);"
         >
           {findingsCount ?? '–'}
         </span>
-        {#if activeTab === 'findings'}
-          <span
-            class="pointer-events-none absolute bottom-0 left-1.5 right-1.5 h-0.5 rounded-full"
-            style="background-color: var(--vein-primary);"
-          ></span>
-        {/if}
       </button>
 
       <button
         type="button"
         onclick={() => onSelectTab('map')}
         aria-current={activeTab === 'map' ? 'page' : undefined}
-        class="relative hidden h-full items-center gap-1.5 rounded px-2 text-xs font-medium transition-colors lg:inline-flex"
-        style:background-color={activeTab === 'map' ? 'var(--card)' : 'transparent'}
+        class="hidden h-7 items-center gap-1.5 rounded-md px-2 text-xs font-medium transition-colors hover:bg-[var(--accent)]/60 lg:inline-flex"
+        style:background-color={activeTab === 'map' ? 'var(--accent)' : 'transparent'}
         style:color={activeTab === 'map' ? 'var(--foreground)' : 'var(--muted-foreground)'}
       >
         <Network class="h-3.5 w-3.5" style="color: {activeTab === 'map' ? 'var(--vein-primary)' : 'currentColor'};" />
         <span>App Map</span>
-        {#if activeTab === 'map'}
-          <span
-            class="pointer-events-none absolute bottom-0 left-1.5 right-1.5 h-0.5 rounded-full"
-            style="background-color: var(--vein-primary);"
-          ></span>
-        {/if}
       </button>
 
       <button
         type="button"
         onclick={() => onSelectTab('captures')}
         aria-current={activeTab === 'captures' ? 'page' : undefined}
-        class="relative inline-flex h-full items-center gap-1.5 rounded px-2 text-xs font-medium transition-colors"
-        style:background-color={activeTab === 'captures' ? 'var(--card)' : 'transparent'}
+        class="inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-xs font-medium transition-colors hover:bg-[var(--accent)]/60"
+        style:background-color={activeTab === 'captures' ? 'var(--accent)' : 'transparent'}
         style:color={activeTab === 'captures' ? 'var(--foreground)' : 'var(--muted-foreground)'}
       >
         <GitCompare class="h-3.5 w-3.5" style="color: {activeTab === 'captures' ? 'var(--vein-primary)' : 'currentColor'};" />
@@ -235,47 +225,45 @@
         <span class="sm:hidden">Diff</span>
         <span
           class="code-font num-tabular rounded px-1 py-0.5 text-[10px]"
-          style="background-color: var(--accent); color: var(--foreground);"
+          style="background-color: var(--background); color: var(--foreground);"
         >
           {capturesCount}
         </span>
-        {#if activeTab === 'captures'}
-          <span
-            class="pointer-events-none absolute bottom-0 left-1.5 right-1.5 h-0.5 rounded-full"
-            style="background-color: var(--vein-primary);"
-          ></span>
-        {/if}
       </button>
     </nav>
 
     {#if extraTabs}
-      <div class="h-4 w-px shrink-0" style="background-color: var(--border);"></div>
-      <div class="flex h-full min-w-0 flex-1 items-center">
+      <div class="mx-0.5 h-4 w-px shrink-0" style="background-color: var(--border);"></div>
+      <div class="flex h-full min-w-0 items-center">
         {@render extraTabs()}
       </div>
     {/if}
   </div>
 
-  <div class="flex h-full shrink-0 items-center gap-1.5">
+  <!-- Island 3: Quick Actions -->
+  <div
+    class="pointer-events-auto flex h-9 shrink-0 items-center gap-1 rounded-[10px] border px-1.5 shadow-sm"
+    style="background-color: var(--card); border-color: var(--border);"
+  >
     <button
       type="button"
       onclick={onOpenSearch}
-      class="hidden h-6 items-center gap-1.5 rounded border px-2 text-[11px] font-medium md:inline-flex"
-      style="background-color: var(--background); border-color: var(--border); color: var(--muted-foreground);"
+      class="hidden h-7 items-center gap-1.5 rounded-md px-2 text-[11px] font-medium transition-colors hover:bg-[var(--accent)] md:inline-flex"
+      style="color: var(--muted-foreground);"
       title="Pencarian cepat (Ctrl+K)"
     >
-      <Search class="h-3 w-3" />
+      <Search class="h-3.5 w-3.5" />
       <span class="code-font">Ctrl+K</span>
     </button>
 
     <button
       type="button"
       onclick={onOpenExport}
-      class="inline-flex h-6 items-center gap-1.5 rounded border px-2 text-xs font-medium"
-      style="background-color: var(--background); border-color: var(--border); color: var(--foreground);"
+      class="inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-xs font-medium transition-colors hover:bg-[var(--accent)]"
+      style="color: var(--foreground);"
       title="Export laporan"
     >
-      <Download class="h-3 w-3" style="color: var(--muted-foreground);" />
+      <Download class="h-3.5 w-3.5" style="color: var(--muted-foreground);" />
       <span class="hidden sm:inline">Export</span>
     </button>
 
@@ -285,7 +273,7 @@
       aria-label="Capture"
       onclick={onToggleCapture}
       disabled={captureBusy}
-      class="inline-flex h-6 items-center gap-1.5 rounded px-2.5 text-xs font-medium transition-opacity"
+      class="inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-opacity"
       style="background-color: {isCaptureActive ? 'var(--accent)' : 'var(--vein-primary)'}; color: {isCaptureActive ? 'var(--foreground)' : '#FFFFFF'}; border: 1px solid {isCaptureActive ? 'var(--vein-critical)' : 'transparent'};"
     >
       {#if isCaptureActive}
@@ -304,8 +292,8 @@
     <button
       type="button"
       onclick={onToggleTheme}
-      class="inline-flex h-6 w-6 items-center justify-center rounded border"
-      style="background-color: var(--background); border-color: var(--border); color: var(--muted-foreground);"
+      class="inline-flex h-7 w-7 items-center justify-center rounded-md transition-colors hover:bg-[var(--accent)]"
+      style="color: var(--muted-foreground);"
       aria-label={theme === 'dark' ? 'Ganti ke tema terang' : 'Ganti ke tema gelap'}
       title={theme === 'dark' ? 'Tema Terang' : 'Tema Gelap'}
     >

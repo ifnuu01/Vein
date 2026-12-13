@@ -4,6 +4,8 @@
   import {
     AlignLeft,
     ChevronDown,
+    ChevronsDownUp,
+    ChevronsUpDown,
     Clock,
     GitCompare,
     Play,
@@ -81,6 +83,8 @@
   let fetchSeq = 0;
   let compareSeq = 0;
   let layoutSeq = 0;
+  let lastLayoutRequestId: string | null = null;
+  let savedPositions: Record<string, { x: number; y: number }> = {};
 
   function matchesEndpoint(r: RequestListItem, t: TraceTab): boolean {
     return r.endpoint === t.endpoint || (r.method === t.method && r.normalized_route === t.route);
@@ -420,9 +424,49 @@
 
     const expanded = expandedTables;
     const augmented = buildAugmentedGraph(nextBase, expanded, scopedFindings, reqDetail.queries);
+    const reqId = reqDetail.request.id;
 
-    const seq = ++layoutSeq;
-    void runTraceLayout(nextBase, augmented, seq);
+    if (reqId !== lastLayoutRequestId) {
+      lastLayoutRequestId = reqId;
+      savedPositions = {};
+      const seq = ++layoutSeq;
+      void runTraceLayout(nextBase, augmented, seq);
+      return;
+    }
+
+    // Preserve user-arranged / existing node positions on expand or collapse
+    const currentNodes = untrack(() => flowNodes);
+    for (const node of currentNodes) {
+      savedPositions[node.id] = { x: Math.round(node.position.x), y: Math.round(node.position.y) };
+    }
+
+    // Place only newly expanded pattern nodes beside their parent table
+    const patternsByTable = new SvelteMap<string, CanvasNode[]>();
+    for (const node of augmented.nodes) {
+      if (node.data.kind === 'pattern' && node.data.tableNodeId && !savedPositions[node.id]) {
+        const list = patternsByTable.get(node.data.tableNodeId) ?? [];
+        list.push(node);
+        patternsByTable.set(node.data.tableNodeId, list);
+      }
+    }
+    for (const [tableId, patNodes] of patternsByTable.entries()) {
+      const tablePos = savedPositions[tableId] ?? { x: 400, y: 120 };
+      const offsetCenter = (patNodes.length - 1) / 2;
+      patNodes.forEach((patNode, idx) => {
+        savedPositions[patNode.id] = {
+          x: Math.round(tablePos.x + 170),
+          y: Math.round(tablePos.y + (idx - offsetCenter) * 78)
+        };
+      });
+    }
+
+    const posMap = new SvelteMap<string, { x: number; y: number }>();
+    for (const [id, pos] of Object.entries(savedPositions)) {
+      posMap.set(id, pos);
+    }
+    const styled = applyTraceVisualState(nextBase, augmented.nodes, augmented.edges, posMap);
+    flowNodes = styled.nodes;
+    flowEdges = styled.edges;
   });
 
   function txPlayColor(tx: 'I' | 'T' | 'E'): string {
@@ -616,6 +660,9 @@
     );
     if (seq !== layoutSeq) return;
 
+    for (const [id, pos] of positions.entries()) {
+      savedPositions[id] = { x: Math.round(pos.x), y: Math.round(pos.y) };
+    }
     const styled = applyTraceVisualState(base, augmented.nodes, augmented.edges, positions);
     flowNodes = styled.nodes;
     flowEdges = styled.edges;
@@ -676,6 +723,25 @@
   function toggleTableExpand(tableNodeId: string): void {
     if (expandedTables.has(tableNodeId)) expandedTables.delete(tableNodeId);
     else expandedTables.add(tableNodeId);
+  }
+
+  const expandableTableIds = $derived(
+    baseGraph.nodes
+      .filter((n) => n.data.kind === 'table' && (n.data.patternCount ?? 0) > 0)
+      .map((n) => n.id)
+  );
+  const allTablesExpanded = $derived(
+    expandableTableIds.length > 0 && expandableTableIds.every((id) => expandedTables.has(id))
+  );
+
+  function toggleExpandAllTables(): void {
+    if (allTablesExpanded) {
+      expandedTables.clear();
+    } else {
+      for (const id of expandableTableIds) {
+        expandedTables.add(id);
+      }
+    }
   }
 
   function selectNode(nodeId: string): void {
@@ -944,6 +1010,9 @@
       inspectorOpen={selectedId !== null}
       onNodeClick={selectNode}
       onPaneClick={clearSelection}
+      onNodeDragStop={(nodeId, position) => {
+        savedPositions[nodeId] = { x: Math.round(position.x), y: Math.round(position.y) };
+      }}
       onToggleExpand={toggleTableExpand}
       onApiReady={(api) => {
         canvasApi = api;
@@ -975,6 +1044,26 @@
           <AlignLeft class="h-3.5 w-3.5" />
           <span>Waterfall</span>
         </button>
+        {#if expandableTableIds.length > 0}
+          <button
+            type="button"
+            data-testid="trace-expand-all-btn"
+            aria-pressed={allTablesExpanded}
+            onclick={toggleExpandAllTables}
+            class="inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors hover:bg-[var(--accent)]"
+            style:background-color={allTablesExpanded ? 'var(--accent)' : 'transparent'}
+            style:color={allTablesExpanded ? 'var(--foreground)' : 'var(--muted-foreground)'}
+            title={allTablesExpanded ? 'Tutup semua detail pola SQL' : 'Buka semua detail pola SQL'}
+          >
+            {#if allTablesExpanded}
+              <ChevronsDownUp class="h-3.5 w-3.5" />
+              <span>Collapse SQL</span>
+            {:else}
+              <ChevronsUpDown class="h-3.5 w-3.5" />
+              <span>Expand SQL</span>
+            {/if}
+          </button>
+        {/if}
       {/snippet}
       {#snippet inspector()}
         {#if detail && selectedId && selectedCanvasNode}
