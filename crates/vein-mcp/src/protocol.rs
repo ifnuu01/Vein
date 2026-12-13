@@ -1,4 +1,4 @@
-//! Minimal JSON-RPC 2.0 MCP server and 7-tool schema registry.
+//! Minimal JSON-RPC 2.0 MCP server and 8-tool schema registry.
 
 use crate::tools::call_tool;
 use crate::{McpBackend, crate_version};
@@ -191,7 +191,7 @@ pub fn initialize_result(params: Option<&Value>) -> Value {
     })
 }
 
-/// Exact 7 MCP tools defined in Vein architecture v0.1 section 9.
+/// Exact 8 MCP tools exposed by Vein (`get_status`, capture lifecycle, findings, request, compare, verify_fix).
 #[must_use]
 pub fn tool_definitions() -> Vec<Value> {
     vec![
@@ -314,6 +314,29 @@ pub fn tool_definitions() -> Vec<Value> {
                         "description": "Pagination cursor returned by a previous call."
                     }
                 },
+                "additionalProperties": false
+            }
+        }),
+        json!({
+            "name": "verify_fix",
+            "description": "Verify whether a fix resolved findings and improved SQL/DB latency between a before and after capture, optionally scoped to a single route.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "before_capture_id": {
+                        "type": "string",
+                        "description": "Baseline capture ID before the fix."
+                    },
+                    "after_capture_id": {
+                        "type": "string",
+                        "description": "Capture ID after applying the fix."
+                    },
+                    "route": {
+                        "type": "string",
+                        "description": "Optional endpoint or normalized route filter (e.g. 'POST /api/orders' or '/api/orders')."
+                    }
+                },
+                "required": ["before_capture_id", "after_capture_id"],
                 "additionalProperties": false
             }
         }),

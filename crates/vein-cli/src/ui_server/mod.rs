@@ -61,6 +61,7 @@ pub(crate) fn ui_routes() -> Router<ApiState> {
                 .delete(routes::handle_delete_capture),
         )
         .route("/api/report", get(handle_report))
+        .route("/api/check", get(routes::handle_check))
         .route("/bridge.js", get(bridge::handle_bridge_js))
         .route("/api/bridge/events", post(bridge::handle_post_bridge_event))
         .route("/api/fe-origins", get(bridge::handle_list_fe_origins))

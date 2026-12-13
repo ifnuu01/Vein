@@ -3,6 +3,7 @@
 
 pub mod ca;
 pub mod capture;
+pub mod check;
 pub mod compare;
 pub mod daemon;
 pub mod findings;

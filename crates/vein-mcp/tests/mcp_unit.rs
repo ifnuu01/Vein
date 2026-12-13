@@ -5,6 +5,7 @@ use std::sync::Arc;
 use tempfile::tempdir;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
+use vein_core::budget::{VerifyFixOutput, verify_fix};
 use vein_core::compare::{CaptureSnapshot, CompareOutput, CompareRequestSample, compare_captures};
 use vein_core::config::TlsMode;
 use vein_core::event::{
@@ -26,6 +27,8 @@ struct MockBackend {
     findings: Vec<Finding>,
     request_detail: Option<StoredRequestDetail>,
     compare: CompareOutput,
+    before_snapshot: CaptureSnapshot,
+    after_snapshot: CaptureSnapshot,
 }
 
 #[async_trait]
@@ -111,6 +114,19 @@ impl McpBackend for MockBackend {
     ) -> Result<CompareOutput, McpBackendError> {
         Ok(self.compare.clone())
     }
+
+    async fn verify_fix(
+        &self,
+        _before: &str,
+        _after: &str,
+        route: Option<&str>,
+    ) -> Result<VerifyFixOutput, McpBackendError> {
+        Ok(verify_fix(
+            &self.before_snapshot,
+            &self.after_snapshot,
+            route,
+        ))
+    }
 }
 
 fn make_sample_backend(num_findings: usize, num_captures: usize, num_routes: usize) -> MockBackend {
@@ -177,20 +193,19 @@ fn make_sample_backend(num_findings: usize, num_captures: usize, num_routes: usi
         })
         .collect();
 
-    let compare = compare_captures(
-        &CaptureSnapshot {
-            capture_id: "cap-before".to_owned(),
-            label: "before".to_owned(),
-            requests: before_reqs,
-            findings: findings.iter().take(3).cloned().collect(),
-        },
-        &CaptureSnapshot {
-            capture_id: "cap-after".to_owned(),
-            label: "after".to_owned(),
-            requests: after_reqs,
-            findings: Vec::new(),
-        },
-    );
+    let before_snapshot = CaptureSnapshot {
+        capture_id: "cap-before".to_owned(),
+        label: "before".to_owned(),
+        requests: before_reqs,
+        findings: findings.iter().take(3).cloned().collect(),
+    };
+    let after_snapshot = CaptureSnapshot {
+        capture_id: "cap-after".to_owned(),
+        label: "after".to_owned(),
+        requests: after_reqs,
+        findings: Vec::new(),
+    };
+    let compare = compare_captures(&before_snapshot, &after_snapshot);
 
     let big_body = json!({
         "password": "PLANTED_BODY_PASSWORD_999",
@@ -274,6 +289,8 @@ fn make_sample_backend(num_findings: usize, num_captures: usize, num_routes: usi
             queries,
         }),
         compare,
+        before_snapshot,
+        after_snapshot,
     }
 }
 
@@ -315,7 +332,7 @@ async fn call_mcp_tool(server: &McpServer, id: u64, name: &str, args: Value) -> 
 }
 
 #[tokio::test]
-async fn tools_list_exposes_exact_seven_architecture_tools() {
+async fn tools_list_exposes_exact_eight_tools() {
     let backend = Arc::new(make_sample_backend(1, 1, 1));
     let server = McpServer::new(backend);
 
@@ -330,6 +347,7 @@ async fn tools_list_exposes_exact_seven_architecture_tools() {
         .unwrap();
 
     let tools = resp.result.unwrap()["tools"].as_array().unwrap().clone();
+    assert_eq!(tools.len(), 8);
     let names: BTreeSet<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
     let expected: BTreeSet<&str> = [
         "get_status",
@@ -339,10 +357,34 @@ async fn tools_list_exposes_exact_seven_architecture_tools() {
         "get_request",
         "compare_captures",
         "list_captures",
+        "verify_fix",
     ]
     .into_iter()
     .collect();
     assert_eq!(names, expected);
+}
+
+#[tokio::test]
+async fn verify_fix_tool_returns_verdict_and_stays_under_4kb() {
+    let backend = Arc::new(make_sample_backend(20, 2, 20));
+    let server = McpServer::new(backend);
+
+    let (bytes, val) = call_mcp_tool(
+        &server,
+        77,
+        "verify_fix",
+        json!({
+            "before_capture_id": "cap-before",
+            "after_capture_id": "cap-after",
+            "route": "GET /api/v1/route-000/details"
+        }),
+    )
+    .await;
+    assert!(bytes <= MCP_RESPONSE_CAP_BYTES);
+    assert_eq!(val["verdict"], "fixed");
+    assert_eq!(val["route"], "GET /api/v1/route-000/details");
+    assert_eq!(val["before_avg_sql"], 15.0);
+    assert_eq!(val["after_avg_sql"], 2.0);
 }
 
 #[tokio::test]

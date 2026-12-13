@@ -1,6 +1,8 @@
 //! `vein.yml` configuration schema, strict YAML deserialization, and validation.
 
+use crate::event::RuleClass;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use thiserror::Error;
 
 /// Default tables excluded from write-safety rules (`write-without-tx`, `side-effect-then-fail`).
@@ -62,6 +64,8 @@ pub struct VeinConfig {
     pub limits: LimitsConfig,
     #[serde(default)]
     pub noise: NoiseConfig,
+    #[serde(default)]
+    pub budgets: BudgetsConfig,
 }
 
 impl Default for VeinConfig {
@@ -78,6 +82,7 @@ impl Default for VeinConfig {
             rules: RulesConfig::default(),
             limits: LimitsConfig::default(),
             noise: NoiseConfig::default(),
+            budgets: BudgetsConfig::default(),
         }
     }
 }
@@ -250,6 +255,28 @@ impl Default for NoiseConfig {
     }
 }
 
+/// CI gate severity threshold and per-route query/latency budgets (`vein.yml` `budgets:` section).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BudgetsConfig {
+    #[serde(default)]
+    pub fail_on: Option<RuleClass>,
+    #[serde(default)]
+    pub routes: BTreeMap<String, RouteBudget>,
+}
+
+/// Per-route SQL query count and latency thresholds (`vein.yml` `budgets.routes.<route>`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RouteBudget {
+    #[serde(default)]
+    pub max_sql: Option<u64>,
+    #[serde(default)]
+    pub max_db_ms: Option<u64>,
+    #[serde(default)]
+    pub max_duration_ms: Option<u64>,
+}
+
 const fn default_true() -> bool {
     true
 }
@@ -381,6 +408,16 @@ impl VeinConfig {
                     key: "rules.packs".to_owned(),
                     line: find_key_line(raw_yaml, "packs"),
                     message: format!("unknown audit pack `{pack}`"),
+                });
+            }
+        }
+
+        for route in self.budgets.routes.keys() {
+            if route.trim().is_empty() {
+                return Err(ConfigError::Validation {
+                    key: "budgets.routes".to_owned(),
+                    line: find_key_line(raw_yaml, "routes"),
+                    message: "budget route key must not be empty".to_owned(),
                 });
             }
         }

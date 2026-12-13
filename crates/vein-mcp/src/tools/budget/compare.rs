@@ -3,6 +3,7 @@
 use super::{pack_items_within_budget, scrub_text, serialize_fitting, truncate_utf8};
 use crate::McpBackendError;
 use serde_json::{Value, json};
+use vein_core::budget::VerifyFixOutput;
 use vein_core::compare::{CompareOutput, FindingDiffItem, RouteComparison};
 
 pub(in crate::tools) fn fit_compare_page(
@@ -174,4 +175,63 @@ fn compact_diff_item(item: &FindingDiffItem, max_summary: usize) -> FindingDiffI
         summary: scrub_text(&item.summary, max_summary),
         occurrences: item.occurrences,
     }
+}
+
+pub(in crate::tools) fn fit_verify_fix(out: &VerifyFixOutput) -> Result<String, McpBackendError> {
+    let summary = scrub_text(&out.summary, 240);
+    let route = out.route.as_deref().map(|r| scrub_text(r, 120));
+
+    for fcap in [8_usize, 4, 2, 1, 0] {
+        let resolved: Vec<FindingDiffItem> = out
+            .findings_resolved
+            .iter()
+            .take(fcap)
+            .map(|item| compact_diff_item(item, 80))
+            .collect();
+        let open: Vec<FindingDiffItem> = out
+            .findings_open
+            .iter()
+            .take(fcap)
+            .map(|item| compact_diff_item(item, 80))
+            .collect();
+        let untested: Vec<FindingDiffItem> = out
+            .findings_untested
+            .iter()
+            .take(fcap)
+            .map(|item| compact_diff_item(item, 80))
+            .collect();
+        let introduced: Vec<FindingDiffItem> = out
+            .findings_new
+            .iter()
+            .take(fcap)
+            .map(|item| compact_diff_item(item, 80))
+            .collect();
+
+        let payload = json!({
+            "verdict": out.verdict,
+            "before_capture_id": out.before_capture_id,
+            "after_capture_id": out.after_capture_id,
+            "route": route,
+            "resolved_count": out.resolved_count,
+            "open_count": out.open_count,
+            "untested_count": out.untested_count,
+            "new_count": out.new_count,
+            "before_avg_sql": out.before_avg_sql,
+            "after_avg_sql": out.after_avg_sql,
+            "before_p95_db_ms": out.before_p95_db_ms,
+            "after_p95_db_ms": out.after_p95_db_ms,
+            "findings_resolved": resolved,
+            "findings_open": open,
+            "findings_untested": untested,
+            "findings_new": introduced,
+            "summary": summary,
+        });
+        if let Ok(text) = serialize_fitting(&payload) {
+            return Ok(text);
+        }
+    }
+
+    Err(McpBackendError::Internal(
+        "verify_fix response exceeded MCP 4 KB cap".to_owned(),
+    ))
 }

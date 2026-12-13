@@ -4,6 +4,7 @@ use clap::{Parser, Subcommand};
 use std::process::ExitCode;
 use tracing_subscriber::EnvFilter;
 use vein_cli::capture::{CaptureCommand, run_capture_command};
+use vein_cli::check::run_check_command;
 use vein_cli::compare::run_compare_command;
 use vein_cli::daemon::{DaemonOptions, StartOutcome, StopOutcome, start_daemon, stop_daemon};
 use vein_cli::findings::{PackArg, SeverityArg, run_findings_command};
@@ -90,6 +91,24 @@ enum Command {
         #[arg(long)]
         output: Option<std::path::PathBuf>,
     },
+    /// Evaluate `vein.yml` severity/budget gates and optional baseline regressions (exits 1 on failure).
+    Check {
+        /// Capture ID to evaluate (defaults to latest capture).
+        #[arg(long)]
+        capture: Option<String>,
+        /// Optional baseline capture ID for regression comparison.
+        #[arg(long)]
+        baseline: Option<String>,
+        /// Minimum severity class that fails the gate (`critical`, `high`, `performance`).
+        #[arg(long, value_enum)]
+        fail_on: Option<SeverityArg>,
+        /// Emit machine-readable JSON.
+        #[arg(long, conflicts_with = "markdown")]
+        json: bool,
+        /// Emit a Markdown summary report.
+        #[arg(long, conflicts_with = "json")]
+        markdown: bool,
+    },
 }
 
 #[tokio::main]
@@ -101,7 +120,7 @@ async fn main() -> ExitCode {
 
     let cli = Cli::parse();
     match run(cli).await {
-        Ok(()) => ExitCode::SUCCESS,
+        Ok(code) => code,
         Err(msg) => {
             eprintln!("error: {msg}");
             ExitCode::FAILURE
@@ -109,7 +128,7 @@ async fn main() -> ExitCode {
     }
 }
 
-async fn run(cli: Cli) -> Result<(), String> {
+async fn run(cli: Cli) -> Result<ExitCode, String> {
     let cwd =
         std::env::current_dir().map_err(|e| format!("failed to read current directory: {e}"))?;
 
@@ -143,7 +162,7 @@ async fn run(cli: Cli) -> Result<(), String> {
                         "already running on ports http={}, pg={}, ui={} (pid {})",
                         info.ports.http, info.ports.pg, info.ports.ui, info.pid
                     );
-                    Ok(())
+                    Ok(ExitCode::SUCCESS)
                 }
                 StartOutcome::Started {
                     daemon,
@@ -161,33 +180,33 @@ async fn run(cli: Cli) -> Result<(), String> {
                         daemon.info.ports.ui,
                     );
                     daemon.run_until_signal().await;
-                    Ok(())
+                    Ok(ExitCode::SUCCESS)
                 }
             }
         }
         Command::Stop => match stop_daemon(&cwd).await.map_err(|e| e.to_string())? {
             StopOutcome::NotRunning => {
                 println!("vein daemon is not running");
-                Ok(())
+                Ok(ExitCode::SUCCESS)
             }
             StopOutcome::RemovedStale(pid) => {
                 eprintln!("Notice: removed stale daemon.json (pid {pid} is no longer running)");
-                Ok(())
+                Ok(ExitCode::SUCCESS)
             }
             StopOutcome::Stopped(pid) => {
                 println!("stopped vein daemon (pid {pid})");
-                Ok(())
+                Ok(ExitCode::SUCCESS)
             }
         },
         Command::Status => {
             let snapshot = collect_status(&cwd).await.map_err(|e| e.to_string())?;
             println!("{}", format_status(&snapshot));
-            Ok(())
+            Ok(ExitCode::SUCCESS)
         }
         Command::Capture { command } => {
             let out = run_capture_command(&cwd, command).await?;
             println!("{out}");
-            Ok(())
+            Ok(ExitCode::SUCCESS)
         }
         Command::Compare {
             before,
@@ -196,7 +215,7 @@ async fn run(cli: Cli) -> Result<(), String> {
         } => {
             let out = run_compare_command(&cwd, &before, &after, json).await?;
             println!("{out}");
-            Ok(())
+            Ok(ExitCode::SUCCESS)
         }
         Command::Findings {
             capture,
@@ -207,9 +226,12 @@ async fn run(cli: Cli) -> Result<(), String> {
             let out =
                 run_findings_command(&cwd, capture.as_deref(), min_severity, pack, json).await?;
             println!("{out}");
-            Ok(())
+            Ok(ExitCode::SUCCESS)
         }
-        Command::Mcp { print_config } => run_mcp_command(&cwd, print_config).await,
+        Command::Mcp { print_config } => {
+            run_mcp_command(&cwd, print_config).await?;
+            Ok(ExitCode::SUCCESS)
+        }
         Command::Report {
             capture,
             vs,
@@ -217,7 +239,30 @@ async fn run(cli: Cli) -> Result<(), String> {
         } => {
             let out = run_report_command(&cwd, &capture, vs.as_deref(), output.as_deref()).await?;
             println!("{out}");
-            Ok(())
+            Ok(ExitCode::SUCCESS)
+        }
+        Command::Check {
+            capture,
+            baseline,
+            fail_on,
+            json,
+            markdown,
+        } => {
+            let outcome = run_check_command(
+                &cwd,
+                capture.as_deref(),
+                baseline.as_deref(),
+                fail_on,
+                json,
+                markdown,
+            )
+            .await?;
+            println!("{}", outcome.output);
+            if outcome.passed {
+                Ok(ExitCode::SUCCESS)
+            } else {
+                Ok(ExitCode::FAILURE)
+            }
         }
     }
 }
