@@ -382,7 +382,7 @@
               <pre
                 class="code-font whitespace-pre-wrap break-all rounded-md border p-2.5 text-[11px]"
                 style="background-color: var(--background); border-color: var(--border);"
-              >{q.sql_fingerprint}</pre>
+              >{q.sql_normalized || q.sql_fingerprint}</pre>
 
               <div class="code-font text-[11px]" style="color: var(--muted-foreground);">
                 tx: {q.tx_state} · conn: {q.connection_id} · params: {q.params_redacted.length > 0

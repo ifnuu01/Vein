@@ -3,13 +3,8 @@
   import type { NodeTypes } from '@xyflow/svelte';
   import { apiClient } from '../../api/client';
   import type {
-    CanvasTextAnnotation,
-    CaptureListItem,
-    EndpointMapNode,
-    Finding,
-    FlowCaptureStatus,
-    FlowStep,
-    WorkspaceMap
+    CanvasTextAnnotation, CaptureListItem, EndpointMapNode,
+    Finding, FlowCaptureStatus, FlowStep, WorkspaceMap
   } from '../../api/types';
   import type { CanvasApi } from '../../canvas/CanvasControls.svelte';
   import FlowCanvas from '../../canvas/FlowCanvas.svelte';
@@ -24,27 +19,17 @@
   import FlowSubbar from './FlowSubbar.svelte';
   import FlowWaterfall from './FlowWaterfall.svelte';
   import {
-    commitCanvasTextEdit,
-    createCanvasTextAnnotation,
-    handleFlowKeyDown,
-    handleFlowPointerDown,
-    moveCanvasText,
-    removeCanvasText,
-    updateCanvasTextStyle,
-    type FlowWindowHandlersContext
+    commitCanvasTextEdit, createCanvasTextAnnotation, handleFlowKeyDown,
+    handleFlowPointerDown, moveCanvasText, removeCanvasText,
+    updateCanvasTextStyle, type FlowWindowHandlersContext
   } from './canvasTextController';
   import {
-    buildFlowGraph,
-    computeColumnLayout,
-    removeStepAndRenumber,
-    snapshotNodePositions
+    buildFlowGraph, computeColumnLayout,
+    removeStepAndRenumber, snapshotNodePositions
   } from './flowGraph';
   import { createFlowSaver, fetchFlowBundle } from './flowPersistence';
   import {
-    createDefaultHeaders,
-    normalizeCanvasTexts,
-    stepNodeKey,
-    type FlowCanvasNode
+    createDefaultHeaders, normalizeCanvasTexts, stepNodeKey, type FlowCanvasNode
   } from './flowTypes';
 
   interface Props {
@@ -99,6 +84,8 @@
   let flowEdges = $state.raw<CanvasEdge[]>([]);
   let textLayerRef = $state<{ flushActiveEdit: () => void } | null>(null);
   let waterfallRef = $state<FlowWaterfall | null>(null);
+  let waterfallOpen = $state(false);
+  let stepPlayActive = $state(false);
   let playStepKey = $state<string | null>(null);
 
   const canPlay = $derived(
@@ -458,6 +445,8 @@
         {#snippet dockExtra()}
           <FlowDockActions
             {canPlay}
+            stepPlaying={stepPlayActive}
+            {waterfallOpen}
             {collapseClean}
             {addTextMode}
             canUndoTidy={tidyUndoSnapshot !== null}
@@ -483,10 +472,15 @@
 
       <FlowWaterfall
         bind:this={waterfallRef}
+        bind:open={waterfallOpen}
+        bind:stepActive={stepPlayActive}
         {steps}
         captureAvailable={captureId !== null && captureStatus !== 'expired'}
         onSelectStep={(key) => (selectedNodeId = key)}
-        onPlayStepChange={(key) => (playStepKey = key)}
+        onPlayStepChange={(key) => {
+          playStepKey = key;
+          if (key) void canvasApi?.ensureNodeVisible(key, false);
+        }}
       />
     </div>
   {/if}

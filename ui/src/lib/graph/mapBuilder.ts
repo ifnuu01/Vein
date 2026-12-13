@@ -18,7 +18,7 @@ export interface VeinGraphNodeData extends Record<string, unknown> {
   findingCount?: number;
   queryCount?: number;
   patternCount?: number;
-  patterns?: { sqlFingerprint: string; count: number; totalMs: number }[];
+  patterns?: { sqlFingerprint: string; sqlNormalized?: string; count: number; totalMs: number }[];
   findingId?: string;
   ruleId?: string;
   /** For finding nodes: id of the endpoint node the finding belongs to (scopes the X2 highlight). */

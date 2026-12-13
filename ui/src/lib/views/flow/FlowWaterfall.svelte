@@ -7,6 +7,7 @@
    * Waterfall or Step Play is first opened, a few at a time, capped at `MAX_REQUESTS`.
    * A flow without request ids (manual, or saved before 07b-2) has nothing to play.
    */
+  import { tick } from 'svelte';
   import { apiClient } from '../../api/client';
   import type { EnrichedQueryEvent, FlowStep } from '../../api/types';
   import { stepLanes } from '../../flow/steps';
@@ -28,11 +29,21 @@
     /** Flow's capture; null or expired means no SQL to show. */
     captureAvailable: boolean;
     disabled?: boolean;
+    open?: boolean;
+    stepActive?: boolean;
     onSelectStep: (stepKey: string) => void;
     onPlayStepChange: (stepKey: string | null) => void;
   }
 
-  let { steps, captureAvailable, disabled = false, onSelectStep, onPlayStepChange }: Props = $props();
+  let {
+    steps,
+    captureAvailable,
+    disabled = false,
+    open = $bindable(false),
+    stepActive = $bindable(false),
+    onSelectStep,
+    onPlayStepChange
+  }: Props = $props();
 
   let panelRef = $state<WaterfallPanel | null>(null);
   let queries = $state<EnrichedQueryEvent[] | null>(null);
@@ -91,13 +102,17 @@
   }
 
   export async function toggleWaterfall(): Promise<void> {
-    if (canPlay()) await loadQueries();
+    if (canPlay()) {
+      await loadQueries();
+      await tick();
+    }
     panelRef?.toggleUser();
   }
 
   export async function toggleStepPlay(): Promise<void> {
     if (!canPlay()) return;
     await loadQueries();
+    await tick();
     panelRef?.toggleStepPlay();
   }
 
@@ -126,6 +141,8 @@
 
 <WaterfallPanel
   bind:this={panelRef}
+  bind:open
+  bind:stepActive
   {model}
   {frames}
   {disabled}

@@ -3,6 +3,8 @@
 
   interface Props {
     canPlay: boolean;
+    stepPlaying?: boolean;
+    waterfallOpen?: boolean;
     collapseClean: boolean;
     addTextMode: boolean;
     canUndoTidy: boolean;
@@ -16,6 +18,8 @@
 
   let {
     canPlay,
+    stepPlaying = false,
+    waterfallOpen = false,
     collapseClean,
     addTextMode,
     canUndoTidy,
@@ -30,21 +34,25 @@
 
 <button
   type="button"
+  aria-pressed={stepPlaying}
   disabled={!canPlay}
   onclick={onToggleStepPlay}
   title={canPlay ? 'Step Play' : 'Butuh flow hasil rekaman dengan capture yang masih ada'}
   class="inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors hover:bg-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-50"
-  style="color: var(--foreground);"
+  style:background-color={stepPlaying ? 'rgba(234, 75, 62, 0.12)' : 'transparent'}
+  style:color={stepPlaying ? '#EA4B3E' : 'var(--foreground)'}
 >
   <Play class="h-3.5 w-3.5" aria-hidden="true" />
   <span>Step Play</span>
 </button>
 <button
   type="button"
+  aria-pressed={waterfallOpen}
   onclick={onToggleWaterfall}
   title="Connection Waterfall"
   class="inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors hover:bg-[var(--accent)]"
-  style="color: var(--muted-foreground);"
+  style:background-color={waterfallOpen ? 'var(--accent)' : 'transparent'}
+  style:color={waterfallOpen ? 'var(--foreground)' : 'var(--muted-foreground)'}
 >
   <AlignLeft class="h-3.5 w-3.5" aria-hidden="true" />
   <span>Waterfall</span>

@@ -14,7 +14,7 @@ export interface CanvasNodeData extends Record<string, unknown> {
   findingCount?: number;
   queryCount?: number;
   patternCount?: number;
-  patterns?: { sqlFingerprint: string; count: number; totalMs: number }[];
+  patterns?: { sqlFingerprint: string; sqlNormalized?: string; count: number; totalMs: number }[];
   findingId?: string;
   ruleId?: string;
   endpointNodeId?: string;

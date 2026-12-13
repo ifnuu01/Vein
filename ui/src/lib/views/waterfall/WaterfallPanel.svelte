@@ -29,6 +29,7 @@
     /** Active frame changed (`null` = playback stopped). */
     onFrame: (frame: PlayFrame | null) => void;
     open?: boolean;
+    stepActive?: boolean;
   }
 
   let {
@@ -37,13 +38,15 @@
     disabled = false,
     onSelectTick,
     onFrame,
-    open = $bindable(false)
+    open = $bindable(false),
+    stepActive = $bindable(false)
   }: Props = $props();
 
   let openedByPlay = $state(false);
   let activeIndex = $state<number | null>(null);
   let isPlaying = $state(false);
   let speed = $state<1 | 2>(1);
+  let singleFrameProgress = $state<number | null>(null);
 
   const hasFrames = $derived(frames.length > 0);
   const activeFrame = $derived<PlayFrame | null>(
@@ -59,7 +62,17 @@
 
   const playheadPct = $derived.by(() => {
     if (!model || !activeFrame) return null;
-    return Math.max(0, Math.min(100, ((activeFrame.start - model.windowStart) / spanMs) * 100));
+    const ts =
+      frames.length === 1 && singleFrameProgress !== null
+        ? activeFrame.start +
+          (Math.max(activeFrame.end, activeFrame.start + 1) - activeFrame.start) *
+            singleFrameProgress
+        : activeFrame.start;
+    return Math.max(0, Math.min(100, ((ts - model.windowStart) / spanMs) * 100));
+  });
+
+  $effect(() => {
+    stepActive = activeIndex !== null;
   });
 
   function emitFrame(idx: number | null): void {
@@ -78,6 +91,7 @@
       if (activeIndex !== null) {
         activeIndex = null;
         isPlaying = false;
+        singleFrameProgress = null;
         onFrame(null);
       }
       return;
@@ -106,6 +120,7 @@
   export function stop(): void {
     activeIndex = null;
     isPlaying = false;
+    singleFrameProgress = null;
     onFrame(null);
     if (openedByPlay) {
       open = false;
@@ -119,6 +134,7 @@
     if (activeIndex !== null) {
       activeIndex = null;
       isPlaying = false;
+      singleFrameProgress = null;
       onFrame(null);
     }
   }
@@ -137,6 +153,7 @@
     }
     if (isPlaying) {
       isPlaying = false;
+      singleFrameProgress = null;
       return;
     }
     if (activeIndex >= frames.length - 1) {
@@ -179,6 +196,28 @@
     if (!running || total === 0) return;
 
     const intervalMs = currentSpeed === 2 ? 350 : 700;
+
+    if (total === 1) {
+      const startedAt = performance.now();
+      let rafId = 0;
+      const tick = (now: number) => {
+        const progress = Math.min(1, (now - startedAt) / intervalMs);
+        singleFrameProgress = progress;
+        if (progress >= 1) {
+          singleFrameProgress = null;
+          isPlaying = false;
+          return;
+        }
+        rafId = window.requestAnimationFrame(tick);
+      };
+      singleFrameProgress = 0;
+      rafId = window.requestAnimationFrame(tick);
+      return () => {
+        window.cancelAnimationFrame(rafId);
+        singleFrameProgress = null;
+      };
+    }
+
     const id = window.setInterval(() => {
       const current = untrack(() => activeIndex);
       if (current === null) {
@@ -253,9 +292,9 @@
           type="button"
           aria-label="Prev"
           title={disabled ? 'Selesaikan rekaman dulu' : 'Prev'}
-          disabled={disabled || !hasFrames}
+          disabled={disabled || !hasFrames || (activeIndex !== null && activeIndex <= 0)}
           onclick={handlePrev}
-          class="flex h-6 w-6 items-center justify-center rounded transition-colors hover:bg-[var(--accent)]"
+          class="flex h-6 w-6 items-center justify-center rounded transition-colors hover:bg-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent"
           style="color: var(--muted-foreground);"
         >
           <SkipBack class="h-3 w-3" />
@@ -267,7 +306,7 @@
           title={disabled ? 'Selesaikan rekaman dulu' : isPlaying ? 'Pause' : 'Play'}
           disabled={disabled || !hasFrames}
           onclick={handlePlayPause}
-          class="flex h-6 items-center gap-1 rounded px-2 text-[11px] font-medium transition-colors hover:bg-[var(--accent)]"
+          class="flex h-6 items-center gap-1 rounded px-2 text-[11px] font-medium transition-colors hover:bg-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent"
           style:color={isPlaying ? 'var(--vein-primary)' : 'var(--foreground)'}
           style:background-color={isPlaying
             ? 'color-mix(in srgb, var(--vein-primary) 12%, transparent)'
@@ -286,9 +325,9 @@
           type="button"
           aria-label="Next"
           title={disabled ? 'Selesaikan rekaman dulu' : 'Next'}
-          disabled={disabled || !hasFrames}
+          disabled={disabled || !hasFrames || (activeIndex !== null && activeIndex >= frames.length - 1)}
           onclick={handleNext}
-          class="flex h-6 w-6 items-center justify-center rounded transition-colors hover:bg-[var(--accent)]"
+          class="flex h-6 w-6 items-center justify-center rounded transition-colors hover:bg-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent"
           style="color: var(--muted-foreground);"
         >
           <SkipForward class="h-3 w-3" />
@@ -300,7 +339,7 @@
           title="Playback speed"
           disabled={disabled || !hasFrames}
           onclick={toggleSpeed}
-          class="code-font num-tabular flex h-6 items-center justify-center rounded px-1.5 text-[10px] font-medium transition-colors hover:bg-[var(--accent)]"
+          class="code-font num-tabular flex h-6 items-center justify-center rounded px-1.5 text-[10px] font-medium transition-colors hover:bg-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent"
           style="color: var(--muted-foreground);"
         >
           {speed === 2 ? '2x' : '1x'}
@@ -312,7 +351,7 @@
           title={disabled ? 'Selesaikan rekaman dulu' : 'Stop'}
           disabled={disabled}
           onclick={stop}
-          class="flex h-6 w-6 items-center justify-center rounded transition-colors hover:bg-[var(--accent)]"
+          class="flex h-6 w-6 items-center justify-center rounded transition-colors hover:bg-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent"
           style="color: var(--muted-foreground);"
         >
           <Square class="h-3 w-3" />
@@ -409,7 +448,7 @@
                 data-tx={tick.tx}
                 data-repeat={tick.repeat}
                 data-active={isActive ? 'true' : 'false'}
-                title="{tick.fingerprint} · {tick.durationMs} ms · Tx {tick.tx}{isRepeated ? ` · ${tick.repeat}x` : ''}"
+                title="{tick.sqlNormalized || tick.fingerprint} · {tick.durationMs} ms · Tx {tick.tx}{isRepeated ? ` · ${tick.repeat}x` : ''}"
                 onclick={() => onSelectTick(tick)}
                 class="absolute rounded-sm transition-opacity hover:opacity-90"
                 class:z-10={isActive}

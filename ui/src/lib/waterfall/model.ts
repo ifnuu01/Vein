@@ -26,6 +26,7 @@ export interface WaterfallTick {
   offsetMs: number;
   tx: TxMark;
   fingerprint: string;
+  sqlNormalized?: string;
   tables: string[];
   /** How many queries on this lane share the fingerprint (>1 = repeated, the N+1 signal). */
   repeat: number;
@@ -110,6 +111,7 @@ export function buildWaterfall(
         offsetMs: q.start_ts_ms - windowStart,
         tx: TX_MARK[q.tx_state],
         fingerprint: q.sql_fingerprint,
+        sqlNormalized: q.sql_normalized,
         tables: q.meta.sql_facts?.tables ?? [],
         repeat: repeats.get(q.sql_fingerprint) ?? 1,
         failed: q.error_message !== null || q.tx_state === 'failed'

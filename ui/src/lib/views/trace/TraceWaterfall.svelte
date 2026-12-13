@@ -1,6 +1,7 @@
 <script lang="ts">
   import { SvelteMap } from 'svelte/reactivity';
   import type { UiRequestDetail } from '../../api/types';
+  import { UNPARSED_TABLE } from '../../graph/traceBuilder';
   import {
     buildWaterfall,
     waterfallFrames,
@@ -12,11 +13,20 @@
   interface Props {
     detail: UiRequestDetail | null;
     disabled?: boolean;
+    open?: boolean;
+    stepActive?: boolean;
     onSelectNode: (nodeId: string) => void;
-    onPlayNodeChange: (nodeId: string | null) => void;
+    onPlayNodeChange: (nodeId: string | null, fingerprint?: string | null) => void;
   }
 
-  let { detail, disabled = false, onSelectNode, onPlayNodeChange }: Props = $props();
+  let {
+    detail,
+    disabled = false,
+    open = $bindable(false),
+    stepActive = $bindable(false),
+    onSelectNode,
+    onPlayNodeChange
+  }: Props = $props();
 
   let panelRef = $state<WaterfallPanel | null>(null);
 
@@ -43,21 +53,19 @@
   });
 
   function handleSelectTick(tick: WaterfallTick): void {
-    const table = tick.tables[0];
-    if (table) {
-      onSelectNode(`trace:table:${table}`);
-    }
+    const table = tick.tables[0] ?? UNPARSED_TABLE;
+    onSelectNode(`trace:table:${table}`);
   }
 
   function handleFrame(frame: PlayFrame | null): void {
     if (!frame) {
-      onPlayNodeChange(null);
+      onPlayNodeChange(null, null);
       return;
     }
     const tickId = frame.tickIds[0];
     const tick = tickId ? tickById.get(tickId) : undefined;
-    const table = tick?.tables[0];
-    onPlayNodeChange(table ? `trace:table:${table}` : null);
+    const table = tick?.tables[0] ?? (tick ? UNPARSED_TABLE : null);
+    onPlayNodeChange(table ? `trace:table:${table}` : null, tick?.fingerprint ?? null);
   }
 
   export function toggleWaterfall(): void {
@@ -71,6 +79,8 @@
 
 <WaterfallPanel
   bind:this={panelRef}
+  bind:open
+  bind:stepActive
   {model}
   {frames}
   {disabled}

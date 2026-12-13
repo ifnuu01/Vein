@@ -60,6 +60,9 @@
   let runMenuOpen = $state(false);
   let selectedId = $state<string | null>(null);
   let playActiveNodeId = $state<string | null>(null);
+  let playActiveFingerprint = $state<string | null>(null);
+  let waterfallOpen = $state(false);
+  let stepPlayActive = $state(false);
   let traceWaterfallRef = $state<TraceWaterfall | null>(null);
   const expandedTables = new SvelteSet<string>();
 
@@ -260,7 +263,7 @@
             position: { x: n.position.x + 180, y: n.position.y + idx * 80 },
             data: {
               kind: 'pattern',
-              label: pat.sqlFingerprint,
+              label: pat.sqlNormalized || pat.sqlFingerprint,
               subtitle: `${pat.count}x · ${pat.totalMs} ms`,
               tableNodeId: n.id,
               tableName: n.data.label,
@@ -432,29 +435,40 @@
 
     const sel = untrack(() => selectedId);
     const playId = untrack(() => playActiveNodeId);
-    const sub = computeHighlightSets(sel, base, augmented.nodes, augmented.edges);
-    const hasSel = sel !== null && sub.nodeIds.size > 0;
+    const playFp = untrack(() => playActiveFingerprint);
+    const activeHighlightTarget = sel ?? playId;
+    const sub = computeHighlightSets(activeHighlightTarget, base, augmented.nodes, augmented.edges);
+    const hasHighlight = activeHighlightTarget !== null && sub.nodeIds.size > 0;
 
-    flowNodes = augmented.nodes.map((n) => ({
-      ...n,
-      position: positions.get(n.id) ?? n.position,
-      data: {
-        ...n.data,
-        selected: sel === n.id,
-        playActive: playId === n.id,
-        highlighted: hasSel && sub.nodeIds.has(n.id),
-        dimmed: hasSel && !sub.nodeIds.has(n.id)
-      }
-    }));
+    flowNodes = augmented.nodes.map((n) => {
+      const isPlayMatch =
+        playId !== null &&
+        (playId === n.id ||
+          (n.data.kind === 'pattern' &&
+            n.data.tableNodeId === playId &&
+            playFp !== null &&
+            n.data.sqlFingerprint === playFp));
+      return {
+        ...n,
+        position: positions.get(n.id) ?? n.position,
+        data: {
+          ...n.data,
+          selected: sel === n.id,
+          playActive: isPlayMatch,
+          highlighted: hasHighlight && sub.nodeIds.has(n.id),
+          dimmed: hasHighlight && !sub.nodeIds.has(n.id)
+        }
+      };
+    });
 
     flowEdges = augmented.edges.map((e) => {
-      const isHighlighted = hasSel && sub.edgeIds.has(e.id);
+      const isHighlighted = hasHighlight && sub.edgeIds.has(e.id);
       return {
         ...e,
         data: {
           ...e.data!,
           highlighted: isHighlighted,
-          dimmed: hasSel && !isHighlighted
+          dimmed: hasHighlight && !isHighlighted
         }
       };
     });
@@ -465,35 +479,52 @@
   $effect(() => {
     const sel = selectedId;
     const playId = playActiveNodeId;
+    const playFp = playActiveFingerprint;
     const currentNodes = untrack(() => flowNodes);
     const currentEdges = untrack(() => flowEdges);
     if (currentNodes.length === 0) return;
 
-    const sub = computeHighlightSets(sel, baseGraph, currentNodes, currentEdges);
-    const hasSel = sel !== null && sub.nodeIds.size > 0;
+    const activeHighlightTarget = sel ?? playId;
+    const sub = computeHighlightSets(activeHighlightTarget, baseGraph, currentNodes, currentEdges);
+    const hasHighlight = activeHighlightTarget !== null && sub.nodeIds.size > 0;
 
-    flowNodes = currentNodes.map((n) => ({
-      ...n,
-      data: {
-        ...n.data,
-        selected: sel === n.id,
-        playActive: playId === n.id,
-        highlighted: hasSel && sub.nodeIds.has(n.id),
-        dimmed: hasSel && !sub.nodeIds.has(n.id)
-      }
-    }));
+    flowNodes = currentNodes.map((n) => {
+      const isPlayMatch =
+        playId !== null &&
+        (playId === n.id ||
+          (n.data.kind === 'pattern' &&
+            n.data.tableNodeId === playId &&
+            playFp !== null &&
+            n.data.sqlFingerprint === playFp));
+      return {
+        ...n,
+        data: {
+          ...n.data,
+          selected: sel === n.id,
+          playActive: isPlayMatch,
+          highlighted: hasHighlight && sub.nodeIds.has(n.id),
+          dimmed: hasHighlight && !sub.nodeIds.has(n.id)
+        }
+      };
+    });
 
     flowEdges = currentEdges.map((e) => {
-      const isHighlighted = hasSel && sub.edgeIds.has(e.id);
+      const isHighlighted = hasHighlight && sub.edgeIds.has(e.id);
       return {
         ...e,
         data: {
           ...e.data!,
           highlighted: isHighlighted,
-          dimmed: hasSel && !isHighlighted
+          dimmed: hasHighlight && !isHighlighted
         }
       };
     });
+  });
+
+  $effect(() => {
+    const playId = playActiveNodeId;
+    if (!playId || !canvasApi) return;
+    void canvasApi.ensureNodeVisible(playId, untrack(() => selectedId) !== null);
   });
 
   function toggleTableExpand(tableNodeId: string): void {
@@ -752,6 +783,7 @@
       bind:nodes={flowNodes}
       bind:edges={flowEdges}
       {layoutVersion}
+      fitPadding={{ top: '130px', bottom: '90px', x: '10%' }}
       inspectorOpen={selectedId !== null}
       onNodeClick={selectNode}
       onPaneClick={clearSelection}
@@ -763,10 +795,12 @@
       {#snippet dockExtra()}
         <button
           type="button"
+          aria-pressed={stepPlayActive}
           disabled={!detail || detail.queries.length === 0}
           onclick={() => traceWaterfallRef?.toggleStepPlay()}
           class="inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors hover:bg-[var(--accent)]"
-          style="color: var(--foreground);"
+          style:background-color={stepPlayActive ? 'rgba(234, 75, 62, 0.12)' : 'transparent'}
+          style:color={stepPlayActive ? '#EA4B3E' : 'var(--foreground)'}
           title="Step Play"
         >
           <Play class="h-3.5 w-3.5" />
@@ -774,9 +808,11 @@
         </button>
         <button
           type="button"
+          aria-pressed={waterfallOpen}
           onclick={() => traceWaterfallRef?.toggleWaterfall()}
           class="inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors hover:bg-[var(--accent)]"
-          style="color: var(--muted-foreground);"
+          style:background-color={waterfallOpen ? 'var(--accent)' : 'transparent'}
+          style:color={waterfallOpen ? 'var(--foreground)' : 'var(--muted-foreground)'}
           title="Connection Waterfall"
         >
           <AlignLeft class="h-3.5 w-3.5" />
@@ -799,10 +835,13 @@
 
     <TraceWaterfall
       bind:this={traceWaterfallRef}
+      bind:open={waterfallOpen}
+      bind:stepActive={stepPlayActive}
       {detail}
       onSelectNode={selectNode}
-      onPlayNodeChange={(id) => {
+      onPlayNodeChange={(id, fp) => {
         playActiveNodeId = id;
+        playActiveFingerprint = fp ?? null;
       }}
     />
   {/if}

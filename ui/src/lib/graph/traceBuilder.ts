@@ -43,7 +43,7 @@ export function buildTraceGraph(
       count: number;
       totalMs: number;
       hasAmbiguous: boolean;
-      patterns: Map<string, { count: number; totalMs: number }>;
+      patterns: Map<string, { sqlNormalized: string; count: number; totalMs: number }>;
     }
   >();
 
@@ -60,7 +60,12 @@ export function buildTraceGraph(
       grp.totalMs += q.duration_ms;
       if (q.attribution === 'ambiguous') grp.hasAmbiguous = true;
 
-      const pat = grp.patterns.get(q.sql_fingerprint) ?? { count: 0, totalMs: 0 };
+      const pat = grp.patterns.get(q.sql_fingerprint) ?? {
+        sqlNormalized: q.sql_normalized,
+        count: 0,
+        totalMs: 0
+      };
+      if (!pat.sqlNormalized && q.sql_normalized) pat.sqlNormalized = q.sql_normalized;
       pat.count += 1;
       pat.totalMs += q.duration_ms;
       grp.patterns.set(q.sql_fingerprint, pat);
@@ -72,6 +77,7 @@ export function buildTraceGraph(
     const tableNodeId = `trace:table:${table}`;
     const patterns = Array.from(grp.patterns.entries()).map(([sqlFingerprint, meta]) => ({
       sqlFingerprint,
+      sqlNormalized: meta.sqlNormalized,
       count: meta.count,
       totalMs: meta.totalMs
     }));

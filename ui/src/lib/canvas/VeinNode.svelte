@@ -27,7 +27,7 @@
   const callbacks = getCanvasCallbacks();
 
   const toneBorder = $derived.by(() => {
-    if (data.selected) return '#EA4B3E';
+    if (data.selected || data.playActive) return '#EA4B3E';
     if (data.highlighted) return 'var(--foreground)';
     if (data.severity === 'critical') return 'rgba(239, 68, 68, 0.65)';
     if (data.severity === 'high') return 'rgba(245, 158, 11, 0.65)';
@@ -38,9 +38,11 @@
   });
 
   const surfaceShadow = $derived(
-    data.selected
-      ? '0 0 0 2px rgba(234, 75, 62, 0.24)'
-      : 'inset 0 1px 0 color-mix(in srgb, var(--foreground) 5%, transparent)'
+    data.playActive
+      ? '0 0 0 3px rgba(234, 75, 62, 0.34)'
+      : data.selected
+        ? '0 0 0 2px rgba(234, 75, 62, 0.24)'
+        : 'inset 0 1px 0 color-mix(in srgb, var(--foreground) 5%, transparent)'
   );
 
   const sevColor = $derived(data.severity ? severityMeta(data.severity).color : 'var(--muted-foreground)');

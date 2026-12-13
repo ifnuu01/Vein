@@ -14,9 +14,11 @@
   });
 
   const shadowStyle = $derived(
-    data.selected
-      ? '0 0 0 2px rgba(234, 75, 62, 0.24)'
-      : 'inset 0 1px 0 color-mix(in srgb, var(--foreground) 5%, transparent)'
+    data.playActive
+      ? '0 0 0 3px rgba(234, 75, 62, 0.32)'
+      : data.selected
+        ? '0 0 0 2px rgba(234, 75, 62, 0.24)'
+        : 'inset 0 1px 0 color-mix(in srgb, var(--foreground) 5%, transparent)'
   );
 
   const headerMeta = $derived(severityMeta(data.highestSeverity));
