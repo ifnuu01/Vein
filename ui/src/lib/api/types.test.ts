@@ -38,10 +38,14 @@ const S = {
     'upstream_tls', 'active_capture', 'rolling_buffer_events', 'rolling_buffer_live_bytes',
     'sql_parse_failure_count'
   ]),
-  finding: shape<T.Finding>()([
-    'id', 'capture_id', 'rule_id', 'class', 'method', 'route', 'sql_fingerprint', 'attribution',
-    'summary', 'why', 'fix_direction', 'evidence', 'occurrences', 'first_seen_ts_ms', 'last_seen_ts_ms'
-  ]),
+  finding: shape<T.Finding>()(
+    [
+      'id', 'capture_id', 'rule_id', 'class', 'method', 'route', 'sql_fingerprint', 'attribution',
+      'summary', 'why', 'fix_direction', 'evidence', 'occurrences', 'first_seen_ts_ms', 'last_seen_ts_ms'
+    ],
+    ['pack', 'standards']
+  ),
+  ruleMeta: shape<T.RuleMetaItem>()(['id', 'class', 'pack', 'standards', 'default_enabled']),
   page: shape<T.RequestsPage>()(['items', 'next_cursor', 'background_queries_count']),
   listItem: shape<T.RequestListItem>()([
     'id', 'capture_id', 'method', 'path', 'normalized_route', 'endpoint', 'status', 'start_ts_ms',
@@ -167,6 +171,27 @@ describe('07a contract vs live daemon JSON (ui_seed)', () => {
 
   it('findings (per capture)', () => {
     each(load('findings_before.json'), S.finding, 'findings_before');
+  });
+
+  it('finding accepts optional pack and standards metadata', () => {
+    const sample = asArr(load('findings_before.json'), 'findings_before')[0];
+    const enriched = {
+      ...asObj(sample, 'findings_before[0]'),
+      pack: 'integrity',
+      standards: ['OWASP API3:2023', 'CWE-89']
+    };
+    expectShape(enriched, S.finding, 'findings_enriched');
+    expectShape(
+      {
+        id: 'mass-write',
+        class: 'critical',
+        pack: 'integrity',
+        standards: ['CWE-89'],
+        default_enabled: true
+      },
+      S.ruleMeta,
+      'rule_meta'
+    );
   });
 
   it('requests page and list items', () => {

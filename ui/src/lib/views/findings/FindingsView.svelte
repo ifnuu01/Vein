@@ -5,24 +5,25 @@
     AlertTriangle,
     Check,
     ChevronDown,
-    ChevronRight,
-    Copy,
-    Database,
     Gauge,
-    GitBranch,
-    Info,
-    MapPin,
+    Layers,
     RefreshCw,
-    Repeat,
-    Search,
-    Tag
+    Search
   } from 'lucide-svelte';
   import { apiClient } from '../../api/client';
-  import type { Capture, DaemonPorts, Finding, RuleClass } from '../../api/types';
-  import { formatAttributionLabel } from '../../domain/attribution';
-  import { countBySeverity, findingEndpoint, findingToAiMarkdown, groupFindingsByRoute } from '../../domain/inbox';
+  import type { AuditPack, Capture, DaemonPorts, Finding, RuleClass } from '../../api/types';
+  import {
+    AUDIT_PACK_META,
+    CORE_AUDIT_PACKS,
+    countByPack,
+    countBySeverity,
+    filterByPack,
+    findingEndpoint,
+    groupFindingsByRoute
+  } from '../../domain/inbox';
   import { methodColor, severityMeta } from '../../domain/severity';
   import type { NavActions, Scope } from '../../state/nav';
+  import FindingAccordionRow from './FindingAccordionRow.svelte';
 
   interface Props {
     /** Findings of `scope`, loaded by App (`GET /api/findings`), already ordered by the daemon. */
@@ -41,6 +42,7 @@
 
   let scopeMenuOpen = $state(false);
   let severityFilter = $state<'all' | RuleClass>('all');
+  let packFilter = $state<'all' | AuditPack>('all');
   let searchQuery = $state('');
   let expandedIds = $state<Record<string, boolean>>({});
   let copiedKey = $state<string | null>(null);
@@ -60,13 +62,15 @@
   );
 
   const severityCounts = $derived(countBySeverity(findings));
+  const packCounts = $derived(countByPack(findings));
 
   const filteredFindings = $derived.by(() => {
     const q = searchQuery.trim().toLowerCase();
-    return findings.filter((f) => {
+    return filterByPack(findings, packFilter).filter((f) => {
       if (severityFilter !== 'all' && f.class !== severityFilter) return false;
       if (q !== '') {
-        const hay = `${findingEndpoint(f)} ${f.rule_id} ${f.summary} ${f.sql_fingerprint}`.toLowerCase();
+        const stds = (f.standards ?? []).join(' ');
+        const hay = `${findingEndpoint(f)} ${f.rule_id} ${f.summary} ${f.sql_fingerprint} ${stds}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -118,11 +122,10 @@
     expandedIds = { ...expandedIds, [id]: !expandedIds[id] };
   }
 
-  function handleRowKeyDown(e: KeyboardEvent, id: string): void {
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      toggleFinding(id);
-    }
+  function resetFilters(): void {
+    packFilter = 'all';
+    severityFilter = 'all';
+    searchQuery = '';
   }
 
   async function copyText(text: string, key: string): Promise<void> {
@@ -270,6 +273,51 @@
         </div>
       </div>
 
+      <!-- Audit Pack Filter Bar -->
+      <div
+        data-testid="pack-filter-bar"
+        class="flex shrink-0 flex-wrap items-center gap-1.5 border-b px-3.5 py-2 sm:px-4"
+        style="border-color: var(--border); background-color: color-mix(in srgb, var(--background) 40%, transparent);"
+      >
+        <span
+          class="inline-flex items-center gap-1 text-[11px] font-medium"
+          style="color: var(--muted-foreground);"
+        >
+          <Layers class="h-3 w-3 shrink-0" />
+          <span>Audit Pack:</span>
+        </span>
+        <button
+          type="button"
+          data-testid="pack-chip-all"
+          aria-pressed={packFilter === 'all'}
+          onclick={() => (packFilter = 'all')}
+          class="h-6 rounded-full border px-2.5 text-[11px] font-medium transition num-tabular"
+          style={packFilter === 'all'
+            ? 'background-color: var(--accent); border-color: var(--vein-primary); color: var(--foreground); font-weight: 600;'
+            : 'background-color: var(--background); border-color: var(--border); color: var(--muted-foreground);'}
+        >
+          Semua ({loaded && !findingsError ? findings.length : '–'})
+        </button>
+        {#each CORE_AUDIT_PACKS as packId (packId)}
+          {@const active = packFilter === packId}
+          {@const count = packCounts[packId]}
+          <button
+            type="button"
+            data-testid={`pack-chip-${packId}`}
+            aria-pressed={active}
+            onclick={() => (packFilter = packId)}
+            class="h-6 rounded-full border px-2.5 text-[11px] font-medium transition num-tabular"
+            style={active
+              ? 'background-color: var(--accent); border-color: var(--vein-primary); color: var(--foreground); font-weight: 600;'
+              : count === 0 && loaded && !findingsError
+                ? 'background-color: var(--background); border-color: var(--border); color: var(--muted-foreground); opacity: 0.72;'
+                : 'background-color: var(--background); border-color: var(--border); color: var(--muted-foreground);'}
+          >
+            {AUDIT_PACK_META[packId].label} ({loaded && !findingsError ? count : '–'})
+          </button>
+        {/each}
+      </div>
+
       <!-- Scrollable Body -->
       <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         {#if findingsError !== null}
@@ -360,8 +408,22 @@
             </div>
           </div>
         {:else if groups.length === 0}
-          <div class="p-8 text-center text-xs" style="color: var(--muted-foreground);">
-            Tidak ada finding yang cocok dengan filter saat ini.
+          <div
+            data-testid="findings-filter-empty"
+            class="flex flex-col items-center justify-center gap-3 p-8 text-center"
+          >
+            <p class="text-xs" style="color: var(--muted-foreground);">
+              Tidak ada finding yang cocok dengan filter saat ini.
+            </p>
+            <button
+              type="button"
+              data-testid="reset-findings-filter"
+              onclick={resetFilters}
+              class="inline-flex h-7 items-center gap-1.5 rounded-md border px-3 text-xs font-medium transition hover:bg-[var(--accent)]"
+              style="background-color: var(--background); border-color: var(--border); color: var(--foreground);"
+            >
+              Reset filter ke Semua
+            </button>
           </div>
         {:else}
           <div class="divide-y" style="border-color: var(--border);">
@@ -408,181 +470,15 @@
                 <!-- Findings in Group -->
                 <div class="divide-y" style="border-color: var(--border);">
                   {#each group.findings as f (f.id)}
-                    {@const isExp = !!expandedIds[f.id]}
-                    {@const sev = severityMeta(f.class)}
-                    {@const capLabel = f.capture_id ? captureLabelMap[f.capture_id] : null}
-                    <article
-                      style={isExp
-                        ? 'background-color: color-mix(in srgb, var(--accent) 10%, transparent);'
-                        : ''}
-                    >
-                      <div
-                        data-testid="finding-row"
-                        role="button"
-                        tabindex={0}
-                        aria-expanded={isExp ? 'true' : 'false'}
-                        onclick={() => toggleFinding(f.id)}
-                        onkeydown={(e) => handleRowKeyDown(e, f.id)}
-                        class="flex cursor-pointer select-none items-center justify-between gap-3 px-3.5 py-2.5 transition hover:bg-[var(--accent)]/20 sm:px-4"
-                      >
-                        <div class="flex min-w-0 flex-1 items-center gap-2">
-                          <ChevronRight
-                            class="h-3.5 w-3.5 shrink-0 transition-transform {isExp ? 'rotate-90' : ''}"
-                            style="color: var(--muted-foreground);"
-                          />
-                          <span class="inline-flex w-16 shrink-0 items-center gap-1.5">
-                            <span style="color: {sev.color};">
-                              {#if f.class === 'critical'}
-                                <AlertTriangle class="h-3.5 w-3.5" />
-                              {:else if f.class === 'high'}
-                                <AlertCircle class="h-3.5 w-3.5" />
-                              {:else}
-                                <Gauge class="h-3.5 w-3.5" />
-                              {/if}
-                            </span>
-                            <span class="text-[11px] font-medium" style="color: {sev.color};">
-                              {sev.label}
-                            </span>
-                          </span>
-                          <span class="code-font shrink-0 text-[12px] font-medium">
-                            {f.rule_id}
-                          </span>
-                          <span class="truncate text-[12.5px]" style="color: var(--muted-foreground);">
-                            {f.summary}
-                          </span>
-                        </div>
-
-                        <div class="flex shrink-0 items-center gap-2">
-                          <span
-                            class="num-tabular hidden text-[11.5px] md:inline"
-                            style="color: var(--muted-foreground);"
-                          >
-                            {capLabel ? `${capLabel} · ` : ''}{f.occurrences}x
-                          </span>
-                        </div>
-                      </div>
-
-                      {#if isExp}
-                        <div
-                          class="space-y-3 border-t py-3 pr-4 pl-9"
-                          style="background-color: color-mix(in srgb, var(--background) 35%, transparent); border-color: color-mix(in srgb, var(--border) 60%, transparent);"
-                        >
-                          <div class="space-y-1.5">
-                            <div class="text-[13px] font-medium leading-snug">{f.summary}</div>
-                            <div
-                              class="code-font flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]"
-                              style="color: var(--muted-foreground);"
-                            >
-                              <span class="inline-flex items-center gap-1">
-                                <Tag class="h-3 w-3 shrink-0" />
-                                <span>{formatAttributionLabel(f.attribution)}</span>
-                              </span>
-                              {#if capLabel}
-                                <span>{capLabel}</span>
-                              {/if}
-                              <span class="inline-flex items-center gap-1">
-                                <Repeat class="h-3 w-3 shrink-0" />
-                                <span class="num-tabular">{f.occurrences}x occurrences</span>
-                              </span>
-                            </div>
-                          </div>
-
-                          <div
-                            class="grid grid-cols-1 divide-y overflow-hidden rounded-lg border md:grid-cols-2 md:divide-x md:divide-y-0"
-                            style="background-color: color-mix(in srgb, var(--background) 80%, transparent); border-color: color-mix(in srgb, var(--border) 70%, transparent);"
-                          >
-                            <div class="space-y-1 p-3" style="border-color: color-mix(in srgb, var(--border) 70%, transparent);">
-                              <div
-                                class="flex items-center gap-1.5 text-[11px] font-semibold"
-                                style="color: var(--muted-foreground);"
-                              >
-                                <Info class="h-3 w-3 shrink-0" />
-                                <span>Why</span>
-                              </div>
-                              <div class="text-xs leading-relaxed opacity-90">{f.why}</div>
-                            </div>
-
-                            <div class="space-y-1 p-3" style="border-color: color-mix(in srgb, var(--border) 70%, transparent);">
-                              <div
-                                class="flex items-center gap-1.5 text-[11px] font-semibold"
-                                style="color: var(--vein-ok);"
-                              >
-                                <Check class="h-3 w-3 shrink-0" />
-                                <span>Recommended fix</span>
-                              </div>
-                              <div class="text-xs leading-relaxed opacity-90">{f.fix_direction}</div>
-                            </div>
-                          </div>
-
-                          {#if f.sql_fingerprint !== ''}
-                            <div
-                              class="overflow-hidden rounded-lg border"
-                              style="background-color: var(--background); border-color: color-mix(in srgb, var(--border) 60%, transparent);"
-                            >
-                              <div
-                                class="flex items-center justify-between gap-2 border-b px-3 py-1.5 text-[11px]"
-                                style="border-color: color-mix(in srgb, var(--border) 50%, transparent); color: var(--muted-foreground);"
-                              >
-                                <span class="inline-flex items-center gap-1.5 font-medium">
-                                  <Database class="h-3 w-3 shrink-0" />
-                                  <span>SQL Pattern</span>
-                                </span>
-                                <button
-                                  type="button"
-                                  onclick={() => void copyText(f.sql_fingerprint, `sql:${f.id}`)}
-                                  class="inline-flex h-5 items-center gap-1 rounded px-1.5 transition hover:bg-[var(--accent)] hover:text-[var(--foreground)]"
-                                >
-                                  <Copy class="h-3 w-3 shrink-0" />
-                                  <span>{copiedKey === `sql:${f.id}` ? 'Copied' : 'Copy SQL'}</span>
-                                </button>
-                              </div>
-                              <pre class="code-font overflow-x-auto px-3 py-2 text-[11px] opacity-85">{f.sql_fingerprint}</pre>
-                            </div>
-                          {/if}
-
-                          <div class="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-                            <div class="flex flex-wrap items-center gap-1">
-                              <button
-                                type="button"
-                                onclick={() =>
-                                  nav.openTrace({
-                                    endpoint: findingEndpoint(f),
-                                    method: f.method,
-                                    route: f.route,
-                                    captureId: f.capture_id,
-                                    requestId: null
-                                  })}
-                                class="desktop-only-canvas inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition hover:bg-[var(--accent)] hover:text-[var(--foreground)]"
-                                style="color: var(--muted-foreground);"
-                              >
-                                <GitBranch class="h-3 w-3 shrink-0" />
-                                <span>Open trace</span>
-                              </button>
-
-                              <button
-                                type="button"
-                                onclick={() => nav.showOnMap(f.id)}
-                                class="desktop-only-canvas inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition hover:bg-[var(--accent)] hover:text-[var(--foreground)]"
-                                style="color: var(--muted-foreground);"
-                              >
-                                <MapPin class="h-3 w-3 shrink-0" />
-                                <span>Show on map</span>
-                              </button>
-                            </div>
-
-                            <button
-                              type="button"
-                              onclick={() => void copyText(findingToAiMarkdown(f), `ai:${f.id}`)}
-                              class="inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition hover:opacity-90"
-                              style="background-color: var(--accent); color: var(--foreground);"
-                            >
-                              <Copy class="h-3 w-3 shrink-0" />
-                              <span>{copiedKey === `ai:${f.id}` ? 'Copied' : 'Copy for AI'}</span>
-                            </button>
-                          </div>
-                        </div>
-                      {/if}
-                    </article>
+                    <FindingAccordionRow
+                      finding={f}
+                      expanded={!!expandedIds[f.id]}
+                      captureLabel={f.capture_id ? (captureLabelMap[f.capture_id] ?? null) : null}
+                      {copiedKey}
+                      {nav}
+                      onToggle={toggleFinding}
+                      onCopy={copyText}
+                    />
                   {/each}
                 </div>
               </div>

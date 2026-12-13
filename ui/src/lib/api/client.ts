@@ -7,6 +7,7 @@ import type {
   DaemonStatusResponse,
   Finding,
   RequestsPage,
+  RuleMetaItem,
   UiRequestDetail,
   WorkspaceMap
 } from './types';
@@ -76,6 +77,9 @@ export const apiClient = {
   },
   getStatus(): Promise<DaemonStatusResponse> {
     return requestJson<DaemonStatusResponse>('/api/status');
+  },
+  getRules(): Promise<RuleMetaItem[]> {
+    return requestJson<RuleMetaItem[]>('/api/rules');
   },
   getFindings(captureId?: string | null): Promise<Finding[]> {
     const params = new URLSearchParams();
