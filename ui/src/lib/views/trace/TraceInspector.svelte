@@ -1,11 +1,11 @@
 <script lang="ts">
   import { SvelteSet } from 'svelte/reactivity';
   import {
+    AlertCircle,
     AlertTriangle,
     Check,
     Copy,
     Gauge,
-    ShieldAlert,
     X
   } from 'lucide-svelte';
   import type { EnrichedQueryEvent, Finding, UiRequestDetail } from '../../api/types';
@@ -299,9 +299,9 @@
             <div class="flex items-center justify-between gap-2">
               <span class="inline-flex items-center gap-1.5">
                 {#if selectedFinding.class === 'critical'}
-                  <ShieldAlert class="h-4 w-4" style="color: {meta.color};" />
-                {:else if selectedFinding.class === 'high'}
                   <AlertTriangle class="h-4 w-4" style="color: {meta.color};" />
+                {:else if selectedFinding.class === 'high'}
+                  <AlertCircle class="h-4 w-4" style="color: {meta.color};" />
                 {:else}
                   <Gauge class="h-4 w-4" style="color: {meta.color};" />
                 {/if}
@@ -333,9 +333,9 @@
                 <div class="flex items-center justify-between gap-2">
                   <span class="inline-flex items-center gap-1.5">
                     {#if fn.class === 'critical'}
-                      <ShieldAlert class="h-3.5 w-3.5" style="color: {meta.color};" />
-                    {:else if fn.class === 'high'}
                       <AlertTriangle class="h-3.5 w-3.5" style="color: {meta.color};" />
+                    {:else if fn.class === 'high'}
+                      <AlertCircle class="h-3.5 w-3.5" style="color: {meta.color};" />
                     {:else}
                       <Gauge class="h-3.5 w-3.5" style="color: {meta.color};" />
                     {/if}

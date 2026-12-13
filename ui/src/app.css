@@ -138,3 +138,21 @@ input:focus:not(:focus-visible),
     border-color: var(--border);
   }
 }
+
+@keyframes vein-edge-draw {
+  from {
+    stroke-dashoffset: 100;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes vein-node-arrive {
+  0% {
+    box-shadow: 0 0 0 0 rgba(234, 75, 62, 0.48);
+  }
+  100% {
+    box-shadow: 0 0 0 8px rgba(234, 75, 62, 0);
+  }
+}

@@ -30,7 +30,8 @@
   import { buildTraceGraph } from '../../graph/traceBuilder';
   import type { NavActions, TraceTab } from '../../state/nav';
   import TraceInspector from './TraceInspector.svelte';
-  import TraceWaterfall from './TraceWaterfall.svelte';
+  import TraceReplayBanner from './TraceReplayBanner.svelte';
+  import TraceWaterfall, { type TraceReplayStep } from './TraceWaterfall.svelte';
 
   // Props are the contract App.svelte uses; keep them.
   interface Props {
@@ -61,6 +62,11 @@
   let selectedId = $state<string | null>(null);
   let playActiveNodeId = $state<string | null>(null);
   let playActiveFingerprint = $state<string | null>(null);
+  let playStep = $state<TraceReplayStep | null>(null);
+  let playPlaying = $state(false);
+  let playSpeed = $state<1 | 2>(1);
+  let playPulseSeq = $state(0);
+  let playHop = $state<0 | 1 | 2>(0);
   let waterfallOpen = $state(false);
   let stepPlayActive = $state(false);
   let traceWaterfallRef = $state<TraceWaterfall | null>(null);
@@ -95,6 +101,8 @@
     loadError = null;
     selectedId = null;
     playActiveNodeId = null;
+    playActiveFingerprint = null;
+    playStep = null;
     runMenuOpen = false;
 
     try {
@@ -417,6 +425,181 @@
     void runTraceLayout(nextBase, augmented, seq);
   });
 
+  function txPlayColor(tx: 'I' | 'T' | 'E'): string {
+    if (tx === 'E') return '#EF4444';
+    if (tx === 'T') return '#F59E0B';
+    return '#EA4B3E';
+  }
+
+  function statusPlayColor(status: number): string {
+    if (status >= 500) return '#EF4444';
+    if (status >= 400) return '#F59E0B';
+    return '#10B981';
+  }
+
+  function severityPlayColor(sev?: string | null): string {
+    if (sev === 'critical') return '#EF4444';
+    if (sev === 'high') return '#F59E0B';
+    return '#EA4B3E';
+  }
+
+  function applyTraceVisualState(
+    base: BuiltGraph,
+    sourceNodes: readonly CanvasNode[],
+    sourceEdges: readonly CanvasEdge[],
+    positions?: Map<string, { x: number; y: number }>
+  ): { nodes: CanvasNode[]; edges: CanvasEdge[] } {
+    const sel = untrack(() => selectedId);
+    const playId = untrack(() => playActiveNodeId);
+    const playFp = untrack(() => playActiveFingerprint);
+    const step = untrack(() => playStep);
+    const hop = untrack(() => playHop);
+    const isPlaying = untrack(() => playPlaying);
+    const speed = untrack(() => playSpeed);
+    const pulse = untrack(() => playPulseSeq);
+    const reqDetail = untrack(() => detail);
+
+    const activeHighlightTarget = sel ?? playId;
+    const sub = computeHighlightSets(activeHighlightTarget, base, sourceNodes, sourceEdges);
+    const hasHighlight = activeHighlightTarget !== null && sub.nodeIds.size > 0;
+
+    const hasPat = Boolean(
+      step &&
+        sourceNodes.some(
+          (n) =>
+            n.data.kind === 'pattern' &&
+            n.data.tableNodeId === step.nodeId &&
+            n.data.sqlFingerprint === step.fingerprint
+        )
+    );
+    const finalHop: 1 | 2 = hasPat ? 2 : 1;
+    const stepMs = speed === 2 ? 900 : 1800;
+    const hopDur = Math.max(180, Math.round(stepMs * 0.34));
+    const txCol = step ? txPlayColor(step.tick.tx) : '#EA4B3E';
+    const isFinalStep = Boolean(step && step.stepIndex === step.totalSteps - 1);
+    const repeatBadge =
+      step && step.repeatTotal > 1 ? `${step.repeatIndex}/${step.repeatTotal}` : undefined;
+    const matchedFindingIds = new SvelteSet<string>();
+    if (step) {
+      for (const f of scopedFindings) {
+        if (f.sql_fingerprint !== '' && f.sql_fingerprint === step.fingerprint) {
+          matchedFindingIds.add(`trace:finding:${f.id}`);
+        }
+      }
+    }
+    const respCol = reqDetail ? statusPlayColor(reqDetail.request.status) : '#10B981';
+
+    const nodes = sourceNodes.map((n) => {
+      const isTable = step !== null && n.id === step.nodeId;
+      const isPat =
+        n.data.kind === 'pattern' &&
+        n.data.tableNodeId === playId &&
+        playFp !== null &&
+        n.data.sqlFingerprint === playFp;
+      const isFinding = n.data.kind === 'finding' && matchedFindingIds.has(n.id);
+      const isResp = n.data.kind === 'response' && isFinalStep;
+      const arrivedAtEnd = !isPlaying || hop >= finalHop;
+      const isPlayMatch =
+        playId !== null &&
+        (playId === n.id || isPat || (arrivedAtEnd && (isFinding || isResp)));
+      const playArrived =
+        isPlaying &&
+        ((hop === 1 && isTable) ||
+          (hasPat && hop === 2 && isPat) ||
+          (hop === finalHop && (isFinding || isResp)));
+
+      return {
+        ...n,
+        position: positions?.get(n.id) ?? n.position,
+        data: {
+          ...n.data,
+          selected: sel === n.id,
+          playActive: isPlayMatch,
+          playArrived,
+          highlighted: hasHighlight && sub.nodeIds.has(n.id),
+          dimmed: hasHighlight && !sub.nodeIds.has(n.id)
+        }
+      };
+    });
+
+    const nodeKindById = new Map(sourceNodes.map((n) => [n.id, n.data]));
+    const edges = sourceEdges.map((e) => {
+      const isHighlighted = hasHighlight && sub.edgeIds.has(e.id);
+      let playFlow: 'active' | 'done' | undefined;
+      let playColor: string | undefined;
+      let playDurationMs: number | undefined;
+      let playPulseKey: string | undefined;
+      let playBadge: string | undefined;
+
+      if (step && isHighlighted) {
+        const targetData = nodeKindById.get(e.target);
+        if (e.data?.kind === 'endpoint_table' && e.target === step.nodeId) {
+          playColor = txCol;
+          playBadge = repeatBadge;
+          if (!isPlaying || hop >= 1) {
+            playFlow = 'done';
+          } else {
+            playFlow = 'active';
+            playDurationMs = hopDur;
+            playPulseKey = `${pulse}-h0`;
+          }
+        } else if (
+          e.data?.kind === 'pattern_link' &&
+          e.source === step.nodeId &&
+          targetData?.sqlFingerprint === step.fingerprint
+        ) {
+          playColor = txCol;
+          playBadge = repeatBadge;
+          if (!isPlaying || hop >= 2) {
+            playFlow = 'done';
+          } else if (hop === 1) {
+            playFlow = 'active';
+            playDurationMs = hopDur;
+            playPulseKey = `${pulse}-h1`;
+          }
+        } else if (e.data?.kind === 'table_finding' && matchedFindingIds.has(e.target)) {
+          playColor = severityPlayColor(e.data.severity);
+          if (!isPlaying) {
+            playFlow = 'done';
+          } else if (hop >= finalHop) {
+            playFlow = 'active';
+            playDurationMs = hopDur;
+            playPulseKey = `${pulse}-hf`;
+          }
+        } else if (
+          e.source === step.nodeId &&
+          targetData?.kind === 'response' &&
+          isFinalStep
+        ) {
+          playColor = respCol;
+          if (!isPlaying) {
+            playFlow = 'done';
+          } else if (hop >= finalHop) {
+            playFlow = 'active';
+            playDurationMs = hopDur;
+            playPulseKey = `${pulse}-hr`;
+          }
+        }
+      }
+
+      return {
+        ...e,
+        data: {
+          ...e.data!,
+          highlighted: isHighlighted,
+          dimmed: hasHighlight && !isHighlighted,
+          playFlow,
+          playColor,
+          playDurationMs,
+          playPulseKey,
+          playBadge
+        }
+      };
+    });
+
+    return { nodes, edges };
+  }
+
   async function runTraceLayout(
     base: BuiltGraph,
     augmented: ExpandedGraph,
@@ -433,92 +616,55 @@
     );
     if (seq !== layoutSeq) return;
 
-    const sel = untrack(() => selectedId);
-    const playId = untrack(() => playActiveNodeId);
-    const playFp = untrack(() => playActiveFingerprint);
-    const activeHighlightTarget = sel ?? playId;
-    const sub = computeHighlightSets(activeHighlightTarget, base, augmented.nodes, augmented.edges);
-    const hasHighlight = activeHighlightTarget !== null && sub.nodeIds.size > 0;
-
-    flowNodes = augmented.nodes.map((n) => {
-      const isPlayMatch =
-        playId !== null &&
-        (playId === n.id ||
-          (n.data.kind === 'pattern' &&
-            n.data.tableNodeId === playId &&
-            playFp !== null &&
-            n.data.sqlFingerprint === playFp));
-      return {
-        ...n,
-        position: positions.get(n.id) ?? n.position,
-        data: {
-          ...n.data,
-          selected: sel === n.id,
-          playActive: isPlayMatch,
-          highlighted: hasHighlight && sub.nodeIds.has(n.id),
-          dimmed: hasHighlight && !sub.nodeIds.has(n.id)
-        }
-      };
-    });
-
-    flowEdges = augmented.edges.map((e) => {
-      const isHighlighted = hasHighlight && sub.edgeIds.has(e.id);
-      return {
-        ...e,
-        data: {
-          ...e.data!,
-          highlighted: isHighlighted,
-          dimmed: hasHighlight && !isHighlighted
-        }
-      };
-    });
-
+    const styled = applyTraceVisualState(base, augmented.nodes, augmented.edges, positions);
+    flowNodes = styled.nodes;
+    flowEdges = styled.edges;
     layoutVersion += 1;
   }
 
   $effect(() => {
-    const sel = selectedId;
-    const playId = playActiveNodeId;
-    const playFp = playActiveFingerprint;
+    void selectedId;
+    void playActiveNodeId;
+    void playActiveFingerprint;
+    void playStep;
+    void playHop;
+    void playPlaying;
+    void playSpeed;
+    void playPulseSeq;
     const currentNodes = untrack(() => flowNodes);
     const currentEdges = untrack(() => flowEdges);
     if (currentNodes.length === 0) return;
 
-    const activeHighlightTarget = sel ?? playId;
-    const sub = computeHighlightSets(activeHighlightTarget, baseGraph, currentNodes, currentEdges);
-    const hasHighlight = activeHighlightTarget !== null && sub.nodeIds.size > 0;
+    const styled = applyTraceVisualState(baseGraph, currentNodes, currentEdges);
+    flowNodes = styled.nodes;
+    flowEdges = styled.edges;
+  });
 
-    flowNodes = currentNodes.map((n) => {
-      const isPlayMatch =
-        playId !== null &&
-        (playId === n.id ||
-          (n.data.kind === 'pattern' &&
-            n.data.tableNodeId === playId &&
-            playFp !== null &&
-            n.data.sqlFingerprint === playFp));
-      return {
-        ...n,
-        data: {
-          ...n.data,
-          selected: sel === n.id,
-          playActive: isPlayMatch,
-          highlighted: hasHighlight && sub.nodeIds.has(n.id),
-          dimmed: hasHighlight && !sub.nodeIds.has(n.id)
-        }
-      };
-    });
-
-    flowEdges = currentEdges.map((e) => {
-      const isHighlighted = hasHighlight && sub.edgeIds.has(e.id);
-      return {
-        ...e,
-        data: {
-          ...e.data!,
-          highlighted: isHighlighted,
-          dimmed: hasHighlight && !isHighlighted
-        }
-      };
-    });
+  $effect(() => {
+    const step = playStep;
+    const running = playPlaying;
+    const speed = playSpeed;
+    void playPulseSeq;
+    if (!step) {
+      playHop = 0;
+      return;
+    }
+    if (!running) {
+      playHop = 2;
+      return;
+    }
+    const stepMs = speed === 2 ? 900 : 1800;
+    playHop = 0;
+    const t1 = window.setTimeout(() => {
+      playHop = 1;
+    }, Math.round(stepMs * 0.36));
+    const t2 = window.setTimeout(() => {
+      playHop = 2;
+    }, Math.round(stepMs * 0.72));
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+    };
   });
 
   $effect(() => {
@@ -576,6 +722,17 @@
             (r.method === tab.method && r.route === tab.route)
         ) ?? null)
       : null
+  );
+  const hasActiveExpandedPattern = $derived(
+    Boolean(
+      playStep &&
+        flowNodes.some(
+          (n) =>
+            n.data.kind === 'pattern' &&
+            n.data.tableNodeId === playStep?.nodeId &&
+            n.data.sqlFingerprint === playStep?.fingerprint
+        )
+    )
   );
 </script>
 
@@ -837,12 +994,33 @@
       bind:this={traceWaterfallRef}
       bind:open={waterfallOpen}
       bind:stepActive={stepPlayActive}
+      bind:playing={playPlaying}
+      bind:playSpeed
+      bind:pulseSeq={playPulseSeq}
       {detail}
       onSelectNode={selectNode}
-      onPlayNodeChange={(id, fp) => {
+      onPlayNodeChange={(id, fp, step) => {
         playActiveNodeId = id;
         playActiveFingerprint = fp ?? null;
+        playStep = step ?? null;
       }}
-    />
+    >
+      {#snippet telemetry()}
+        {#if playStep && detail}
+          <TraceReplayBanner
+            {detail}
+            tick={playStep.tick}
+            query={playStep.query}
+            repeatIndex={playStep.repeatIndex}
+            repeatTotal={playStep.repeatTotal}
+            stepIndex={playStep.stepIndex}
+            totalSteps={playStep.totalSteps}
+            {playHop}
+            hasExpandedPattern={hasActiveExpandedPattern}
+            findings={scopedFindings}
+          />
+        {/if}
+      {/snippet}
+    </TraceWaterfall>
   {/if}
 </section>

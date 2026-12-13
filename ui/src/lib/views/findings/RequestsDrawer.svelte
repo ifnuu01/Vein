@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { AlertOctagon, AlertTriangle, Gauge, RefreshCw, X } from 'lucide-svelte';
+  import { AlertCircle, AlertTriangle, Gauge, RefreshCw, X } from 'lucide-svelte';
   import { apiClient } from '../../api/client';
   import type { Finding, RequestListItem } from '../../api/types';
   import { findingEndpoint } from '../../domain/inbox';
@@ -41,8 +41,9 @@
 
   const visibleRange = $derived.by(() => {
     const total = activeItemsCount;
+    const effectiveViewport = Math.max(viewportHeight, 360);
     const start = Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - OVERSCAN);
-    const count = Math.min(MAX_DOM_ROWS, Math.ceil(viewportHeight / ROW_HEIGHT) + OVERSCAN * 2);
+    const count = Math.min(MAX_DOM_ROWS, Math.ceil(effectiveViewport / ROW_HEIGHT) + OVERSCAN * 2);
     const end = Math.min(total, start + count);
     return {
       start,
@@ -127,7 +128,7 @@
     data-testid="list-drawer"
     aria-label="Requests and Findings drawer"
     class="hud-overlay desktop-only-canvas selectable fixed left-3 z-30 flex w-96 max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-[10px] border shadow-md"
-    style="top: var(--content-top); bottom: 16px; background-color: var(--card); border-color: var(--border);"
+    style="top: var(--content-top); max-height: calc(100dvh - var(--content-top) - 64px); background-color: var(--card); border-color: var(--border);"
     onwheel={(e) => e.stopPropagation()}
     onpointerdown={(e) => e.stopPropagation()}
   >
@@ -302,9 +303,9 @@
               <div class="flex items-center gap-1.5">
                 <span style="color: {sev.color};">
                   {#if f.class === 'critical'}
-                    <AlertOctagon class="h-3 w-3 shrink-0" />
-                  {:else if f.class === 'high'}
                     <AlertTriangle class="h-3 w-3 shrink-0" />
+                  {:else if f.class === 'high'}
+                    <AlertCircle class="h-3 w-3 shrink-0" />
                   {:else}
                     <Gauge class="h-3 w-3 shrink-0" />
                   {/if}

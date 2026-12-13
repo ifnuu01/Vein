@@ -6,12 +6,13 @@
    * Smart auto-close (AC#7): the panel remembers whether Step Play opened it. Stop, Esc or toggling
    * Step Play again close it only in that case; a panel the user opened stays open.
    */
-  import { untrack } from 'svelte';
+  import { untrack, type Snippet } from 'svelte';
   import {
     AlignLeft,
     Database,
     Pause,
     Play,
+    Repeat,
     SkipBack,
     SkipForward,
     Square,
@@ -30,6 +31,10 @@
     onFrame: (frame: PlayFrame | null) => void;
     open?: boolean;
     stepActive?: boolean;
+    playing?: boolean;
+    playSpeed?: 1 | 2;
+    pulseSeq?: number;
+    telemetry?: Snippet;
   }
 
   let {
@@ -39,7 +44,11 @@
     onSelectTick,
     onFrame,
     open = $bindable(false),
-    stepActive = $bindable(false)
+    stepActive = $bindable(false),
+    playing = $bindable(false),
+    playSpeed = $bindable<1 | 2>(1),
+    pulseSeq = $bindable(0),
+    telemetry
   }: Props = $props();
 
   let openedByPlay = $state(false);
@@ -73,6 +82,8 @@
 
   $effect(() => {
     stepActive = activeIndex !== null;
+    playing = isPlaying;
+    playSpeed = speed;
   });
 
   function emitFrame(idx: number | null): void {
@@ -114,6 +125,7 @@
     }
     activeIndex = 0;
     isPlaying = true;
+    pulseSeq += 1;
     emitFrame(0);
   }
 
@@ -148,6 +160,7 @@
     if (activeIndex === null) {
       activeIndex = 0;
       isPlaying = true;
+      pulseSeq += 1;
       emitFrame(0);
       return;
     }
@@ -160,6 +173,7 @@
       activeIndex = 0;
       emitFrame(0);
     }
+    pulseSeq += 1;
     isPlaying = true;
   }
 
@@ -167,6 +181,7 @@
     if (disabled || frames.length === 0) return;
     const next = activeIndex === null ? 0 : Math.max(0, activeIndex - 1);
     activeIndex = next;
+    pulseSeq += 1;
     emitFrame(next);
   }
 
@@ -174,6 +189,7 @@
     if (disabled || frames.length === 0) return;
     const next = activeIndex === null ? 0 : Math.min(frames.length - 1, activeIndex + 1);
     activeIndex = next;
+    pulseSeq += 1;
     emitFrame(next);
   }
 
@@ -195,19 +211,21 @@
     const total = frames.length;
     if (!running || total === 0) return;
 
-    const intervalMs = currentSpeed === 2 ? 350 : 700;
+    const intervalMs = currentSpeed === 2 ? 900 : 1800;
 
     if (total === 1) {
       const startedAt = performance.now();
+      let lastCycle = 0;
       let rafId = 0;
       const tick = (now: number) => {
-        const progress = Math.min(1, (now - startedAt) / intervalMs);
-        singleFrameProgress = progress;
-        if (progress >= 1) {
-          singleFrameProgress = null;
-          isPlaying = false;
-          return;
+        const elapsed = Math.max(0, now - startedAt);
+        const cycle = Math.floor(elapsed / intervalMs);
+        if (cycle > lastCycle) {
+          lastCycle = cycle;
+          pulseSeq += 1;
+          emitFrame(0);
         }
+        singleFrameProgress = (elapsed % intervalMs) / intervalMs;
         rafId = window.requestAnimationFrame(tick);
       };
       singleFrameProgress = 0;
@@ -224,12 +242,9 @@
         isPlaying = false;
         return;
       }
-      const next = current + 1;
-      if (next >= total) {
-        isPlaying = false;
-        return;
-      }
+      const next = (current + 1) % total;
       activeIndex = next;
+      pulseSeq += 1;
       emitFrame(next);
     }, intervalMs);
 
@@ -356,6 +371,17 @@
         >
           <Square class="h-3 w-3" />
         </button>
+
+        {#if isPlaying}
+          <span
+            class="ml-1 inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium"
+            style="background-color: rgba(234, 75, 62, 0.12); color: var(--vein-primary);"
+            title="Berulang otomatis sampai Stop atau Pause"
+          >
+            <Repeat class="h-2.5 w-2.5" aria-hidden="true" />
+            <span>Loop</span>
+          </span>
+        {/if}
       </div>
 
       {#if activeFrame}
@@ -393,6 +419,12 @@
       </button>
     </div>
   </header>
+
+  {#if activeFrame && telemetry}
+    <div class="border-b px-3.5 py-2 text-xs" style="border-color: var(--border); background-color: var(--background);">
+      {@render telemetry()}
+    </div>
+  {/if}
 
   <div class="overscroll-contain max-h-52 space-y-2 overflow-x-auto overflow-y-auto p-3.5 text-xs">
     {#if !model || model.lanes.length === 0}

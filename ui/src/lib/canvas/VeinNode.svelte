@@ -1,14 +1,15 @@
 <script lang="ts">
   import { Handle, Position, type NodeProps } from '@xyflow/svelte';
   import {
+    Activity,
+    AlertCircle,
     AlertTriangle,
     CheckCircle2,
     Code2,
     Database,
     Gauge,
     Layers,
-    Route,
-    ShieldAlert,
+    XCircle,
     Zap
   } from 'lucide-svelte';
   import { methodColor, severityMeta } from '../domain/severity';
@@ -26,14 +27,30 @@
 
   const callbacks = getCanvasCallbacks();
 
+  const responseStatus = $derived.by(() => {
+    if (data.kind !== 'response') return null;
+    const m = /\b(\d{3})\b/.exec(data.label);
+    return m ? Number(m[1]) : 200;
+  });
+
+  const responseColor = $derived.by(() => {
+    if (responseStatus !== null && responseStatus >= 500) return '#EF4444';
+    if (responseStatus !== null && responseStatus >= 400) return '#F59E0B';
+    return '#10B981';
+  });
+
   const toneBorder = $derived.by(() => {
     if (data.selected || data.playActive) return '#EA4B3E';
     if (data.highlighted) return 'var(--foreground)';
+    if (data.kind === 'response') {
+      if (responseStatus !== null && responseStatus >= 500) return 'rgba(239, 68, 68, 0.65)';
+      if (responseStatus !== null && responseStatus >= 400) return 'rgba(245, 158, 11, 0.65)';
+      return 'rgba(16, 185, 129, 0.65)';
+    }
     if (data.severity === 'critical') return 'rgba(239, 68, 68, 0.65)';
     if (data.severity === 'high') return 'rgba(245, 158, 11, 0.65)';
     if (data.kind === 'table' && (data.findingCount ?? 0) > 0) return 'rgba(245, 158, 11, 0.65)';
     if (data.kind === 'pattern' && data.hasAmbiguous) return 'rgba(245, 158, 11, 0.65)';
-    if (data.kind === 'response' && !data.severity) return 'rgba(16, 185, 129, 0.65)';
     return 'var(--border)';
   });
 
@@ -45,7 +62,12 @@
         : 'inset 0 1px 0 color-mix(in srgb, var(--foreground) 5%, transparent)'
   );
 
+  const surfaceAnim = $derived(data.playArrived ? 'vein-node-arrive 650ms ease-out' : undefined);
+
   const sevColor = $derived(data.severity ? severityMeta(data.severity).color : 'var(--muted-foreground)');
+  const endpointIconColor = $derived(
+    data.severity === 'critical' || data.severity === 'high' ? sevColor : '#EA4B3E'
+  );
 
   const displayTitle = $derived(
     data.kind === 'endpoint' && data.route ? data.route : data.label
@@ -68,6 +90,7 @@
       style:background-color="var(--card)"
       style:border-color={toneBorder}
       style:box-shadow={surfaceShadow}
+      style:animation={surfaceAnim}
     >
       {#if data.isTraceEntry}
         <span
@@ -86,11 +109,14 @@
         style="width:8px;height:8px;background:var(--card);border:1px solid var(--muted-foreground);pointer-events:none;"
       />
 
-      <div class="flex shrink-0 items-center justify-center" style:color={sevColor}>
+      <div
+        class="flex shrink-0 items-center justify-center"
+        style:color={data.kind === 'background' ? sevColor : endpointIconColor}
+      >
         {#if data.kind === 'background'}
           <Layers class="h-5 w-5" />
         {:else}
-          <Route class="h-5 w-5" />
+          <Activity class="h-5 w-5" />
         {/if}
       </div>
 
@@ -105,13 +131,18 @@
               {data.method}
             </span>
           {/if}
-          <span class="code-font truncate text-[12.5px] font-semibold tracking-tight" style:color="var(--foreground)">
+          <span
+            class="code-font truncate text-[12.5px] font-semibold tracking-tight"
+            style:color="var(--foreground)"
+            title={displayTitle}
+          >
             {displayTitle}
           </span>
         </div>
         <div
           class="code-font num-tabular mt-0.5 truncate text-[11px]"
           style:color="var(--muted-foreground)"
+          title={data.subtitle}
         >
           {data.subtitle}
         </div>
@@ -136,6 +167,7 @@
       style:background-color="var(--card)"
       style:border-color={toneBorder}
       style:box-shadow={surfaceShadow}
+      style:animation={surfaceAnim}
     >
       <Handle
         type="target"
@@ -154,10 +186,18 @@
         style="color: {data.hasAmbiguous ? '#F59E0B' : 'var(--muted-foreground)'};"
       />
       <div class="min-w-0 flex-1">
-        <div class="code-font truncate text-[11px] font-medium" style:color="var(--foreground)">
+        <div
+          class="code-font truncate text-[11px] font-medium"
+          style:color="var(--foreground)"
+          title={data.label}
+        >
           {data.label}
         </div>
-        <div class="code-font num-tabular mt-0.5 truncate text-[10.5px]" style:color="var(--muted-foreground)">
+        <div
+          class="code-font num-tabular mt-0.5 truncate text-[10.5px]"
+          style:color="var(--muted-foreground)"
+          title={data.subtitle}
+        >
           {data.subtitle}
         </div>
       </div>
@@ -170,6 +210,7 @@
       style:background-color="var(--card)"
       style:border-color={toneBorder}
       style:box-shadow={surfaceShadow}
+      style:animation={surfaceAnim}
     >
       <Handle
         type="target"
@@ -229,6 +270,7 @@
       style:background-color="var(--card)"
       style:border-color={toneBorder}
       style:box-shadow={surfaceShadow}
+      style:animation={surfaceAnim}
     >
       <Handle
         type="target"
@@ -238,23 +280,34 @@
       />
 
       {#if data.kind === 'response'}
-        <CheckCircle2
-          class="h-5 w-5"
-          style="color: {data.severity ? sevColor : '#10B981'};"
-        />
+        {#if responseStatus !== null && responseStatus >= 500}
+          <XCircle class="h-5 w-5" style="color: {responseColor};" />
+        {:else if responseStatus !== null && responseStatus >= 400}
+          <AlertCircle class="h-5 w-5" style="color: {responseColor};" />
+        {:else}
+          <CheckCircle2 class="h-5 w-5" style="color: {responseColor};" />
+        {/if}
       {:else if data.severity === 'critical'}
-        <ShieldAlert class="h-5 w-5" style="color: #EF4444;" />
+        <AlertTriangle class="h-5 w-5" style="color: #EF4444;" />
       {:else if data.severity === 'high'}
-        <AlertTriangle class="h-5 w-5" style="color: #F59E0B;" />
+        <AlertCircle class="h-5 w-5" style="color: #F59E0B;" />
       {:else}
         <Gauge class="h-5 w-5" style="color: var(--muted-foreground);" />
       {/if}
 
       <div class="pointer-events-none absolute top-full left-1/2 mt-1.5 w-max max-w-[164px] -translate-x-1/2 text-center">
-        <div class="code-font truncate text-[12px] font-medium leading-tight" style:color="var(--foreground)">
+        <div
+          class="code-font truncate text-[12px] font-medium leading-tight"
+          style:color="var(--foreground)"
+          title={data.label}
+        >
           {data.label}
         </div>
-        <div class="num-tabular mt-0.5 truncate text-[11px]" style:color="var(--muted-foreground)">
+        <div
+          class="num-tabular mt-0.5 truncate text-[11px]"
+          style:color="var(--muted-foreground)"
+          title={data.subtitle}
+        >
           {data.subtitle}
         </div>
       </div>

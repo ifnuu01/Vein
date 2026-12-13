@@ -31,6 +31,8 @@ export interface CanvasNodeData extends Record<string, unknown> {
   isTraceEntry?: boolean;
   /** Step Play: the node of the active frame. */
   playActive?: boolean;
+  /** Step Play: momentary arrival pulse when a replay packet lands on this node. */
+  playArrived?: boolean;
   /** Selection & highlight state (X2). */
   dimmed: boolean;
   selected: boolean;
@@ -47,6 +49,12 @@ export interface CanvasEdgeData extends Record<string, unknown> {
   dashed?: boolean;
   dimmed: boolean;
   highlighted: boolean;
+  /** Step Play progressive packet animation state. */
+  playFlow?: 'active' | 'done';
+  playColor?: string;
+  playDurationMs?: number;
+  playPulseKey?: string;
+  playBadge?: string;
 }
 
 export type CanvasEdge = Edge<CanvasEdgeData, 'veinEdge'>;

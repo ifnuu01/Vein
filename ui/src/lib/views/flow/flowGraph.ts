@@ -131,6 +131,10 @@ export function buildFlowGraph(params: {
   collapseClean: boolean;
   selectedNodeId: string | null;
   playStepKey: string | null;
+  playHop?: 0 | 1;
+  playPulseKey?: string;
+  playDurationMs?: number;
+  isPlaying?: boolean;
   isManual: boolean;
   interactive: boolean;
   onRemoveStep?: (order: number) => void;
@@ -205,6 +209,11 @@ export function buildFlowGraph(params: {
           playActive: isPlayActive
         }
       });
+      const dbPlayFlow: 'active' | 'done' | undefined = isPlayActive
+        ? !params.isPlaying || (params.playHop ?? 1) >= 1
+          ? 'done'
+          : 'active'
+        : undefined;
       edges.push({
         id: `flow-db:${stepKey}->${dbId}`,
         type: 'veinEdge',
@@ -218,7 +227,12 @@ export function buildFlowGraph(params: {
           sqlCount: totalSql,
           hasAmbiguous,
           dimmed: false,
-          highlighted: isRowHighlighted
+          highlighted: isRowHighlighted,
+          playFlow: dbPlayFlow,
+          playColor: dbPlayFlow ? '#EA4B3E' : undefined,
+          playDurationMs: dbPlayFlow === 'active' ? params.playDurationMs : undefined,
+          playPulseKey:
+            dbPlayFlow === 'active' && params.playPulseKey ? `${params.playPulseKey}-h0` : undefined
         }
       });
     }
@@ -228,6 +242,22 @@ export function buildFlowGraph(params: {
         params.layoutNodes[findingId] ?? defaultPos[findingId] ?? { x: FLOW_FINDING_X, y: pos.y };
       const highestSev = stepFindings[0].severity;
       const sourceId = tables.length > 0 ? dbId : stepKey;
+      const activeHopTarget = tables.length > 0 ? 1 : 0;
+      const fColor =
+        highestSev === 'critical'
+          ? '#EF4444'
+          : highestSev === 'high'
+            ? '#F59E0B'
+            : '#EA4B3E';
+      const findingPlayFlow: 'active' | 'done' | undefined = isPlayActive
+        ? !params.isPlaying
+          ? 'done'
+          : (params.playHop ?? 0) === activeHopTarget
+            ? 'active'
+            : (params.playHop ?? 0) > activeHopTarget
+              ? 'done'
+              : undefined
+        : undefined;
       nodes.push({
         id: findingId,
         type: 'flowFinding',
@@ -255,7 +285,14 @@ export function buildFlowGraph(params: {
           severity: highestSev,
           dashed: true,
           dimmed: false,
-          highlighted: isRowHighlighted
+          highlighted: isRowHighlighted,
+          playFlow: findingPlayFlow,
+          playColor: findingPlayFlow ? fColor : undefined,
+          playDurationMs: findingPlayFlow === 'active' ? params.playDurationMs : undefined,
+          playPulseKey:
+            findingPlayFlow === 'active' && params.playPulseKey
+              ? `${params.playPulseKey}-h1`
+              : undefined
         }
       });
     }

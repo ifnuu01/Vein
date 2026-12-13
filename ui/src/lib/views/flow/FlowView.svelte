@@ -87,6 +87,10 @@
   let waterfallOpen = $state(false);
   let stepPlayActive = $state(false);
   let playStepKey = $state<string | null>(null);
+  let playPlaying = $state(false);
+  let playSpeed = $state<1 | 2>(1);
+  let playPulseSeq = $state(0);
+  let playHop = $state<0 | 1>(0);
 
   const canPlay = $derived(
     captureId !== null &&
@@ -196,6 +200,7 @@
 
   $effect(() => {
     const isManual = captureId === null;
+    const stepMs = playSpeed === 2 ? 900 : 1800;
     const graph = buildFlowGraph({
       steps,
       findings,
@@ -204,6 +209,10 @@
       collapseClean,
       selectedNodeId,
       playStepKey,
+      playHop,
+      playPulseKey: `${playPulseSeq}`,
+      playDurationMs: Math.round(stepMs * 0.46),
+      isPlaying: playPlaying,
       isManual,
       interactive: !addTextMode,
       onRemoveStep: isManual ? removeManualStep : undefined
@@ -474,13 +483,16 @@
         bind:this={waterfallRef}
         bind:open={waterfallOpen}
         bind:stepActive={stepPlayActive}
+        bind:playing={playPlaying}
+        bind:playHop
+        bind:playSpeed
+        bind:pulseSeq={playPulseSeq}
         {steps}
+        {findings}
+        {captureMap}
         captureAvailable={captureId !== null && captureStatus !== 'expired'}
         onSelectStep={(key) => (selectedNodeId = key)}
-        onPlayStepChange={(key) => {
-          playStepKey = key;
-          if (key) void canvasApi?.ensureNodeVisible(key, false);
-        }}
+        onPlayStepChange={(key) => { playStepKey = key; if (key) void canvasApi?.ensureNodeVisible(key, false); }}
       />
     </div>
   {/if}

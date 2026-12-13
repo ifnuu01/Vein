@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Handle, Position, type NodeProps } from '@xyflow/svelte';
-  import { AlertTriangle, Gauge, ShieldAlert } from 'lucide-svelte';
+  import { AlertCircle, AlertTriangle, Gauge } from 'lucide-svelte';
   import { severityMeta } from '../../domain/severity';
   import type { FlowFindingCanvasNode } from './flowTypes';
 
@@ -49,9 +49,9 @@
   >
     <div class="flex min-w-0 items-center gap-1.5">
       {#if data.highestSeverity === 'critical'}
-        <ShieldAlert class="h-3.5 w-3.5 shrink-0" style="color: #EF4444;" aria-hidden="true" />
+        <AlertTriangle class="h-3.5 w-3.5 shrink-0" style="color: #EF4444;" aria-hidden="true" />
       {:else if data.highestSeverity === 'high'}
-        <AlertTriangle class="h-3.5 w-3.5 shrink-0" style="color: #F59E0B;" aria-hidden="true" />
+        <AlertCircle class="h-3.5 w-3.5 shrink-0" style="color: #F59E0B;" aria-hidden="true" />
       {:else}
         <Gauge class="h-3.5 w-3.5 shrink-0" style="color: var(--muted-foreground);" aria-hidden="true" />
       {/if}
