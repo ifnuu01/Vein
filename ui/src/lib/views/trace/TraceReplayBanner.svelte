@@ -1,7 +1,6 @@
 <script lang="ts">
   import { AlertCircle, AlertTriangle, ArrowRight, Gauge } from 'lucide-svelte';
   import type { EnrichedQueryEvent, Finding, UiRequestDetail } from '../../api/types';
-  import { formatAttributionLabel } from '../../domain/attribution';
   import { severityMeta } from '../../domain/severity';
   import { UNPARSED_TABLE } from '../../graph/traceBuilder';
   import type { WaterfallTick } from '../../waterfall/model';
@@ -43,44 +42,27 @@
     findings.find((f) => f.sql_fingerprint !== '' && f.sql_fingerprint === tick.fingerprint) ?? null
   );
   const isFinalStep = $derived(stepIndex === totalSteps - 1);
-  const txLabel = $derived(tick.tx === 'E' ? 'Tx Failed' : tick.tx === 'T' ? 'Tx Open' : 'Tx Idle');
-  const txColor = $derived(
-    tick.tx === 'E' ? '#EF4444' : tick.tx === 'T' ? '#F59E0B' : 'var(--muted-foreground)'
-  );
   const findingColor = $derived(
     matchedFinding ? severityMeta(matchedFinding.class).color : 'var(--muted-foreground)'
   );
   const finalHopIndex = $derived(hasExpandedPattern ? 2 : 1);
 </script>
 
-<div data-testid="replay-banner" class="space-y-1.5 text-xs">
-  <div class="flex flex-wrap items-center justify-between gap-2">
-    <div class="flex min-w-0 flex-wrap items-center gap-1.5 text-[11px]">
-      <span class="code-font font-semibold" style="color: var(--foreground);">
-        {detail.request.method} {detail.request.normalized_route}
-      </span>
-      <ArrowRight class="h-3 w-3 shrink-0" style="color: {playHop === 0 ? '#EA4B3E' : 'var(--muted-foreground)'};" />
+<div data-testid="replay-banner" class="space-y-1 text-xs">
+  <div class="flex items-center justify-between gap-3">
+    <div class="flex min-w-0 items-center gap-1.5 text-[11px]">
       <span
-        class="code-font rounded px-1.5 py-0.5 font-medium"
+        class="code-font truncate rounded px-1.5 py-0.5 font-medium"
         style:color={playHop >= 0 ? '#EA4B3E' : 'var(--muted-foreground)'}
         style:background-color={playHop === 0 ? 'rgba(234, 75, 62, 0.14)' : 'var(--accent)'}
       >
         {tableName}
       </span>
-      {#if hasExpandedPattern}
-        <ArrowRight class="h-3 w-3 shrink-0" style="color: {playHop === 1 ? '#EA4B3E' : 'var(--muted-foreground)'};" />
-        <span
-          class="code-font rounded px-1.5 py-0.5 font-medium"
-          style:color={playHop >= 1 ? '#EA4B3E' : 'var(--muted-foreground)'}
-          style:background-color={playHop === 1 ? 'rgba(234, 75, 62, 0.14)' : 'var(--accent)'}
-        >
-          SQL pattern
-        </span>
-      {/if}
+
       {#if matchedFinding || isFinalStep}
         <ArrowRight class="h-3 w-3 shrink-0" style="color: {playHop >= finalHopIndex ? '#EA4B3E' : 'var(--muted-foreground)'};" />
         <span
-          class="code-font rounded px-1.5 py-0.5 font-medium"
+          class="code-font shrink-0 rounded px-1.5 py-0.5 font-medium"
           style:color={playHop >= finalHopIndex
             ? matchedFinding
               ? findingColor
@@ -92,61 +74,35 @@
               : 'rgba(16, 185, 129, 0.14)'
             : 'var(--accent)'}
         >
-          {#if matchedFinding && isFinalStep}
-            {matchedFinding.rule_id} · HTTP {detail.request.status}
-          {:else if matchedFinding}
+          {#if matchedFinding}
             {matchedFinding.rule_id}
           {:else}
             HTTP {detail.request.status}
           {/if}
         </span>
       {/if}
-    </div>
 
-    <div class="flex flex-wrap items-center gap-1.5">
-      <span
-        class="code-font num-tabular rounded px-1.5 py-0.5 text-[10.5px] font-medium"
-        style="background-color: var(--accent); color: var(--foreground);"
-      >
-        {tick.durationMs} ms ({reqPct}% req)
-      </span>
       {#if repeatTotal > 1}
         <span
-          class="code-font num-tabular rounded px-1.5 py-0.5 text-[10.5px] font-semibold"
+          class="code-font num-tabular shrink-0 rounded px-1.5 py-0.5 text-[10.5px] font-semibold"
           style="background-color: rgba(245, 158, 11, 0.14); color: #F59E0B;"
         >
-          #{repeatIndex} dari {repeatTotal}x
+          #{repeatIndex}/{repeatTotal}x
         </span>
       {/if}
+    </div>
+
+    <div class="code-font num-tabular flex shrink-0 items-center gap-2 text-[11px]" style="color: var(--muted-foreground);">
+      <span style="color: var(--foreground);">{tick.durationMs} ms <span style="color: var(--muted-foreground);">({reqPct}%)</span></span>
       {#if query && query.rows_affected !== null}
-        <span
-          class="code-font num-tabular rounded px-1.5 py-0.5 text-[10.5px]"
-          style="background-color: var(--accent); color: var(--muted-foreground);"
-        >
-          {query.rows_affected} rows
-        </span>
-      {/if}
-      <span
-        class="code-font rounded px-1.5 py-0.5 text-[10.5px] font-medium"
-        style="background-color: var(--accent);"
-        style:color={txColor}
-      >
-        {txLabel}
-      </span>
-      {#if query}
-        <span
-          class="code-font rounded px-1.5 py-0.5 text-[10.5px]"
-          style="background-color: var(--accent); color: var(--muted-foreground);"
-        >
-          {formatAttributionLabel(query.attribution)}
-        </span>
+        <span>· {query.rows_affected} rows</span>
       {/if}
     </div>
   </div>
 
-  <div class="flex flex-wrap items-center justify-between gap-2">
+  <div class="flex items-center justify-between gap-3">
     <code
-      class="code-font line-clamp-2 min-w-0 flex-1 text-[11px] leading-snug"
+      class="code-font min-w-0 flex-1 truncate text-[11px]"
       style="color: var(--foreground);"
       title={sqlText}
     >
@@ -154,13 +110,13 @@
     </code>
 
     {#if query?.error_message}
-      <span class="code-font shrink-0 text-[10.5px] font-medium" style="color: #EF4444;">
+      <span class="code-font max-w-[380px] shrink-0 truncate text-[10.5px] font-medium" style="color: #EF4444;" title={query.error_message}>
         {query.error_message}
       </span>
     {:else if matchedFinding}
       <span
-        class="inline-flex max-w-[380px] items-center gap-1 rounded border px-2 py-0.5 text-[10.5px]"
-        style="border-color: color-mix(in srgb, {findingColor} 45%, transparent); color: var(--foreground);"
+        class="inline-flex max-w-[420px] shrink-0 items-center gap-1 text-[10.5px]"
+        style="color: var(--muted-foreground);"
         title={matchedFinding.summary}
       >
         {#if matchedFinding.class === 'critical'}
