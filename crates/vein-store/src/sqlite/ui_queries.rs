@@ -85,6 +85,8 @@ pub struct RequestListItem {
     pub twin_role: Option<TwinRole>,
     pub is_noise: bool,
     pub settled: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub traceparent: Option<String>,
 }
 
 /// Paginated response returned by [`list_requests_page`].
@@ -215,7 +217,7 @@ pub(crate) fn list_requests_page(
     let sql = format!(
         "SELECT r.id, r.capture_id, r.method, r.path, r.normalized_route, r.status,
                 r.start_ts_ms, r.end_ts_ms, r.duration_ms, r.db_total_ms, r.query_count,
-                r.rows_read, r.rows_written, r.twin_role, r.settled
+                r.rows_read, r.rows_written, r.twin_role, r.settled, r.traceparent
          FROM requests r
          {where_sql}
          ORDER BY r.end_ts_ms DESC, r.id DESC
@@ -390,6 +392,7 @@ fn decode_list_item(
     let twin_role_str: Option<String> = row.get(13)?;
     let twin_role = twin_role_str.as_deref().map(parse_twin_role).transpose()?;
     let settled_int: i64 = row.get(14)?;
+    let traceparent: Option<String> = row.get(15)?;
 
     Ok(RequestListItem {
         id: row.get(0)?,
@@ -412,6 +415,7 @@ fn decode_list_item(
         attribution_mix: AttributionMix::default(),
         twin_role,
         settled: settled_int != 0,
+        traceparent,
     })
 }
 

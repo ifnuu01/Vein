@@ -1,4 +1,4 @@
-import type { Finding, UiRequestDetail } from '../api/types';
+import type { FeOrigin, Finding, UiRequestDetail } from '../api/types';
 import { severityRank } from '../domain/severity';
 import type { BuiltGraph, VeinGraphEdge, VeinGraphNode } from './mapBuilder';
 
@@ -6,37 +6,67 @@ import type { BuiltGraph, VeinGraphEdge, VeinGraphNode } from './mapBuilder';
 export const UNPARSED_TABLE = '(SQL tanpa tabel)';
 
 /**
- * Builds a 1-Endpoint Trace graph (`HTTP Request` -> `1 Node per Table` -> `Findings` / `Response`).
+ * Builds a 1-Endpoint Trace graph (`[FE Origin] -> HTTP Request -> 1 Node per Table -> Findings / Response`).
  * `findings` must already be scoped by the caller to this request's capture + endpoint (findings
  * are stored per route, not per request). A finding hangs off the table(s) whose queries carry its
  * `sql_fingerprint`; a finding with no such table hangs off the request node (cacat B6).
  */
 export function buildTraceGraph(
   detail: UiRequestDetail,
-  findings: Finding[] = []
+  findings: Finding[] = [],
+  feOrigins: FeOrigin[] = []
 ): BuiltGraph {
   const req = detail.request;
   const endpoint = req.endpoint;
   const reqNodeId = `trace:req:${req.id}`;
   const respNodeId = `trace:resp:${req.id}`;
+  const reqX = feOrigins.length > 0 ? 360 : 40;
 
-  const nodes: VeinGraphNode[] = [
-    {
-      id: reqNodeId,
-      type: 'veinNode',
-      position: { x: 40, y: 120 },
-      data: {
-        kind: 'endpoint',
-        label: endpoint,
-        subtitle: `${req.duration_ms} ms · ${detail.aggregates.query_count} SQL`,
-        method: req.method,
-        route: req.normalized_route,
-        queryCount: detail.aggregates.query_count
-      }
-    }
-  ];
-
+  const nodes: VeinGraphNode[] = [];
   const edges: VeinGraphEdge[] = [];
+
+  if (feOrigins.length > 0) {
+    feOrigins.forEach((origin, idx) => {
+      const feId = `trace:fe:${origin.id}`;
+      const label = origin.component ? `${origin.component} · ${origin.action}` : `${origin.action} · ${origin.element}`;
+      const subtitle = origin.call_site
+        ? `${origin.element} · ${origin.call_site}`
+        : `${origin.page}${origin.dom_effect ? ` · ${origin.dom_effect}` : ''}`;
+      nodes.push({
+        id: feId,
+        type: 'veinNode',
+        position: { x: 40, y: 120 + idx * 96 },
+        data: {
+          kind: 'fe_origin',
+          label,
+          subtitle,
+          feOrigin: origin,
+          endpointNodeId: reqNodeId
+        }
+      });
+      edges.push({
+        id: `trace:edge:${feId}->${reqNodeId}`,
+        source: feId,
+        target: reqNodeId,
+        label: origin.action,
+        data: { kind: 'fe_origin' }
+      });
+    });
+  }
+
+  nodes.push({
+    id: reqNodeId,
+    type: 'veinNode',
+    position: { x: reqX, y: 120 },
+    data: {
+      kind: 'endpoint',
+      label: endpoint,
+      subtitle: `${req.duration_ms} ms · ${detail.aggregates.query_count} SQL`,
+      method: req.method,
+      route: req.normalized_route,
+      queryCount: detail.aggregates.query_count
+    }
+  });
   const tableGroups = new Map<
     string,
     {
@@ -84,7 +114,7 @@ export function buildTraceGraph(
     nodes.push({
       id: tableNodeId,
       type: 'veinNode',
-      position: { x: 400, y: 40 + tableIdx * 108 },
+      position: { x: reqX + 360, y: 40 + tableIdx * 108 },
       data: {
         kind: 'table',
         label: table,
@@ -122,7 +152,7 @@ export function buildTraceGraph(
   nodes.push({
     id: respNodeId,
     type: 'veinNode',
-    position: { x: 760, y: 120 },
+    position: { x: reqX + 720, y: 120 },
     data: {
       kind: 'response',
       label: `HTTP ${req.status}`,
@@ -137,7 +167,7 @@ export function buildTraceGraph(
     nodes.push({
       id: fId,
       type: 'veinNode',
-      position: { x: 760, y: 240 + idx * 96 },
+      position: { x: reqX + 720, y: 240 + idx * 96 },
       data: {
         kind: 'finding',
         label: f.rule_id,

@@ -24,6 +24,7 @@
     finding: Finding;
     expanded: boolean;
     captureLabel: string | null;
+    showCaptureLabel?: boolean;
     copiedKey: string | null;
     nav: NavActions;
     onToggle: (id: string) => void;
@@ -34,6 +35,7 @@
     finding: f,
     expanded,
     captureLabel: capLabel,
+    showCaptureLabel = true,
     copiedKey,
     nav,
     onToggle,
@@ -96,8 +98,27 @@
         class="num-tabular hidden text-[11.5px] md:inline"
         style="color: var(--muted-foreground);"
       >
-        {capLabel ? `${capLabel} · ` : ''}{f.occurrences}x
+        {showCaptureLabel && capLabel ? `${capLabel} · ` : ''}{f.occurrences}x
       </span>
+      <button
+        type="button"
+        title="Buka trace endpoint"
+        onclick={(e) => {
+          e.stopPropagation();
+          nav.openTrace({
+            endpoint: findingEndpoint(f),
+            method: f.method,
+            route: f.route,
+            captureId: f.capture_id,
+            requestId: null
+          });
+        }}
+        class="desktop-only-canvas hidden h-6 items-center gap-1 rounded border px-1.5 text-[10.5px] font-medium transition hover:bg-[var(--accent)] hover:text-[var(--foreground)] sm:inline-flex"
+        style="background-color: var(--card); border-color: var(--border); color: var(--muted-foreground);"
+      >
+        <GitBranch class="h-2.5 w-2.5 shrink-0" />
+        <span>Trace</span>
+      </button>
     </div>
   </div>
 

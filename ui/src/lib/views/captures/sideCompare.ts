@@ -265,6 +265,101 @@ export function buildSideCompareModel(params: {
   return { beforeCards, afterCards, totals, maxSql, maxMs };
 }
 
+export interface AlignedDiffRow {
+  endpoint: string;
+  method: string;
+  route: string;
+  presence: 'shared' | 'only_before' | 'only_after';
+  before: SideEndpointCard | null;
+  after: SideEndpointCard | null;
+  deltaSql: number | null;
+  deltaDurationMs: number | null;
+  deltaDbMs: number | null;
+  deltaFindings: number | null;
+  hasFindings: boolean;
+}
+
+export function buildAlignedDiffRows(
+  model: SideCompareModel,
+  filter: SideCompareFilter
+): AlignedDiffRow[] {
+  const beforeByEp = new Map(model.beforeCards.map((c) => [c.endpoint, c]));
+  const afterByEp = new Map(model.afterCards.map((c) => [c.endpoint, c]));
+  const shared: AlignedDiffRow[] = [];
+  const onlyBefore: AlignedDiffRow[] = [];
+  const onlyAfter: AlignedDiffRow[] = [];
+
+  for (const b of model.beforeCards) {
+    const a = afterByEp.get(b.endpoint) ?? null;
+    if (a) {
+      shared.push({
+        endpoint: b.endpoint,
+        method: b.method,
+        route: b.route,
+        presence: 'shared',
+        before: b,
+        after: a,
+        deltaSql: a.totalSql - b.totalSql,
+        deltaDurationMs: a.avgDurationMs - b.avgDurationMs,
+        deltaDbMs: Number((a.p95DbMs - b.p95DbMs).toFixed(1)),
+        deltaFindings: a.findings.length - b.findings.length,
+        hasFindings: b.findings.length > 0 || a.findings.length > 0
+      });
+    } else {
+      onlyBefore.push({
+        endpoint: b.endpoint,
+        method: b.method,
+        route: b.route,
+        presence: 'only_before',
+        before: b,
+        after: null,
+        deltaSql: null,
+        deltaDurationMs: null,
+        deltaDbMs: null,
+        deltaFindings: null,
+        hasFindings: b.findings.length > 0
+      });
+    }
+  }
+
+  for (const a of model.afterCards) {
+    if (beforeByEp.has(a.endpoint)) continue;
+    onlyAfter.push({
+      endpoint: a.endpoint,
+      method: a.method,
+      route: a.route,
+      presence: 'only_after',
+      before: null,
+      after: a,
+      deltaSql: null,
+      deltaDurationMs: null,
+      deltaDbMs: null,
+      deltaFindings: null,
+      hasFindings: a.findings.length > 0
+    });
+  }
+
+  shared.sort(
+    (x, y) =>
+      Math.abs(y.deltaDurationMs ?? 0) - Math.abs(x.deltaDurationMs ?? 0) ||
+      Math.abs(y.deltaSql ?? 0) - Math.abs(x.deltaSql ?? 0) ||
+      x.endpoint.localeCompare(y.endpoint)
+  );
+
+  let rows: AlignedDiffRow[];
+  if (filter === 'shared') {
+    rows = shared;
+  } else if (filter === 'changed_shape') {
+    rows = [...onlyBefore, ...onlyAfter];
+  } else if (filter === 'with_findings') {
+    rows = [...shared, ...onlyBefore, ...onlyAfter].filter((r) => r.hasFindings);
+  } else {
+    rows = [...shared, ...onlyBefore, ...onlyAfter];
+  }
+
+  return rows;
+}
+
 export function filterSideCards(
   cards: readonly SideEndpointCard[],
   filter: SideCompareFilter

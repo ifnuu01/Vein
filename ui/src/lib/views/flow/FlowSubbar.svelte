@@ -19,11 +19,13 @@
     captures: CaptureListItem[];
     nav: NavActions;
     addTextMode: boolean;
+    viewMode: 'canvas' | 'timeline';
     selectedText: CanvasTextAnnotation | null;
     availableEndpoints: EndpointMapNode[];
     endpointsLoading: boolean;
     endpointsError: string | null;
     onRenameTitle: (nextTitle: string) => void;
+    onChangeViewMode: (nextMode: 'canvas' | 'timeline') => void;
     onOpenEndpointPicker: () => void;
     onAddManualStep: (endpoint: EndpointMapNode) => void;
     onChangeTextFontSize: (nextSize: number) => void;
@@ -39,11 +41,13 @@
     captures,
     nav,
     addTextMode,
+    viewMode,
     selectedText,
     availableEndpoints,
     endpointsLoading,
     endpointsError,
     onRenameTitle,
+    onChangeViewMode,
     onOpenEndpointPicker,
     onAddManualStep,
     onChangeTextFontSize,
@@ -277,6 +281,36 @@
         {/if}
       </div>
     {/if}
+
+    <div
+      class="inline-flex items-center rounded-md border p-0.5"
+      style="background-color: var(--background); border-color: var(--border);"
+    >
+      <button
+        type="button"
+        data-testid="flow-mode-canvas"
+        aria-pressed={viewMode === 'canvas'}
+        onclick={() => onChangeViewMode('canvas')}
+        class="h-6 rounded px-2 text-[11px] font-medium transition"
+        style={viewMode === 'canvas'
+          ? 'background-color: var(--accent); color: var(--foreground); font-weight: 600;'
+          : 'color: var(--muted-foreground);'}
+      >
+        Canvas
+      </button>
+      <button
+        type="button"
+        data-testid="flow-mode-timeline"
+        aria-pressed={viewMode === 'timeline'}
+        onclick={() => onChangeViewMode('timeline')}
+        class="h-6 rounded px-2 text-[11px] font-medium transition"
+        style={viewMode === 'timeline'
+          ? 'background-color: var(--accent); color: var(--foreground); font-weight: 600;'
+          : 'color: var(--muted-foreground);'}
+      >
+        Timeline
+      </button>
+    </div>
 
     <FlowCompareCard {captureId} {captures} {nav} />
   </div>

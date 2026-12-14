@@ -474,6 +474,7 @@
                       finding={f}
                       expanded={!!expandedIds[f.id]}
                       captureLabel={f.capture_id ? (captureLabelMap[f.capture_id] ?? null) : null}
+                      showCaptureLabel={scope.kind !== 'capture'}
                       {copiedKey}
                       {nav}
                       onToggle={toggleFinding}

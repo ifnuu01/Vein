@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import type { NodeTypes } from '@xyflow/svelte';
   import { apiClient } from '../../api/client';
   import type {
@@ -19,6 +19,7 @@
   import FlowLoadState from './FlowLoadState.svelte';
   import FlowStepNode from './FlowStepNode.svelte';
   import FlowSubbar from './FlowSubbar.svelte';
+  import FlowTimelineView from './FlowTimelineView.svelte';
   import FlowWaterfall from './FlowWaterfall.svelte';
   import {
     commitCanvasTextEdit, createCanvasTextAnnotation, handleFlowKeyDown,
@@ -77,6 +78,7 @@
   let saveError = $state<string | null>(null);
 
   let collapseClean = $state(false);
+  let viewMode = $state<'canvas' | 'timeline'>('canvas');
   let showFeOrigins = $state(false);
   let feOrigins = $state<FeOrigin[]>([]);
   let feOriginsNotice = $state<FeOriginsNotice | null>(null);
@@ -110,13 +112,9 @@
   let playHop = $state<0 | 1>(0);
 
   const canPlay = $derived(
-    captureId !== null &&
-      captureStatus !== 'expired' &&
-      steps.some((s) => typeof s.start_ts_ms === 'number')
+    captureId !== null && captureStatus !== 'expired' && steps.some((s) => typeof s.start_ts_ms === 'number')
   );
-  const selectedText = $derived(
-    selectedTextId ? (canvasTexts.find((t) => t.id === selectedTextId) ?? null) : null
-  );
+  const selectedText = $derived(selectedTextId ? (canvasTexts.find((t) => t.id === selectedTextId) ?? null) : null);
   const feOriginMatches = $derived(
     showFeOrigins ? matchFeOriginsToSteps(feOrigins, steps, requestTraceIds).byNodeId : undefined
   );
@@ -145,18 +143,8 @@
       loadedFlowId = nextId;
       nav.updateFlowTab(tab.key, { flowId: nextId });
     },
-    buildPayload: () => ({
-      title,
-      capture_id: captureId,
-      steps,
-      layout: {
-        nodes: layoutNodes,
-        canvas_texts: canvasTexts
-      }
-    }),
-    onError: (msg) => {
-      saveError = msg;
-    }
+    buildPayload: () => ({ title, capture_id: captureId, steps, layout: { nodes: layoutNodes, canvas_texts: canvasTexts } }),
+    onError: (msg) => { saveError = msg; }
   });
 
   async function loadSavedFlow(flowId: string): Promise<void> {
@@ -404,6 +392,12 @@
     onDeleteText: deleteCanvasText,
     onToggleAddTextMode: toggleAddTextMode
   };
+  function handleChangeViewMode(nextMode: 'canvas' | 'timeline'): void {
+    viewMode = nextMode;
+    if (nextMode === 'timeline' && captureId && captureStatus !== 'expired' && feOrigins.length === 0) {
+      void apiClient.getFeOrigins(captureId).then((list) => { feOrigins = list; }).catch(() => {});
+    }
+  }
 </script>
 
 <svelte:window
@@ -411,44 +405,24 @@
   onkeydown={(e) => handleFlowKeyDown(e, windowHandlersCtx)}
 />
 
-<section
-  data-testid="flow-view"
-  data-flow-id={currentFlowId ?? ''}
-  aria-label="Feature Flow"
-  class="relative h-full w-full overflow-hidden"
->
+<section data-testid="flow-view" data-flow-id={currentFlowId ?? ''} aria-label="Feature Flow" class="relative h-full w-full overflow-hidden">
   {#if loading || loadError}
-    <FlowLoadState
-      {loading}
-      {loadError}
-      canRetry={Boolean(tab.flowId)}
-      onRetry={() => {
-        if (tab.flowId) void loadSavedFlow(tab.flowId);
-      }}
-    />
+    <FlowLoadState {loading} {loadError} canRetry={Boolean(tab.flowId)} onRetry={() => { if (tab.flowId) void loadSavedFlow(tab.flowId); }} />
+  {:else if viewMode === 'timeline'}
+    <div class="flex h-full w-full flex-col overflow-hidden">
+      <div class="px-3 pt-3 sm:px-5 shrink-0">
+        <FlowSubbar {title} {captureId} {captureStatus} {captures} {nav} {addTextMode} {viewMode} {selectedText} {availableEndpoints} {endpointsLoading} {endpointsError} onRenameTitle={handleRenameTitle} onChangeViewMode={handleChangeViewMode} onOpenEndpointPicker={() => void loadManualEndpoints()} onAddManualStep={addManualStep} onChangeTextFontSize={(nextSize) => updateSelectedText((t) => ({ ...t, fontSize: nextSize }))} onToggleTextBold={() => updateSelectedText((t) => ({ ...t, fontWeight: t.fontWeight >= 700 ? 400 : 700 }))} onSetTextColor={(color) => updateSelectedText((t) => ({ ...t, color }))} onDeleteText={deleteCanvasText} />
+      </div>
+      <FlowTimelineView {steps} {findings} {captureMap} {captureId} {captureStatus} {feOrigins} {requestTraceIds} {collapseClean} {nav} onToggleCollapseClean={() => (collapseClean = !collapseClean)} onOpenStepPlay={() => { viewMode = 'canvas'; void tick().then(() => waterfallRef?.toggleStepPlay()); }} />
+    </div>
   {:else}
-    <div
-      data-testid="flow-canvas"
-      class="relative h-full w-full"
-      style:cursor={addTextMode ? 'text' : undefined}
-    >
-      <FlowCanvas
-        bind:nodes={flowNodes}
-        bind:edges={flowEdges}
-        {layoutVersion}
-        {extraNodeTypes}
-        inspectorOpen={selectedTarget !== null}
-        fitPadding={{ top: '170px', bottom: '90px', x: '12%' }}
-        onNodeClick={handleNodeClick}
-        onPaneClick={handlePaneClick}
-        onNodeDragStop={handleNodeDragStop}
-        onApiReady={(api) => { canvasApi = api; }}
-      >
+    <div data-testid="flow-canvas" class="relative h-full w-full" style:cursor={addTextMode ? 'text' : undefined}>
+      <FlowCanvas bind:nodes={flowNodes} bind:edges={flowEdges} {layoutVersion} {extraNodeTypes} inspectorOpen={selectedTarget !== null} fitPadding={{ top: '170px', bottom: '90px', x: '12%' }} onNodeClick={handleNodeClick} onPaneClick={handlePaneClick} onNodeDragStop={handleNodeDragStop} onApiReady={(api) => { canvasApi = api; }}>
         {#snippet viewportLayer()}
           <CanvasTextLayer bind:this={textLayerRef} texts={canvasTexts} selectedId={selectedTextId} editingId={editingTextId} {addTextMode} getZoom={() => canvasApi?.zoom() ?? 1} onSelect={handleSelectText} onStartEdit={handleStartTextEdit} onCommitEdit={handleCommitTextEdit} onMove={handleMoveText} />
         {/snippet}
         {#snippet subbar()}
-          <FlowSubbar {title} {captureId} {captureStatus} {captures} {nav} {addTextMode} {selectedText} {availableEndpoints} {endpointsLoading} {endpointsError} onRenameTitle={handleRenameTitle} onOpenEndpointPicker={() => void loadManualEndpoints()} onAddManualStep={addManualStep} onChangeTextFontSize={(nextSize) => updateSelectedText((t) => ({ ...t, fontSize: nextSize }))} onToggleTextBold={() => updateSelectedText((t) => ({ ...t, fontWeight: t.fontWeight >= 700 ? 400 : 700 }))} onSetTextColor={(color) => updateSelectedText((t) => ({ ...t, color }))} onDeleteText={deleteCanvasText} />
+          <FlowSubbar {title} {captureId} {captureStatus} {captures} {nav} {addTextMode} {viewMode} {selectedText} {availableEndpoints} {endpointsLoading} {endpointsError} onRenameTitle={handleRenameTitle} onChangeViewMode={handleChangeViewMode} onOpenEndpointPicker={() => void loadManualEndpoints()} onAddManualStep={addManualStep} onChangeTextFontSize={(nextSize) => updateSelectedText((t) => ({ ...t, fontSize: nextSize }))} onToggleTextBold={() => updateSelectedText((t) => ({ ...t, fontWeight: t.fontWeight >= 700 ? 400 : 700 }))} onSetTextColor={(color) => updateSelectedText((t) => ({ ...t, color }))} onDeleteText={deleteCanvasText} />
         {/snippet}
         {#snippet dockExtra()}
           <FlowDockActions {canPlay} stepPlaying={stepPlayActive} {waterfallOpen} {collapseClean} {addTextMode} {showFeOrigins} canUndoTidy={tidyUndoSnapshot !== null} onToggleStepPlay={() => void waterfallRef?.toggleStepPlay()} onToggleWaterfall={() => void waterfallRef?.toggleWaterfall()} onToggleCollapseClean={() => (collapseClean = !collapseClean)} onToggleAddText={toggleAddTextMode} onToggleFeOrigins={() => void feOriginsCtrl.toggle()} onTidy={handleTidy} onUndo={handleUndo} />

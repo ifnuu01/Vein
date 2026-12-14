@@ -20,18 +20,25 @@ export interface LayoutOptions {
 
 const elk = new ELK();
 
-function partitionForKind(kind: CanvasNodeKind, hasPatternNodes: boolean): string {
+function partitionForKind(
+  kind: CanvasNodeKind,
+  hasPatternNodes: boolean,
+  hasFeOrigins = false
+): string {
+  const offset = hasFeOrigins ? 1 : 0;
   switch (kind) {
+    case 'fe_origin':
+      return '0';
     case 'endpoint':
     case 'background':
-      return '0';
+      return String(offset);
     case 'table':
-      return '1';
+      return String(1 + offset);
     case 'pattern':
-      return '2';
+      return String(2 + offset);
     case 'finding':
     case 'response':
-      return hasPatternNodes ? '3' : '2';
+      return String((hasPatternNodes ? 3 : 2) + offset);
   }
 }
 
@@ -46,12 +53,13 @@ function snapToColumns(
   positions: Map<string, { x: number; y: number }>,
   nodes: readonly LayoutInputNode[],
   hasPatterns: boolean,
+  hasFeOrigins: boolean,
   dimsById: Map<string, ReturnType<typeof nodeDimensionsForKind>>
 ): void {
   const byPartition = new Map<string, LayoutInputNode[]>();
   for (const n of nodes) {
     if (!positions.has(n.id)) continue;
-    const key = partitionForKind(n.kind, hasPatterns);
+    const key = partitionForKind(n.kind, hasPatterns, hasFeOrigins);
     const list = byPartition.get(key) ?? [];
     list.push(n);
     byPartition.set(key, list);
@@ -86,6 +94,7 @@ export async function layoutGraphWithElk(
   if (nodes.length === 0) return positions;
 
   const hasPatterns = Boolean(options.hasPatternNodes) || nodes.some((n) => n.kind === 'pattern');
+  const hasFeOrigins = nodes.some((n) => n.kind === 'fe_origin');
   const nodeIds = new Set(nodes.map((n) => n.id));
   const dimsById = new Map(nodes.map((n) => [n.id, nodeDimensionsForKind(n.kind)]));
 
@@ -96,7 +105,7 @@ export async function layoutGraphWithElk(
       width: dims.elkWidth,
       height: dims.elkHeight,
       layoutOptions: {
-        'elk.partitioning.partition': partitionForKind(n.kind, hasPatterns)
+        'elk.partitioning.partition': partitionForKind(n.kind, hasPatterns, hasFeOrigins)
       }
     };
   });
@@ -137,7 +146,7 @@ export async function layoutGraphWithElk(
         });
       }
     }
-    snapToColumns(positions, nodes, hasPatterns, dimsById);
+    snapToColumns(positions, nodes, hasPatterns, hasFeOrigins, dimsById);
   } catch {
     // Fallback to builder coordinates if ELK rejects an unusual graph shape.
   }

@@ -9,6 +9,7 @@
     Database,
     Gauge,
     Layers,
+    MousePointerClick,
     XCircle,
     Zap
   } from 'lucide-svelte';
@@ -42,6 +43,7 @@
   const toneBorder = $derived.by(() => {
     if (data.selected || data.playActive) return '#EA4B3E';
     if (data.highlighted) return 'var(--foreground)';
+    if (data.kind === 'fe_origin') return 'rgba(96, 165, 250, 0.7)';
     if (data.kind === 'response') {
       if (responseStatus !== null && responseStatus >= 500) return 'rgba(239, 68, 68, 0.65)';
       if (responseStatus !== null && responseStatus >= 400) return 'rgba(245, 158, 11, 0.65)';
@@ -82,7 +84,52 @@
   class="vein-node-wrap relative select-none transition-opacity duration-150"
   style:opacity={data.dimmed ? 0.22 : 1}
 >
-  {#if data.kind === 'endpoint' || data.kind === 'background'}
+  {#if data.kind === 'fe_origin'}
+    <div
+      data-testid="trace-fe-origin-node"
+      class="node-surface relative flex items-center gap-3 rounded-xl border px-3.5 py-2.5"
+      style:width="{HUB_WIDTH}px"
+      style:height="{HUB_HEIGHT}px"
+      style:background-color="var(--card)"
+      style:border-color={toneBorder}
+      style:box-shadow={surfaceShadow}
+      style:animation={surfaceAnim}
+    >
+      <Handle
+        type="source"
+        position={Position.Right}
+        isConnectable={false}
+        style="width:8px;height:8px;background:#60A5FA;border:1px solid var(--card);pointer-events:none;"
+      />
+      <div class="flex shrink-0 items-center justify-center" style="color: #60A5FA;">
+        <MousePointerClick class="h-5 w-5" />
+      </div>
+      <div class="min-w-0 flex-1">
+        <div class="flex items-center gap-1.5 min-w-0">
+          <span
+            class="code-font shrink-0 rounded px-1 py-0.5 text-[10px] font-semibold uppercase leading-none"
+            style="background-color: rgba(96, 165, 250, 0.16); color: #60A5FA;"
+          >
+            FE
+          </span>
+          <span
+            class="code-font truncate text-[12px] font-semibold tracking-tight"
+            style:color="var(--foreground)"
+            title={data.label}
+          >
+            {data.label}
+          </span>
+        </div>
+        <div
+          class="code-font mt-0.5 truncate text-[10.5px]"
+          style:color="var(--muted-foreground)"
+          title={data.subtitle}
+        >
+          {data.subtitle}
+        </div>
+      </div>
+    </div>
+  {:else if data.kind === 'endpoint' || data.kind === 'background'}
     <div
       class="node-surface relative flex items-center gap-3 rounded-xl border px-3.5 py-2.5"
       style:width="{HUB_WIDTH}px"
@@ -92,6 +139,12 @@
       style:box-shadow={surfaceShadow}
       style:animation={surfaceAnim}
     >
+      <Handle
+        type="target"
+        position={Position.Left}
+        isConnectable={false}
+        style="width:8px;height:8px;background:var(--card);border:1px solid var(--muted-foreground);pointer-events:none;"
+      />
       {#if data.isTraceEntry}
         <span
           class="pointer-events-none absolute -left-5 top-1/2 -translate-y-1/2 text-[#EA4B3E]"

@@ -1,5 +1,5 @@
 import type { Edge, Node } from '@xyflow/svelte';
-import type { RuleClass } from '../api/types';
+import type { FeOrigin, RuleClass } from '../api/types';
 import type { VeinGraphEdge, VeinGraphNodeData } from '../graph/mapBuilder';
 
 export type CanvasNodeKind = VeinGraphNodeData['kind'] | 'pattern';
@@ -27,6 +27,8 @@ export interface CanvasNodeData extends Record<string, unknown> {
   sqlFingerprint?: string;
   totalMs?: number;
   hasAmbiguous?: boolean;
+  /** FE Origin metadata when kind === 'fe_origin'. */
+  feOrigin?: FeOrigin;
   /** True on the primary HTTP request node of a trace graph. */
   isTraceEntry?: boolean;
   /** Step Play: the node of the active frame. */
@@ -77,7 +79,7 @@ export interface NodeDimensions {
 }
 
 export function nodeDimensionsForKind(kind: CanvasNodeKind): NodeDimensions {
-  if (kind === 'endpoint' || kind === 'background') {
+  if (kind === 'endpoint' || kind === 'background' || kind === 'fe_origin') {
     return {
       width: HUB_WIDTH,
       height: HUB_HEIGHT,

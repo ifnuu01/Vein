@@ -98,6 +98,8 @@
 
   const headerBadge = $derived.by(() => {
     switch (selectedNode.data.kind) {
+      case 'fe_origin':
+        return 'FE ORIGIN';
       case 'endpoint':
         return 'HTTP REQUEST';
       case 'table':
