@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { AlertCircle, AlertTriangle, ArrowRight, Gauge } from 'lucide-svelte';
-  import type { EnrichedQueryEvent, Finding, UiRequestDetail } from '../../api/types';
+  import { AlertCircle, AlertTriangle, ArrowRight, Gauge, Network } from 'lucide-svelte';
+  import type { EnrichedQueryEvent, FeOrigin, Finding, UiRequestDetail } from '../../api/types';
   import { severityMeta } from '../../domain/severity';
   import { UNPARSED_TABLE } from '../../graph/traceBuilder';
   import type { WaterfallTick } from '../../waterfall/model';
@@ -13,9 +13,10 @@
     repeatTotal: number;
     stepIndex: number;
     totalSteps: number;
-    playHop: 0 | 1 | 2;
+    playHop: 0 | 1 | 2 | 3;
     hasExpandedPattern: boolean;
     findings: Finding[];
+    feOrigins?: FeOrigin[];
   }
 
   let {
@@ -28,7 +29,8 @@
     totalSteps,
     playHop,
     hasExpandedPattern,
-    findings
+    findings,
+    feOrigins = []
   }: Props = $props();
 
   const tableName = $derived(tick.tables[0] ?? UNPARSED_TABLE);
@@ -45,16 +47,36 @@
   const findingColor = $derived(
     matchedFinding ? severityMeta(matchedFinding.class).color : 'var(--muted-foreground)'
   );
-  const finalHopIndex = $derived(hasExpandedPattern ? 2 : 1);
+  const primaryOrigin = $derived(feOrigins[0] ?? null);
+  const hasFeIntro = $derived(stepIndex === 0 && feOrigins.length > 0);
+  const feShift = $derived(hasFeIntro ? 1 : 0);
+  const dbHop = $derived(feShift);
+  const finalHopIndex = $derived(hasExpandedPattern ? feShift + 2 : feShift + 1);
 </script>
 
 <div data-testid="replay-banner" class="space-y-1 text-xs">
   <div class="flex items-center justify-between gap-3">
     <div class="flex min-w-0 items-center gap-1.5 text-[11px]">
+      {#if primaryOrigin}
+        <span
+          data-testid="trace-replay-fe-origin"
+          class="code-font inline-flex max-w-[220px] shrink items-center gap-1 truncate rounded px-1.5 py-0.5 font-medium"
+          style:color="#60A5FA"
+          style:background-color={hasFeIntro && playHop === 0
+            ? 'rgba(96, 165, 250, 0.22)'
+            : 'rgba(96, 165, 250, 0.1)'}
+          title="{primaryOrigin.page} · {primaryOrigin.action} · {primaryOrigin.element}"
+        >
+          <Network class="h-3 w-3 shrink-0" />
+          <span class="truncate">{primaryOrigin.action} · {primaryOrigin.component || primaryOrigin.element}</span>
+        </span>
+        <ArrowRight class="h-3 w-3 shrink-0" style="color: {hasFeIntro && playHop === 0 ? '#60A5FA' : 'var(--muted-foreground)'};" />
+      {/if}
+
       <span
         class="code-font truncate rounded px-1.5 py-0.5 font-medium"
-        style:color={playHop >= 0 ? '#EA4B3E' : 'var(--muted-foreground)'}
-        style:background-color={playHop === 0 ? 'rgba(234, 75, 62, 0.14)' : 'var(--accent)'}
+        style:color={playHop >= dbHop ? '#EA4B3E' : 'var(--muted-foreground)'}
+        style:background-color={playHop === dbHop ? 'rgba(234, 75, 62, 0.14)' : 'var(--accent)'}
       >
         {tableName}
       </span>

@@ -26,10 +26,11 @@
     handleFlowPointerDown, moveCanvasText, removeCanvasText,
     updateCanvasTextStyle, type FlowWindowHandlersContext
   } from './canvasTextController';
-  import { createFeOriginsController, type FeOriginsNotice } from './flowFeOrigins';
+  import { createFeOriginsController, fetchFeOriginsWithTraces, type FeOriginsNotice } from './flowFeOrigins';
   import {
     buildFlowGraph, computeColumnLayout, matchFeOriginsToSteps,
-    removeStepAndRenumber, snapshotNodePositions, upgradeLegacyColumnLayout
+    removeStepAndRenumber, snapshotNodePositions, upgradeLegacyColumnLayout,
+    type FlowPlayHop
   } from './flowGraph';
   import { createFlowSaver, fetchFlowBundle } from './flowPersistence';
   import {
@@ -109,7 +110,7 @@
   let playPlaying = $state(false);
   let playSpeed = $state<1 | 2>(1);
   let playPulseSeq = $state(0);
-  let playHop = $state<0 | 1>(0);
+  let playHop = $state<FlowPlayHop>(0);
 
   const canPlay = $derived(
     captureId !== null && captureStatus !== 'expired' && steps.some((s) => typeof s.start_ts_ms === 'number')
@@ -117,6 +118,15 @@
   const selectedText = $derived(selectedTextId ? (canvasTexts.find((t) => t.id === selectedTextId) ?? null) : null);
   const feOriginMatches = $derived(
     showFeOrigins ? matchFeOriginsToSteps(feOrigins, steps, requestTraceIds).byNodeId : undefined
+  );
+  const activePlayHasFe = $derived(
+    Boolean(
+      playStepKey &&
+        showFeOrigins &&
+        matchFeOriginsToSteps(feOrigins, steps, requestTraceIds).byStepOrder.has(
+          Number(playStepKey.replace('step-', ''))
+        )
+    )
   );
   const selectedTarget = $derived(resolveFlowSelection(selectedNodeId, steps, feOriginMatches));
 
@@ -225,9 +235,10 @@
   $effect(() => {
     const isManual = captureId === null;
     const stepMs = playSpeed === 2 ? 900 : 1800;
+    const hopDur = activePlayHasFe ? Math.round(stepMs * 0.33) : Math.round(stepMs * 0.46);
     const graph = buildFlowGraph({
       steps, findings, captureMap, layoutNodes, collapseClean, selectedNodeId,
-      playStepKey, playHop, playPulseKey: `${playPulseSeq}`, playDurationMs: Math.round(stepMs * 0.46),
+      playStepKey, playHop, playPulseKey: `${playPulseSeq}`, playDurationMs: hopDur,
       isPlaying: playPlaying, isManual, interactive: !addTextMode,
       feOrigins: showFeOrigins ? feOrigins : [], requestTraceIds,
       onRemoveStep: isManual ? removeManualStep : undefined
@@ -395,8 +406,17 @@
   function handleChangeViewMode(nextMode: 'canvas' | 'timeline'): void {
     viewMode = nextMode;
     if (nextMode === 'timeline' && captureId && captureStatus !== 'expired' && feOrigins.length === 0) {
-      void apiClient.getFeOrigins(captureId).then((list) => { feOrigins = list; }).catch(() => {});
+      void fetchFeOriginsWithTraces(captureId, steps, requestTraceIds)
+        .then((res) => { feOrigins = res.origins; requestTraceIds = res.traceMap; })
+        .catch(() => {});
     }
+  }
+  async function handleToggleStepPlay(): Promise<void> {
+    if (!stepPlayActive && captureId && captureStatus !== 'expired') {
+      await feOriginsCtrl.ensureLoadedForPlay();
+      await tick();
+    }
+    await waterfallRef?.toggleStepPlay();
   }
 </script>
 
@@ -413,7 +433,7 @@
       <div class="px-3 pt-3 sm:px-5 shrink-0">
         <FlowSubbar {title} {captureId} {captureStatus} {captures} {nav} {addTextMode} {viewMode} {selectedText} {availableEndpoints} {endpointsLoading} {endpointsError} onRenameTitle={handleRenameTitle} onChangeViewMode={handleChangeViewMode} onOpenEndpointPicker={() => void loadManualEndpoints()} onAddManualStep={addManualStep} onChangeTextFontSize={(nextSize) => updateSelectedText((t) => ({ ...t, fontSize: nextSize }))} onToggleTextBold={() => updateSelectedText((t) => ({ ...t, fontWeight: t.fontWeight >= 700 ? 400 : 700 }))} onSetTextColor={(color) => updateSelectedText((t) => ({ ...t, color }))} onDeleteText={deleteCanvasText} />
       </div>
-      <FlowTimelineView {steps} {findings} {captureMap} {captureId} {captureStatus} {feOrigins} {requestTraceIds} {collapseClean} {nav} onToggleCollapseClean={() => (collapseClean = !collapseClean)} onOpenStepPlay={() => { viewMode = 'canvas'; void tick().then(() => waterfallRef?.toggleStepPlay()); }} />
+      <FlowTimelineView {steps} {findings} {captureMap} {captureId} {captureStatus} {feOrigins} {requestTraceIds} {collapseClean} {nav} onToggleCollapseClean={() => (collapseClean = !collapseClean)} onOpenStepPlay={() => { viewMode = 'canvas'; void tick().then(() => handleToggleStepPlay()); }} />
     </div>
   {:else}
     <div data-testid="flow-canvas" class="relative h-full w-full" style:cursor={addTextMode ? 'text' : undefined}>
@@ -425,7 +445,7 @@
           <FlowSubbar {title} {captureId} {captureStatus} {captures} {nav} {addTextMode} {viewMode} {selectedText} {availableEndpoints} {endpointsLoading} {endpointsError} onRenameTitle={handleRenameTitle} onChangeViewMode={handleChangeViewMode} onOpenEndpointPicker={() => void loadManualEndpoints()} onAddManualStep={addManualStep} onChangeTextFontSize={(nextSize) => updateSelectedText((t) => ({ ...t, fontSize: nextSize }))} onToggleTextBold={() => updateSelectedText((t) => ({ ...t, fontWeight: t.fontWeight >= 700 ? 400 : 700 }))} onSetTextColor={(color) => updateSelectedText((t) => ({ ...t, color }))} onDeleteText={deleteCanvasText} />
         {/snippet}
         {#snippet dockExtra()}
-          <FlowDockActions {canPlay} stepPlaying={stepPlayActive} {waterfallOpen} {collapseClean} {addTextMode} {showFeOrigins} canUndoTidy={tidyUndoSnapshot !== null} onToggleStepPlay={() => void waterfallRef?.toggleStepPlay()} onToggleWaterfall={() => void waterfallRef?.toggleWaterfall()} onToggleCollapseClean={() => (collapseClean = !collapseClean)} onToggleAddText={toggleAddTextMode} onToggleFeOrigins={() => void feOriginsCtrl.toggle()} onTidy={handleTidy} onUndo={handleUndo} />
+          <FlowDockActions {canPlay} stepPlaying={stepPlayActive} {waterfallOpen} {collapseClean} {addTextMode} {showFeOrigins} canUndoTidy={tidyUndoSnapshot !== null} onToggleStepPlay={() => void handleToggleStepPlay()} onToggleWaterfall={() => void waterfallRef?.toggleWaterfall()} onToggleCollapseClean={() => (collapseClean = !collapseClean)} onToggleAddText={toggleAddTextMode} onToggleFeOrigins={() => void feOriginsCtrl.toggle()} onTidy={handleTidy} onUndo={handleUndo} />
         {/snippet}
         {#snippet inspector()}
           {#if selectedTarget}
@@ -457,6 +477,8 @@
         {steps}
         {findings}
         {captureMap}
+        feOrigins={showFeOrigins ? feOrigins : []}
+        {requestTraceIds}
         captureAvailable={captureId !== null && captureStatus !== 'expired'}
         onSelectStep={(key) => (selectedNodeId = key)}
         onPlayStepChange={(key) => { playStepKey = key; if (key) void canvasApi?.ensureNodeVisible(key, false); }}
