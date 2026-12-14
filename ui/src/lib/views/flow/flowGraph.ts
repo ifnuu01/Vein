@@ -240,6 +240,8 @@ export function computeColumnLayout(
   return out;
 }
 
+export type FlowPlayHop = 0 | 1 | 2;
+
 export function buildFlowGraph(params: {
   steps: readonly FlowStep[];
   findings: readonly Finding[];
@@ -248,7 +250,7 @@ export function buildFlowGraph(params: {
   collapseClean: boolean;
   selectedNodeId: string | null;
   playStepKey: string | null;
-  playHop?: 0 | 1;
+  playHop?: FlowPlayHop;
   playPulseKey?: string;
   playDurationMs?: number;
   isPlaying?: boolean;
@@ -307,6 +309,8 @@ export function buildFlowGraph(params: {
     const tableSqlSum = tables.reduce((sum, t) => sum + t.sqlCount, 0);
     const totalSql = Math.max(laneSqlSum, tableSqlSum);
     const avgDbMs = lanes.reduce((sum, l) => sum + (l.avgDbMs ?? 0), 0);
+    const hasFe = stepOrigins.length > 0;
+    const hop: FlowPlayHop = params.playHop ?? 2;
 
     stepOrigins.forEach((origin, idx) => {
       const feId = feOriginNodeKey(origin.id);
@@ -329,7 +333,7 @@ export function buildFlowGraph(params: {
         }
       });
       const fePlayFlow: 'active' | 'done' | undefined = isPlayActive
-        ? !params.isPlaying || (params.playHop ?? 1) >= 1
+        ? !params.isPlaying || hop >= 1
           ? 'done'
           : 'active'
         : undefined;
@@ -402,10 +406,13 @@ export function buildFlowGraph(params: {
           playActive: isPlayActive
         }
       });
+      const dbHopTarget = hasFe ? 1 : 0;
       const dbPlayFlow: 'active' | 'done' | undefined = isPlayActive
-        ? !params.isPlaying || (params.playHop ?? 1) >= 1
+        ? !params.isPlaying || hop > dbHopTarget
           ? 'done'
-          : 'active'
+          : hop === dbHopTarget
+            ? 'active'
+            : undefined
         : undefined;
       edges.push({
         id: `flow-db:${stepKey}->${dbId}`,
@@ -425,7 +432,7 @@ export function buildFlowGraph(params: {
           playColor: dbPlayFlow ? '#EA4B3E' : undefined,
           playDurationMs: dbPlayFlow === 'active' ? params.playDurationMs : undefined,
           playPulseKey:
-            dbPlayFlow === 'active' && params.playPulseKey ? `${params.playPulseKey}-h0` : undefined
+            dbPlayFlow === 'active' && params.playPulseKey ? `${params.playPulseKey}-db` : undefined
         }
       });
     }
@@ -435,7 +442,7 @@ export function buildFlowGraph(params: {
         params.layoutNodes[findingId] ?? defaultPos[findingId] ?? { x: FLOW_FINDING_X, y: pos.y };
       const highestSev = stepFindings[0].severity;
       const sourceId = tables.length > 0 ? dbId : stepKey;
-      const activeHopTarget = tables.length > 0 ? 1 : 0;
+      const findingHopTarget = (hasFe ? 1 : 0) + (tables.length > 0 ? 1 : 0);
       const fColor =
         highestSev === 'critical'
           ? '#EF4444'
@@ -443,13 +450,11 @@ export function buildFlowGraph(params: {
             ? '#F59E0B'
             : '#EA4B3E';
       const findingPlayFlow: 'active' | 'done' | undefined = isPlayActive
-        ? !params.isPlaying
+        ? !params.isPlaying || hop > findingHopTarget
           ? 'done'
-          : (params.playHop ?? 0) === activeHopTarget
+          : hop === findingHopTarget
             ? 'active'
-            : (params.playHop ?? 0) > activeHopTarget
-              ? 'done'
-              : undefined
+            : undefined
         : undefined;
       nodes.push({
         id: findingId,
@@ -486,17 +491,30 @@ export function buildFlowGraph(params: {
           playDurationMs: findingPlayFlow === 'active' ? params.playDurationMs : undefined,
           playPulseKey:
             findingPlayFlow === 'active' && params.playPulseKey
-              ? `${params.playPulseKey}-h1`
+              ? `${params.playPulseKey}-finding`
               : undefined
         }
       });
     }
   }
 
+  const activeStepIdx = params.playStepKey
+    ? stepNodes.findIndex((s) => s.node.id === params.playStepKey)
+    : -1;
+  const currentHop: FlowPlayHop = params.playHop ?? 2;
+
   for (let i = 1; i < stepNodes.length; i++) {
     const prev = stepNodes[i - 1];
     const curr = stepNodes[i];
     const seqActive = curr.node.id === params.playStepKey;
+    const seqVisited = activeStepIdx > 0 && i < activeStepIdx;
+    const seqPlayFlow: 'active' | 'done' | undefined = seqActive
+      ? !params.isPlaying || currentHop >= 1
+        ? 'done'
+        : 'active'
+      : seqVisited
+        ? 'done'
+        : undefined;
     edges.push({
       id: `flow-seq:${prev.node.id}->${curr.node.id}`,
       type: 'veinEdge',
@@ -507,10 +525,13 @@ export function buildFlowGraph(params: {
       label: formatStepGap(prev.step, curr.step),
       data: {
         kind: 'endpoint_table',
-        dimmed: hasFocus && !curr.highlighted && !prev.highlighted,
+        dimmed: hasFocus && !curr.highlighted && !prev.highlighted && !seqVisited,
         highlighted: seqActive,
-        playFlow: seqActive ? 'done' : undefined,
-        playColor: seqActive ? '#EA4B3E' : undefined
+        playFlow: seqPlayFlow,
+        playColor: seqActive ? '#EA4B3E' : seqVisited ? 'rgba(234, 75, 62, 0.45)' : undefined,
+        playDurationMs: seqPlayFlow === 'active' ? params.playDurationMs : undefined,
+        playPulseKey:
+          seqPlayFlow === 'active' && params.playPulseKey ? `${params.playPulseKey}-seq` : undefined
       }
     });
   }

@@ -71,7 +71,7 @@
   let playPlaying = $state(false);
   let playSpeed = $state<1 | 2>(1);
   let playPulseSeq = $state(0);
-  let playHop = $state<0 | 1 | 2>(0);
+  let playHop = $state<0 | 1 | 2 | 3>(0);
   let waterfallOpen = $state(false);
   let stepPlayActive = $state(false);
   let traceWaterfallRef = $state<TraceWaterfall | null>(null);
@@ -417,10 +417,13 @@
       for (const f of scopedFindings) {
         if (f.sql_fingerprint === fp) nodeIds.add(`trace:finding:${f.id}`);
       }
-      // Keep baseSub endpoint/resp if applicable
+      // Keep baseSub endpoint/resp/fe_origin if applicable
       for (const id of baseSub.nodeIds) {
         const bn = base.nodes.find((n) => n.id === id);
-        if (bn && (bn.data.kind === 'endpoint' || bn.data.kind === 'response')) {
+        if (
+          bn &&
+          (bn.data.kind === 'endpoint' || bn.data.kind === 'response' || bn.data.kind === 'fe_origin')
+        ) {
           nodeIds.add(id);
         }
       }
@@ -574,9 +577,17 @@
             n.data.sqlFingerprint === step.fingerprint
         )
     );
-    const finalHop: 1 | 2 = hasPat ? 2 : 1;
+    const hasFeNode = sourceNodes.some((n) => n.data.kind === 'fe_origin');
+    const hasFeIntro = Boolean(step && step.stepIndex === 0 && hasFeNode);
+    const feShift = hasFeIntro ? 1 : 0;
+    const dbHop = feShift;
+    const patHop = feShift + 1;
+    const finalHop = hasPat ? feShift + 2 : feShift + 1;
     const stepMs = speed === 2 ? 900 : 1800;
-    const hopDur = Math.max(180, Math.round(stepMs * 0.34));
+    const hopDur =
+      hasFeIntro && hasPat
+        ? Math.max(160, Math.round(stepMs * 0.24))
+        : Math.max(180, Math.round(stepMs * 0.34));
     const txCol = step ? txPlayColor(step.tick.tx) : '#EA4B3E';
     const isFinalStep = Boolean(step && step.stepIndex === step.totalSteps - 1);
     const repeatBadge =
@@ -592,6 +603,7 @@
     const respCol = reqDetail ? statusPlayColor(reqDetail.request.status) : '#10B981';
 
     const nodes = sourceNodes.map((n) => {
+      const isFe = n.data.kind === 'fe_origin';
       const isTable = step !== null && n.id === step.nodeId;
       const isPat =
         n.data.kind === 'pattern' &&
@@ -603,11 +615,15 @@
       const arrivedAtEnd = !isPlaying || hop >= finalHop;
       const isPlayMatch =
         playId !== null &&
-        (playId === n.id || isPat || (arrivedAtEnd && (isFinding || isResp)));
+        (playId === n.id ||
+          isPat ||
+          (arrivedAtEnd && (isFinding || isResp)) ||
+          (isFe && hasFeIntro && (!isPlaying || hop === 0)));
       const playArrived =
         isPlaying &&
-        ((hop === 1 && isTable) ||
-          (hasPat && hop === 2 && isPat) ||
+        ((hasFeIntro && hop === 0 && isFe) ||
+          (hop === dbHop + 1 && isTable) ||
+          (hasPat && hop === patHop + 1 && isPat) ||
           (hop === finalHop && (isFinding || isResp)));
 
       return {
@@ -635,12 +651,25 @@
 
       if (step && isHighlighted) {
         const targetData = nodeKindById.get(e.target);
-        if (e.data?.kind === 'endpoint_table' && e.target === step.nodeId) {
+        if (e.data?.kind === 'fe_origin') {
+          playColor = '#60A5FA';
+          if (hasFeIntro) {
+            if (!isPlaying || hop >= 1) {
+              playFlow = 'done';
+            } else {
+              playFlow = 'active';
+              playDurationMs = hopDur;
+              playPulseKey = `${pulse}-hfe`;
+            }
+          } else {
+            playFlow = 'done';
+          }
+        } else if (e.data?.kind === 'endpoint_table' && e.target === step.nodeId) {
           playColor = txCol;
           playBadge = repeatBadge;
-          if (!isPlaying || hop >= 1) {
+          if (!isPlaying || hop >= dbHop + 1) {
             playFlow = 'done';
-          } else {
+          } else if (hop === dbHop) {
             playFlow = 'active';
             playDurationMs = hopDur;
             playPulseKey = `${pulse}-h0`;
@@ -652,9 +681,9 @@
         ) {
           playColor = txCol;
           playBadge = repeatBadge;
-          if (!isPlaying || hop >= 2) {
+          if (!isPlaying || hop >= patHop + 1) {
             playFlow = 'done';
-          } else if (hop === 1) {
+          } else if (hop === patHop) {
             playFlow = 'active';
             playDurationMs = hopDur;
             playPulseKey = `${pulse}-h1`;
@@ -749,17 +778,47 @@
     const step = playStep;
     const running = playPlaying;
     const speed = playSpeed;
+    const hasFeIntro = Boolean(step && step.stepIndex === 0 && traceFeOrigins.length > 0);
+    const hasPat = hasActiveExpandedPattern;
     void playPulseSeq;
     if (!step) {
       playHop = 0;
       return;
     }
     if (!running) {
-      playHop = 2;
+      playHop = 3;
       return;
     }
     const stepMs = speed === 2 ? 900 : 1800;
     playHop = 0;
+    if (hasFeIntro && hasPat) {
+      const t1 = window.setTimeout(() => {
+        playHop = 1;
+      }, Math.round(stepMs * 0.25));
+      const t2 = window.setTimeout(() => {
+        playHop = 2;
+      }, Math.round(stepMs * 0.5));
+      const t3 = window.setTimeout(() => {
+        playHop = 3;
+      }, Math.round(stepMs * 0.75));
+      return () => {
+        window.clearTimeout(t1);
+        window.clearTimeout(t2);
+        window.clearTimeout(t3);
+      };
+    }
+    if (hasFeIntro) {
+      const t1 = window.setTimeout(() => {
+        playHop = 1;
+      }, Math.round(stepMs * 0.34));
+      const t2 = window.setTimeout(() => {
+        playHop = 2;
+      }, Math.round(stepMs * 0.68));
+      return () => {
+        window.clearTimeout(t1);
+        window.clearTimeout(t2);
+      };
+    }
     const t1 = window.setTimeout(() => {
       playHop = 1;
     }, Math.round(stepMs * 0.36));
@@ -1073,7 +1132,7 @@
       bind:nodes={flowNodes}
       bind:edges={flowEdges}
       {layoutVersion}
-      fitPadding={{ top: '130px', bottom: '90px', x: '10%' }}
+      fitPadding={{ top: '130px', bottom: '100px', x: '14%' }}
       inspectorOpen={selectedId !== null}
       onNodeClick={selectNode}
       onPaneClick={clearSelection}
@@ -1174,6 +1233,7 @@
             {playHop}
             hasExpandedPattern={hasActiveExpandedPattern}
             findings={scopedFindings}
+            feOrigins={traceFeOrigins}
           />
         {/if}
       {/snippet}

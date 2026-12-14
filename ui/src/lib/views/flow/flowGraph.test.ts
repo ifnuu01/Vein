@@ -223,4 +223,81 @@ describe('buildFlowGraph (3-column Feature Flow)', () => {
     expect(sel?.order).toBe(1);
     expect(sel?.feOrigin?.id).toBe('fe_1');
   });
+
+  it('animates FE Click -> Step -> DB -> Finding sequentially across playHop 0, 1, 2', () => {
+    const sampleOrigins: FeOrigin[] = [
+      {
+        id: 'fe_1',
+        trace_id: '00000000000000000000000000000002',
+        capture_id: beforeFlow.capture_id,
+        page: '/products',
+        action: 'click',
+        element: 'button#load',
+        component: 'ProductList',
+        call_site: 'src/ProductList.tsx:12',
+        dom_effect: 'rendered 6 rows',
+        ts_ms: beforeFlow.steps[0].start_ts_ms ?? 0
+      },
+      {
+        id: 'fe_2',
+        trace_id: '00000000000000000000000000000003',
+        capture_id: beforeFlow.capture_id,
+        page: '/cart',
+        action: 'click',
+        element: 'button#clear',
+        component: 'CartDrawer',
+        call_site: 'src/CartDrawer.tsx:8',
+        dom_effect: null,
+        ts_ms: beforeFlow.steps[1].start_ts_ms ?? 0
+      }
+    ];
+    const traceMap = new Map<string, string | null>([
+      ['b_products', '00000000000000000000000000000002'],
+      ['b_cart', '00000000000000000000000000000003']
+    ]);
+
+    const runHop = (playStepKey: string, playHop: 0 | 1 | 2) =>
+      buildFlowGraph({
+        steps: beforeFlow.steps,
+        findings: findingsBefore,
+        captureMap: mapBefore,
+        layoutNodes: {},
+        collapseClean: false,
+        selectedNodeId: null,
+        playStepKey,
+        playHop,
+        playPulseKey: 'p1',
+        playDurationMs: 500,
+        isPlaying: true,
+        isManual: false,
+        interactive: true,
+        feOrigins: sampleOrigins,
+        requestTraceIds: traceMap
+      });
+
+    const g0 = runHop('step-1', 0);
+    expect(g0.edges.find((e) => e.id === 'flow-fe:fe-origin:fe_1->step-1')?.data?.playFlow).toBe('active');
+    expect(g0.edges.find((e) => e.id === 'flow-db:step-1->step-1:db')?.data?.playFlow).toBeUndefined();
+    expect(
+      g0.edges.find((e) => e.id === 'flow-finding:step-1:db->step-1:findings')?.data?.playFlow
+    ).toBeUndefined();
+
+    const g1 = runHop('step-1', 1);
+    expect(g1.edges.find((e) => e.id === 'flow-fe:fe-origin:fe_1->step-1')?.data?.playFlow).toBe('done');
+    expect(g1.edges.find((e) => e.id === 'flow-db:step-1->step-1:db')?.data?.playFlow).toBe('active');
+    expect(
+      g1.edges.find((e) => e.id === 'flow-finding:step-1:db->step-1:findings')?.data?.playFlow
+    ).toBeUndefined();
+
+    const g2 = runHop('step-1', 2);
+    expect(g2.edges.find((e) => e.id === 'flow-fe:fe-origin:fe_1->step-1')?.data?.playFlow).toBe('done');
+    expect(g2.edges.find((e) => e.id === 'flow-db:step-1->step-1:db')?.data?.playFlow).toBe('done');
+    expect(
+      g2.edges.find((e) => e.id === 'flow-finding:step-1:db->step-1:findings')?.data?.playFlow
+    ).toBe('active');
+
+    const gStep2 = runHop('step-2', 0);
+    expect(gStep2.edges.find((e) => e.id === 'flow-seq:step-1->step-2')?.data?.playFlow).toBe('active');
+    expect(gStep2.edges.find((e) => e.id === 'flow-fe:fe-origin:fe_2->step-2')?.data?.playFlow).toBe('active');
+  });
 });

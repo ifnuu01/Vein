@@ -9,7 +9,7 @@
    */
   import { tick } from 'svelte';
   import { apiClient } from '../../api/client';
-  import type { EnrichedQueryEvent, Finding, FlowStep, WorkspaceMap } from '../../api/types';
+  import type { EnrichedQueryEvent, FeOrigin, Finding, FlowStep, WorkspaceMap } from '../../api/types';
   import { stepLanes } from '../../flow/steps';
   import {
     buildWaterfall,
@@ -19,6 +19,7 @@
     type WaterfallModel
   } from '../../waterfall/model';
   import WaterfallPanel from '../waterfall/WaterfallPanel.svelte';
+  import { matchFeOriginsToSteps, type FlowPlayHop } from './flowGraph';
   import FlowReplayBanner from './FlowReplayBanner.svelte';
   import { stepNodeKey } from './flowTypes';
 
@@ -29,13 +30,15 @@
     steps: FlowStep[];
     findings?: Finding[];
     captureMap?: WorkspaceMap | null;
+    feOrigins?: FeOrigin[];
+    requestTraceIds?: ReadonlyMap<string, string | null>;
     /** Flow's capture; null or expired means no SQL to show. */
     captureAvailable: boolean;
     disabled?: boolean;
     open?: boolean;
     stepActive?: boolean;
     playing?: boolean;
-    playHop?: 0 | 1;
+    playHop?: FlowPlayHop;
     playSpeed?: 1 | 2;
     pulseSeq?: number;
     onSelectStep: (stepKey: string) => void;
@@ -46,12 +49,14 @@
     steps,
     findings = [],
     captureMap = null,
+    feOrigins = [],
+    requestTraceIds,
     captureAvailable,
     disabled = false,
     open = $bindable(false),
     stepActive = $bindable(false),
     playing = $bindable(false),
-    playHop = $bindable<0 | 1>(0),
+    playHop = $bindable<FlowPlayHop>(0),
     playSpeed = $bindable<1 | 2>(1),
     pulseSeq = $bindable(0),
     onSelectStep,
@@ -62,22 +67,40 @@
   const activeStep = $derived(
     activeStepKey ? (steps.find((s) => stepNodeKey(s.order) === activeStepKey) ?? null) : null
   );
+  const activeStepOrigins = $derived(
+    activeStep && feOrigins.length > 0
+      ? (matchFeOriginsToSteps(feOrigins, [activeStep], requestTraceIds).byStepOrder.get(activeStep.order) ?? [])
+      : []
+  );
 
   $effect(() => {
     const key = activeStepKey;
     const running = playing;
     const speed = playSpeed;
+    const hasFe = activeStepOrigins.length > 0;
     void pulseSeq;
     if (!key) {
       playHop = 0;
       return;
     }
     if (!running) {
-      playHop = 1;
+      playHop = 2;
       return;
     }
     const stepMs = speed === 2 ? 900 : 1800;
     playHop = 0;
+    if (hasFe) {
+      const t1 = window.setTimeout(() => {
+        playHop = 1;
+      }, Math.round(stepMs * 0.34));
+      const t2 = window.setTimeout(() => {
+        playHop = 2;
+      }, Math.round(stepMs * 0.68));
+      return () => {
+        window.clearTimeout(t1);
+        window.clearTimeout(t2);
+      };
+    }
     const timer = window.setTimeout(() => {
       playHop = 1;
     }, Math.round(stepMs * 0.48));
@@ -197,7 +220,7 @@
 >
   {#snippet telemetry()}
     {#if activeStep}
-      <FlowReplayBanner step={activeStep} totalSteps={steps.length} {findings} {captureMap} {playHop} />
+      <FlowReplayBanner step={activeStep} totalSteps={steps.length} {findings} {captureMap} feOrigins={activeStepOrigins} {playHop} />
     {/if}
   {/snippet}
 </WaterfallPanel>

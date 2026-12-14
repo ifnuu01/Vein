@@ -80,7 +80,7 @@ pub(crate) fn group_steps(requests: &[StepInput]) -> Vec<FlowStep> {
     for req in sorted {
         let key = (req.method.as_str(), req.normalized_route.as_str());
         let next_tid = req.trace_id.as_deref();
-        let trace_conflicts = matches!((current_trace_id, next_tid), (Some(a), Some(b)) if a != b);
+        let trace_conflicts = current_trace_id != next_tid;
         let joins = if trace_conflicts {
             false
         } else {
@@ -93,9 +93,6 @@ pub(crate) fn group_steps(requests: &[StepInput]) -> Vec<FlowStep> {
         };
         if joins && let Some(step) = steps.last_mut() {
             add_to_step(step, req);
-            if current_trace_id.is_none() {
-                current_trace_id = next_tid;
-            }
         } else {
             steps.push(new_step(steps.len() + 1, req));
             current_trace_id = next_tid;
@@ -268,5 +265,33 @@ mod tests {
         assert_eq!(steps[0].lanes.len(), 2);
         assert_eq!(steps[1].lanes.len(), 1);
         assert_eq!(steps[1].lanes[0].endpoint, "POST /api/orders");
+    }
+
+    #[test]
+    fn page_load_without_trace_splits_from_first_browser_click() {
+        let tid_click =
+            extract_trace_id(Some("00-cccccccccccccccccccccccccccccccc-3333333333333333-01"));
+        let inputs = vec![
+            StepInput {
+                id: "r_page".into(),
+                method: "GET".into(),
+                normalized_route: "/".into(),
+                start_ts_ms: 1_000,
+                end_ts_ms: 1_015,
+                trace_id: None,
+            },
+            StepInput {
+                id: "r_click".into(),
+                method: "GET".into(),
+                normalized_route: "/api/products".into(),
+                start_ts_ms: 1_065,
+                end_ts_ms: 1_120,
+                trace_id: tid_click,
+            },
+        ];
+        let steps = group_steps(&inputs);
+        assert_eq!(steps.len(), 2);
+        assert_eq!(steps[0].lanes[0].endpoint, "GET /");
+        assert_eq!(steps[1].lanes[0].endpoint, "GET /api/products");
     }
 }

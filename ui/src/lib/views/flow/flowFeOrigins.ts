@@ -70,12 +70,15 @@ export interface FeOriginsControllerOpts {
 
 export function createFeOriginsController(opts: FeOriginsControllerOpts): {
   toggle: () => Promise<void>;
+  ensureLoadedForPlay: () => Promise<boolean>;
   reset: () => void;
 } {
   let seq = 0;
+  let loadedOriginsCount = 0;
 
   function reset(): void {
     seq += 1;
+    loadedOriginsCount = 0;
     opts.setShow(false);
     opts.setOrigins([]);
     opts.setNotice(null);
@@ -99,6 +102,7 @@ export function createFeOriginsController(opts: FeOriginsControllerOpts): {
         opts.getTraceMap()
       );
       if (curSeq !== seq || !opts.getShow()) return;
+      loadedOriginsCount = res.origins.length;
       opts.setOrigins(res.origins);
       opts.setTraceMap(res.traceMap);
       if (res.origins.length === 0) {
@@ -108,6 +112,7 @@ export function createFeOriginsController(opts: FeOriginsControllerOpts): {
       }
     } catch (err: unknown) {
       if (curSeq !== seq || !opts.getShow()) return;
+      loadedOriginsCount = 0;
       opts.setOrigins([]);
       opts.setNotice({
         kind: 'error',
@@ -116,5 +121,34 @@ export function createFeOriginsController(opts: FeOriginsControllerOpts): {
     }
   }
 
-  return { toggle, reset };
+  async function ensureLoadedForPlay(): Promise<boolean> {
+    if (opts.getShow()) {
+      return loadedOriginsCount > 0;
+    }
+    const captureId = opts.getCaptureId();
+    if (!captureId) return false;
+    const curSeq = ++seq;
+    try {
+      const res = await fetchFeOriginsWithTraces(
+        captureId,
+        opts.getSteps(),
+        opts.getTraceMap()
+      );
+      if (curSeq !== seq) return false;
+      loadedOriginsCount = res.origins.length;
+      if (res.origins.length === 0) {
+        return false;
+      }
+      opts.setOrigins(res.origins);
+      opts.setTraceMap(res.traceMap);
+      opts.setNotice(null);
+      opts.setShow(true);
+      opts.onOriginsLoaded();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  return { toggle, ensureLoadedForPlay, reset };
 }
