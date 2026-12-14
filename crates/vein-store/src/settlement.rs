@@ -86,8 +86,17 @@ pub(crate) fn load_settlement_window(
 ) -> Result<SettlementWindowData, StoreError> {
     let limit_i64 = i64::try_from(limit.max(1))?;
     let requests = load_window_requests(conn, start_ts_ms, end_ts_ms, limit_i64)?;
-    let queries = load_window_queries(conn, start_ts_ms, end_ts_ms, limit_i64)?;
-    let connection_states = load_window_connection_states(conn, start_ts_ms, end_ts_ms, limit_i64)?;
+    // Expand query/state bounds to fully cover any straddling request's start..end window.
+    let query_start = requests
+        .iter()
+        .map(|r| r.event.start_ts_ms.saturating_sub(10))
+        .fold(start_ts_ms, i64::min);
+    let query_end = requests
+        .iter()
+        .map(|r| r.event.end_ts_ms.saturating_add(10))
+        .fold(end_ts_ms, i64::max);
+    let queries = load_window_queries(conn, query_start, query_end, limit_i64)?;
+    let connection_states = load_window_connection_states(conn, query_start, query_end, limit_i64)?;
 
     Ok(SettlementWindowData {
         requests,

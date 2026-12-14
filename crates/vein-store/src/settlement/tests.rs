@@ -108,3 +108,61 @@ fn settlement_roundtrip_updates_aggregates_twins_and_candidates() {
     let loaded = store.load_settlement_window(900, 1_200, 100).unwrap();
     assert_eq!(loaded.queries[0].candidates, vec![cand]);
 }
+
+#[test]
+fn load_settlement_window_includes_full_queries_of_straddling_requests() {
+    let store = SqliteStore::open_in_memory().unwrap();
+    let req = HttpEvent {
+        id: "req-straddle".to_owned(),
+        capture_id: None,
+        method: "GET".to_owned(),
+        path: "/api/products".to_owned(),
+        normalized_route: "/api/products".to_owned(),
+        query_string: None,
+        status: 200,
+        start_ts_ms: 1_000,
+        end_ts_ms: 1_120,
+        duration_ms: 120,
+        request_headers: Vec::new(),
+        response_headers: Vec::new(),
+        request_body: None,
+        response_body: None,
+        request_meta: IngestMeta::default(),
+        response_meta: IngestMeta::default(),
+        traceparent: None,
+    };
+    store
+        .insert_request(&redact_http_event(req, 64 * 1024))
+        .unwrap();
+
+    for idx in 0..7_i64 {
+        let q = QueryEvent {
+            id: format!("qry-straddle-{idx}"),
+            capture_id: None,
+            connection_id: "c1".to_owned(),
+            request_id: None,
+            attribution: Attribution::Background,
+            sql_normalized: "select * from reviews where product_id = ?".to_owned(),
+            sql_fingerprint: "fp-rev".to_owned(),
+            param_count: 1,
+            param_types: None,
+            params_redacted: Vec::new(),
+            command_tag: Some("SELECT 1".to_owned()),
+            rows_affected: Some(1),
+            tx_state: TxState::Idle,
+            error_message: None,
+            parse_failed: false,
+            start_ts_ms: 1_002 + idx * 15,
+            end_ts_ms: 1_016 + idx * 15,
+            duration_ms: 14,
+            traceparent: None,
+            meta: IngestMeta::default(),
+        };
+        store.insert_query(&redact_query_event(q)).unwrap();
+    }
+
+    // Window start arrives halfway through the request (e.g. a resettlement lookback).
+    let loaded = store.load_settlement_window(1_060, 1_200, 100).unwrap();
+    assert_eq!(loaded.requests.len(), 1);
+    assert_eq!(loaded.queries.len(), 7);
+}

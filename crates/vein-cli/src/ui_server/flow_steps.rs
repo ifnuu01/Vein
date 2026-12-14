@@ -19,6 +19,27 @@ pub(crate) struct StepInput {
     pub normalized_route: String,
     pub start_ts_ms: i64,
     pub end_ts_ms: i64,
+    pub trace_id: Option<String>,
+}
+
+/// Extracts the normalized 32-hex W3C trace id from a `traceparent` header.
+pub(crate) fn extract_trace_id(traceparent: Option<&str>) -> Option<String> {
+    let raw = traceparent?.trim();
+    let mut parts = raw.split('-');
+    let _version = parts.next()?;
+    let trace_id = parts.next()?;
+    let parent_id = parts.next()?;
+    let flags = parts.next()?;
+    if parts.next().is_some()
+        || trace_id.len() != 32
+        || parent_id.len() != 16
+        || flags.len() != 2
+        || !trace_id.bytes().all(|b| b.is_ascii_hexdigit())
+        || trace_id.bytes().all(|b| b == b'0')
+    {
+        return None;
+    }
+    Some(trace_id.to_ascii_lowercase())
 }
 
 /// One `METHOD route` inside a step.
@@ -55,18 +76,29 @@ pub(crate) fn group_steps(requests: &[StepInput]) -> Vec<FlowStep> {
 
     let mut steps: Vec<FlowStep> = Vec::new();
     let mut previous_key: Option<(&str, &str)> = None;
+    let mut current_trace_id: Option<&str> = None;
     for req in sorted {
         let key = (req.method.as_str(), req.normalized_route.as_str());
-        let joins = match steps.last() {
-            None => false,
-            Some(step) => {
-                previous_key == Some(key) || req.start_ts_ms < step.end_ts_ms + STEP_GAP_MS
+        let next_tid = req.trace_id.as_deref();
+        let trace_conflicts = matches!((current_trace_id, next_tid), (Some(a), Some(b)) if a != b);
+        let joins = if trace_conflicts {
+            false
+        } else {
+            match steps.last() {
+                None => false,
+                Some(step) => {
+                    previous_key == Some(key) || req.start_ts_ms < step.end_ts_ms + STEP_GAP_MS
+                }
             }
         };
         if joins && let Some(step) = steps.last_mut() {
             add_to_step(step, req);
+            if current_trace_id.is_none() {
+                current_trace_id = next_tid;
+            }
         } else {
             steps.push(new_step(steps.len() + 1, req));
+            current_trace_id = next_tid;
         }
         previous_key = Some(key);
     }
@@ -154,6 +186,7 @@ mod tests {
                     normalized_route: text(r, "route"),
                     start_ts_ms: r["start"].as_i64().unwrap_or_default(),
                     end_ts_ms: r["end"].as_i64().unwrap_or_default(),
+                    trace_id: None,
                 })
                 .collect();
             let expected: Vec<Vec<String>> =
@@ -171,6 +204,7 @@ mod tests {
                 normalized_route: "/a".into(),
                 start_ts_ms: 0,
                 end_ts_ms: 10,
+                trace_id: None,
             },
             StepInput {
                 id: "r2".into(),
@@ -178,6 +212,7 @@ mod tests {
                 normalized_route: "/a".into(),
                 start_ts_ms: 5,
                 end_ts_ms: 30,
+                trace_id: None,
             },
             StepInput {
                 id: "r3".into(),
@@ -185,6 +220,7 @@ mod tests {
                 normalized_route: "/b".into(),
                 start_ts_ms: 5000,
                 end_ts_ms: 5100,
+                trace_id: None,
             },
         ];
         let steps = group_steps(&inputs);
@@ -195,5 +231,42 @@ mod tests {
         assert_eq!((steps[0].start_ts_ms, steps[0].end_ts_ms), (0, 30));
         assert_eq!(steps[0].lanes[0].request_ids, vec!["r1", "r2"]);
         assert_eq!(steps[1].lanes[0].endpoint, "POST /b");
+    }
+
+    #[test]
+    fn distinct_trace_ids_split_steps_even_within_gap_window() {
+        let tid_a = extract_trace_id(Some("00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-1111111111111111-01"));
+        let tid_b = extract_trace_id(Some("00-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb-2222222222222222-01"));
+        let inputs = vec![
+            StepInput {
+                id: "r1".into(),
+                method: "GET".into(),
+                normalized_route: "/api/products".into(),
+                start_ts_ms: 1_000,
+                end_ts_ms: 1_050,
+                trace_id: tid_a.clone(),
+            },
+            StepInput {
+                id: "r2".into(),
+                method: "GET".into(),
+                normalized_route: "/api/reviews".into(),
+                start_ts_ms: 1_080,
+                end_ts_ms: 1_100,
+                trace_id: tid_a,
+            },
+            StepInput {
+                id: "r3".into(),
+                method: "POST".into(),
+                normalized_route: "/api/orders".into(),
+                start_ts_ms: 1_450,
+                end_ts_ms: 1_480,
+                trace_id: tid_b,
+            },
+        ];
+        let steps = group_steps(&inputs);
+        assert_eq!(steps.len(), 2);
+        assert_eq!(steps[0].lanes.len(), 2);
+        assert_eq!(steps[1].lanes.len(), 1);
+        assert_eq!(steps[1].lanes[0].endpoint, "POST /api/orders");
     }
 }

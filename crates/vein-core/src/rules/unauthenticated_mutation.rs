@@ -1,13 +1,34 @@
 //! `unauthenticated-mutation` (High): `POST`/`PUT`/`PATCH`/`DELETE` returning 2xx without Authorization/Cookie, unless `allow`ed.
 
 use super::RequestRule;
-use super::common::{FindingInput, TrackedFinding, allow_entry_matches, build_finding, is_2xx};
+use super::common::{
+    FindingInput, TrackedFinding, allow_entry_matches, build_finding, has_any_route_segment, is_2xx,
+};
 use crate::config::VeinConfig;
 use crate::event::{Attribution, Finding, RuleClass};
 use crate::view::RequestView;
 use serde_json::json;
 
 pub const RULE_ID: &str = "unauthenticated-mutation";
+
+const PUBLIC_AUTH_SEGMENTS: [&str; 16] = [
+    "login",
+    "signin",
+    "sign-in",
+    "register",
+    "signup",
+    "sign-up",
+    "logout",
+    "signout",
+    "forgot-password",
+    "reset-password",
+    "oauth",
+    "callback",
+    "token",
+    "refresh",
+    "verify-email",
+    "magic-link",
+];
 
 /// Detects `2xx` HTTP mutations (`POST`/`PUT`/`PATCH`/`DELETE`) lacking `Authorization` or `Cookie`,
 /// unless explicitly listed in `allow.unauthenticated_mutation`.
@@ -21,6 +42,9 @@ impl UnauthenticatedMutationRule {
         config: &VeinConfig,
     ) -> Option<TrackedFinding> {
         if !is_mutation_method(&request.request.method) || !is_2xx(request.request.status) {
+            return None;
+        }
+        if is_public_auth_route(&request.request.normalized_route, &request.request.path) {
             return None;
         }
 
@@ -82,6 +106,10 @@ fn is_mutation_method(method: &str) -> bool {
         method.to_ascii_uppercase().as_str(),
         "POST" | "PUT" | "PATCH" | "DELETE"
     )
+}
+
+fn is_public_auth_route(normalized_route: &str, raw_path: &str) -> bool {
+    has_any_route_segment(normalized_route, raw_path, &PUBLIC_AUTH_SEGMENTS)
 }
 
 impl RequestRule for UnauthenticatedMutationRule {
@@ -174,5 +202,26 @@ mod tests {
                 .check(&rejected_401, &cfg)
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn skips_public_auth_endpoints_such_as_login_and_signup() {
+        let cfg = VeinConfig::default();
+
+        for route in [
+            "/api/auth/login",
+            "/api/signup",
+            "/oauth/callback",
+            "/api/token/refresh",
+        ] {
+            let req = mk_req("POST", route, 200, vec![]);
+            assert!(
+                UnauthenticatedMutationRule.check(&req, &cfg).is_empty(),
+                "expected {route} not to trigger unauthenticated-mutation"
+            );
+        }
+
+        let cart_del = mk_req("DELETE", "/api/cart", 204, vec![]);
+        assert_eq!(UnauthenticatedMutationRule.check(&cart_del, &cfg).len(), 1);
     }
 }

@@ -11,11 +11,11 @@
   } from '../../api/types';
   import { resolveComparePair } from '../../domain/compare';
   import type { NavActions } from '../../state/nav';
+  import CaptureDiffTable from './CaptureDiffTable.svelte';
   import CapturePickerMenu from './CapturePickerMenu.svelte';
   import CaptureRail from './CaptureRail.svelte';
-  import CaptureSideColumn from './CaptureSideColumn.svelte';
   import { fmtNum, fmtSignedMs, fmtSignedNum } from './format';
-  import { buildSideCompareModel, filterSideCards, type SideCompareFilter } from './sideCompare';
+  import { buildAlignedDiffRows, buildSideCompareModel, type SideCompareFilter } from './sideCompare';
 
   interface Props {
     captures: CaptureListItem[];
@@ -50,7 +50,6 @@
 
   let sideFilter = $state<SideCompareFilter>('all');
   let expandedKeys = $state<Record<string, boolean>>({});
-  let hoveredEndpoint = $state<string | null>(null);
 
   const visibleCaptures = $derived.by(() => {
     const hidden = new Set(pendingDeletes.map((d) => d.id));
@@ -190,8 +189,7 @@
   const model = $derived(
     buildSideCompareModel({ beforeRequests, afterRequests, beforeFindings, afterFindings, compareData })
   );
-  const shownBefore = $derived(filterSideCards(model.beforeCards, sideFilter));
-  const shownAfter = $derived(filterSideCards(model.afterCards, sideFilter));
+  const diffRows = $derived(buildAlignedDiffRows(model, sideFilter));
   const deltaTone = (delta: number): string =>
     delta < 0 ? 'text-[#10B981]' : delta > 0 ? 'text-[#EF4444]' : 'text-[var(--muted-foreground)]';
 </script>
@@ -332,47 +330,28 @@
                 </div>
               </div>
 
-              <div class="grid grid-cols-1 xl:grid-cols-2 gap-3 p-3 lg:flex-1 lg:min-h-0 overflow-y-auto xl:overflow-hidden">
-                <CaptureSideColumn
-                  side="before"
-                  captureId={beforeId}
-                  captureLabel={beforeCap?.label ?? 'Before'}
-                  requestCount={model.totals.requests.before}
-                  totalSql={model.totals.totalSql.before}
-                  p95DbMs={model.totals.p95DbMs.before}
-                  findingsCount={model.totals.findings.before}
-                  cards={shownBefore}
-                  maxSql={model.maxSql}
-                  maxMs={model.maxMs}
-                  flowId={beforeFlowId}
-                  {hoveredEndpoint}
-                  {expandedKeys}
-                  onHoverEndpoint={(ep) => (hoveredEndpoint = ep)}
-                  onToggleExpand={toggleExpand}
-                  onOpenTrace={(card) => nav.openTrace({ endpoint: card.endpoint, method: card.method, route: card.route, captureId: beforeId, requestId: card.firstRequestId })}
-                  onOpenFlow={(flowId, captureId, label) => nav.openFlow({ flowId, captureId, title: label })}
-                />
-
-                <CaptureSideColumn
-                  side="after"
-                  captureId={afterId}
-                  captureLabel={afterCap?.label ?? 'After'}
-                  requestCount={model.totals.requests.after}
-                  totalSql={model.totals.totalSql.after}
-                  p95DbMs={model.totals.p95DbMs.after}
-                  findingsCount={model.totals.findings.after}
-                  cards={shownAfter}
-                  maxSql={model.maxSql}
-                  maxMs={model.maxMs}
-                  flowId={afterFlowId}
-                  {hoveredEndpoint}
-                  {expandedKeys}
-                  onHoverEndpoint={(ep) => (hoveredEndpoint = ep)}
-                  onToggleExpand={toggleExpand}
-                  onOpenTrace={(card) => nav.openTrace({ endpoint: card.endpoint, method: card.method, route: card.route, captureId: afterId, requestId: card.firstRequestId })}
-                  onOpenFlow={(flowId, captureId, label) => nav.openFlow({ flowId, captureId, title: label })}
-                />
-              </div>
+              <CaptureDiffTable
+                rows={diffRows}
+                {beforeId}
+                {afterId}
+                beforeLabel={beforeCap?.label ?? 'Before'}
+                afterLabel={afterCap?.label ?? 'After'}
+                totals={model.totals}
+                {beforeFlowId}
+                {afterFlowId}
+                showSectionDividers={sideFilter === 'all'}
+                {expandedKeys}
+                onToggleExpand={toggleExpand}
+                onOpenTrace={(cid, card) =>
+                  nav.openTrace({
+                    endpoint: card.endpoint,
+                    method: card.method,
+                    route: card.route,
+                    captureId: cid,
+                    requestId: card.firstRequestId
+                  })}
+                onOpenFlow={(flowId, captureId, label) => nav.openFlow({ flowId, captureId, title: label })}
+              />
             {/if}
           {/if}
         </section>

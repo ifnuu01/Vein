@@ -37,6 +37,11 @@ export function computeConnectedSubgraph(
   const findingEndpoint = (id: string): string | undefined => byId.get(id)?.data.endpointNodeId;
   const anchors = new Set<string>();
   if (kind === 'endpoint' || kind === 'background') anchors.add(selectedNodeId);
+  if (kind === 'fe_origin') {
+    for (const e of edges) {
+      if (e.data.kind === 'fe_origin' && e.source === selectedNodeId) anchors.add(e.target);
+    }
+  }
   if (kind === 'finding') {
     const ep = selected.data.endpointNodeId;
     if (ep && byId.has(ep)) anchors.add(ep);
@@ -71,6 +76,9 @@ export function computeConnectedSubgraph(
   };
 
   for (const e of edges) {
+    if (e.data.kind === 'fe_origin' && anchors.has(e.target)) {
+      if (kind !== 'fe_origin' || e.source === selectedNodeId) take(e);
+    }
     if (e.data.kind === 'endpoint_table' && anchors.has(e.source) && tableAllowed(e.target)) take(e);
   }
   for (const e of edges) {

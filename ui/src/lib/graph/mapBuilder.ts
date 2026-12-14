@@ -9,7 +9,7 @@ import type {
 } from '../api/types';
 
 export interface VeinGraphNodeData extends Record<string, unknown> {
-  kind: 'endpoint' | 'background' | 'table' | 'finding' | 'response';
+  kind: 'endpoint' | 'background' | 'table' | 'finding' | 'response' | 'fe_origin';
   label: string;
   subtitle: string;
   method?: string;
@@ -39,7 +39,7 @@ export interface VeinGraphEdge {
   label?: string;
   animated?: boolean;
   data: {
-    kind: MapEdge['kind'] | 'trace_flow';
+    kind: MapEdge['kind'] | 'trace_flow' | 'fe_origin';
     sqlCount?: number;
     hasAmbiguous?: boolean;
   };

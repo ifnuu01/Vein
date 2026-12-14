@@ -2,7 +2,7 @@
 
 use crate::check::{CheckApiQuery, handle_api_check};
 use crate::daemon::ApiState;
-use crate::ui_server::flow_steps::{StepInput, group_steps};
+use crate::ui_server::flow_steps::{StepInput, extract_trace_id, group_steps};
 use crate::ui_server::ws::UiEvent;
 use axum::Json;
 use axum::extract::{Path as AxumPath, Query, State};
@@ -333,6 +333,7 @@ pub(crate) fn create_flow_from_capture_sync(
             normalized_route: item.normalized_route,
             start_ts_ms: item.start_ts_ms,
             end_ts_ms: item.end_ts_ms,
+            trace_id: extract_trace_id(item.traceparent.as_deref()),
         }));
         match page.next_cursor {
             Some(next) => cursor = Some(next),

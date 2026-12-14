@@ -16,6 +16,7 @@
   import type {
     Capture,
     CompareOutput,
+    FeOrigin,
     Finding,
     RequestListItem,
     RouteComparison,
@@ -27,6 +28,7 @@
   import type { CanvasEdge, CanvasNode } from '../../canvas/types';
   import { deriveRouteVerdict } from '../../domain/compare';
   import { methodColor } from '../../domain/severity';
+  import { parseTraceparentTraceId } from '../../domain/traceparent';
   import { computeConnectedSubgraph } from '../../graph/highlight';
   import type { BuiltGraph } from '../../graph/mapBuilder';
   import { buildTraceGraph } from '../../graph/traceBuilder';
@@ -53,6 +55,7 @@
   let loadError = $state<string | null>(null);
   let detail = $state<UiRequestDetail | null>(null);
   let scopedFindings = $state<Finding[]>([]);
+  let traceFeOrigins = $state<FeOrigin[]>([]);
   let runs = $state<NumberedRun[]>([]);
   let activeRequestId = $state<string | null>(null);
 
@@ -146,13 +149,30 @@
 
       const chosenCaptureId =
         runs.find((r) => r.item.id === chosenId)?.item.capture_id ?? targetTab.captureId;
-      const [reqDetail, allFindings] = await Promise.all([
+      const chosenItem = runs.find((r) => r.item.id === chosenId)?.item ?? null;
+      const hintTraceId = parseTraceparentTraceId(chosenItem?.traceparent);
+      const [reqDetail, allFindings, originsList] = await Promise.all([
         apiClient.getRequestDetail(chosenId),
-        apiClient.getFindings(chosenCaptureId)
+        apiClient.getFindings(chosenCaptureId),
+        hintTraceId
+          ? apiClient.getFeOrigins(chosenCaptureId, hintTraceId).catch(() => [] as FeOrigin[])
+          : Promise.resolve([] as FeOrigin[])
       ]);
       if (seq !== fetchSeq) return;
 
+      let resolvedOrigins = originsList;
+      if (resolvedOrigins.length === 0) {
+        const detailTid = parseTraceparentTraceId(reqDetail.request.traceparent);
+        if (detailTid && detailTid !== hintTraceId) {
+          resolvedOrigins = await apiClient
+            .getFeOrigins(chosenCaptureId, detailTid)
+            .catch(() => [] as FeOrigin[]);
+          if (seq !== fetchSeq) return;
+        }
+      }
+
       detail = reqDetail;
+      traceFeOrigins = resolvedOrigins;
       scopedFindings = allFindings.filter(
         (f) => f.method === targetTab.method && f.route === targetTab.route
       );
@@ -430,7 +450,7 @@
   $effect(() => {
     const reqDetail = detail;
     if (!reqDetail) return;
-    const nextBase = buildTraceGraph(reqDetail, scopedFindings);
+    const nextBase = buildTraceGraph(reqDetail, scopedFindings, traceFeOrigins);
     baseGraph = nextBase;
 
     const expanded = expandedTables;

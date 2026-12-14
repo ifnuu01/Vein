@@ -111,6 +111,7 @@ export interface RequestListItem {
   twin_role: 'primary' | 'secondary' | null;
   is_noise: boolean;
   settled: boolean;
+  traceparent?: string | null;
 }
 
 export interface RequestsPage {

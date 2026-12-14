@@ -1,6 +1,6 @@
 /**
- * Side-by-Side Workflow Compare (Opsi B): compares measurable totals (requests, SQL, ms, findings)
- * and lets the user inspect or trace either side (`Trace Before` vs `Trace After`) independently.
+ * Aligned Endpoint Diff Table Compare: compares measurable totals (requests, SQL, ms, findings)
+ * row-by-row horizontally and lets the user trace either side (`Before` vs `After`) independently.
  */
 import { expect, test } from './fixtures';
 import type { Locator, Page } from '@playwright/test';
@@ -8,13 +8,11 @@ import type { Locator, Page } from '@playwright/test';
 async function openDiff(app: Page): Promise<void> {
   await app.getByRole('button', { name: /Captures & Diff/ }).click();
   await expect(app.getByTestId('captures-view')).toBeVisible();
+  await expect(app.getByTestId('compare-diff-table')).toBeVisible();
 }
 
-const beforeCard = (app: Page, endpoint: string): Locator =>
-  app.getByTestId('before-column').locator(`[data-testid="compare-endpoint-card"][data-endpoint="${endpoint}"]`);
-
-const afterCard = (app: Page, endpoint: string): Locator =>
-  app.getByTestId('after-column').locator(`[data-testid="compare-endpoint-card"][data-endpoint="${endpoint}"]`);
+const diffRow = (app: Page, endpoint: string): Locator =>
+  app.getByTestId('compare-diff-table').locator(`[data-testid="compare-diff-row"][data-endpoint="${endpoint}"]`);
 
 test('KPI strip reports honest workflow totals in requests, SQL, ms, and findings', async ({ app }) => {
   await openDiff(app);
@@ -25,26 +23,26 @@ test('KPI strip reports honest workflow totals in requests, SQL, ms, and finding
   await expect(app.getByTestId('kpi-findings')).toBeVisible();
 });
 
-test('side-by-side columns separate pruned vs new endpoints, support Swap, and open Before/After trace', async ({
+test('aligned rows separate pruned vs new endpoints, show Delta, support Swap, and open Before/After trace', async ({
   app
 }) => {
   await openDiff(app);
-  await expect(beforeCard(app, 'GET /api/reports/export')).toContainText('Tidak ada di After');
-  await expect(afterCard(app, 'DELETE /api/cart')).toContainText('Baru di After');
-  await expect(afterCard(app, 'GET /api/products')).toContainText('SQL -5');
+  await expect(diffRow(app, 'GET /api/reports/export')).toContainText('Tidak ada di After');
+  await expect(diffRow(app, 'DELETE /api/cart')).toContainText('Baru di After');
+  await expect(diffRow(app, 'GET /api/products').getByTestId('delta-cell')).toContainText('SQL -5');
 
   await app.getByRole('button', { name: 'Swap' }).click();
-  await expect(afterCard(app, 'GET /api/reports/export')).toContainText('Baru di After');
-  await expect(beforeCard(app, 'DELETE /api/cart')).toContainText('Tidak ada di After');
+  await expect(diffRow(app, 'GET /api/reports/export')).toContainText('Baru di After');
+  await expect(diffRow(app, 'DELETE /api/cart')).toContainText('Tidak ada di After');
 
-  await beforeCard(app, 'DELETE /api/cart').getByTestId('trace-before-btn').click();
+  await diffRow(app, 'DELETE /api/cart').getByTestId('trace-before-btn').click();
   await expect(app.getByTestId('trace-view')).toBeVisible();
   await expect(app.getByTestId('trace-view')).toContainText('/api/cart');
 });
 
-test('clicking a card expands its findings detail', async ({ app }) => {
+test('clicking a row expands its Before vs After findings detail', async ({ app }) => {
   await openDiff(app);
-  await afterCard(app, 'DELETE /api/cart').getByRole('button').first().click();
+  await diffRow(app, 'DELETE /api/cart').click();
   await expect(app.getByTestId('compare-card-detail')).toContainText('mass-write');
 });
 
