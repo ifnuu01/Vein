@@ -199,6 +199,10 @@ export function matchFeOriginsToSteps(
     byNodeId.set(feOriginNodeKey(origin.id), { origin, step: matchedStep });
   }
 
+  for (const list of byStepOrder.values()) {
+    if (list.length > 1) list.sort((a, b) => a.ts_ms - b.ts_ms);
+  }
+
   return { byStepOrder, byNodeId };
 }
 
