@@ -67,10 +67,11 @@
   const activeStep = $derived(
     activeStepKey ? (steps.find((s) => stepNodeKey(s.order) === activeStepKey) ?? null) : null
   );
+  const originsByStep = $derived(
+    feOrigins.length > 0 ? matchFeOriginsToSteps(feOrigins, steps, requestTraceIds).byStepOrder : null
+  );
   const activeStepOrigins = $derived(
-    activeStep && feOrigins.length > 0
-      ? (matchFeOriginsToSteps(feOrigins, [activeStep], requestTraceIds).byStepOrder.get(activeStep.order) ?? [])
-      : []
+    activeStep && originsByStep ? (originsByStep.get(activeStep.order) ?? []) : []
   );
 
   $effect(() => {
