@@ -70,6 +70,12 @@ async fn auth_middleware(
     request: Request,
     next: Next,
 ) -> Response {
+    if request.method() == axum::http::Method::OPTIONS
+        && request.uri().path() == "/api/bridge/events"
+    {
+        return with_csp(next.run(request).await);
+    }
+
     let cookie_name = format!("vein_{}", state.info.workspace_id);
     let mut came_from_query = false;
     let accepts_html = request

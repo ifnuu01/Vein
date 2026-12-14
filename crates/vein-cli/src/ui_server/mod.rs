@@ -69,7 +69,10 @@ pub(crate) fn ui_routes() -> Router<ApiState> {
         .route("/api/explain", post(handle_explain))
         .route("/api/catalog", get(handle_catalog))
         .route("/bridge.js", get(bridge::handle_bridge_js))
-        .route("/api/bridge/events", post(bridge::handle_post_bridge_event))
+        .route(
+            "/api/bridge/events",
+            post(bridge::handle_post_bridge_event).options(bridge::handle_options_bridge_event),
+        )
         .route("/api/fe-origins", get(bridge::handle_list_fe_origins))
         .route("/", get(handle_index))
         .route("/assets/{*path}", get(handle_asset))

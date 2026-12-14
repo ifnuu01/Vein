@@ -801,6 +801,40 @@ async fn bridge_js_post_events_redaction_auth_and_list_fe_origins_work() {
     let js_body = js_resp.text().await.unwrap();
     assert!(js_body.contains("traceparent"));
     assert!(js_body.contains("MutationObserver"));
+    assert!(js_body.contains(".closest("));
+
+    // CORS preflight on /api/bridge/events allows loopback origins and rejects external origins.
+    let preflight_ok = client
+        .request(
+            reqwest::Method::OPTIONS,
+            format!("{base}/api/bridge/events"),
+        )
+        .header("Origin", "http://127.0.0.1:18080")
+        .header("Access-Control-Request-Method", "POST")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(preflight_ok.status(), StatusCode::NO_CONTENT);
+    assert_eq!(
+        preflight_ok
+            .headers()
+            .get("access-control-allow-origin")
+            .and_then(|v| v.to_str().ok()),
+        Some("http://127.0.0.1:18080")
+    );
+
+    let preflight_bad = client
+        .request(
+            reqwest::Method::OPTIONS,
+            format!("{base}/api/bridge/events"),
+        )
+        .header("Origin", "https://evil.example")
+        .header("Access-Control-Request-Method", "POST")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(preflight_bad.status(), StatusCode::FORBIDDEN);
+    assert!(preflight_bad.headers().get("access-control-allow-origin").is_none());
 
     // Start an active capture so capture_id auto-resolves when omitted.
     let cap_resp: Value = client
@@ -825,6 +859,7 @@ async fn bridge_js_post_events_redaction_auth_and_list_fe_origins_work() {
             "{base}/api/bridge/events?token={}",
             daemon.info.token
         ))
+        .header("Origin", "http://localhost:5173")
         .json(&json!({
             "trace_id": "abcdef0123456789abcdef0123456789",
             "page": "https://user:pw@app.local:3000/checkout?token=secret123",
@@ -838,6 +873,13 @@ async fn bridge_js_post_events_redaction_auth_and_list_fe_origins_work() {
         .await
         .unwrap();
     assert_eq!(post_resp.status(), StatusCode::CREATED);
+    assert_eq!(
+        post_resp
+            .headers()
+            .get("access-control-allow-origin")
+            .and_then(|v| v.to_str().ok()),
+        Some("http://localhost:5173")
+    );
     let created: Value = post_resp.json().await.unwrap();
     assert!(!created["id"].as_str().unwrap().is_empty());
     assert_eq!(created["capture_id"], cap_id);

@@ -4,8 +4,11 @@ use crate::daemon::ApiState;
 use crate::workspace::random_hex;
 use axum::Json;
 use axum::extract::{Query, State};
-use axum::http::header::CONTENT_TYPE;
-use axum::http::{HeaderValue, StatusCode};
+use axum::http::header::{
+    ACCESS_CONTROL_ALLOW_HEADERS, ACCESS_CONTROL_ALLOW_METHODS, ACCESS_CONTROL_ALLOW_ORIGIN,
+    ACCESS_CONTROL_MAX_AGE, CONTENT_TYPE, ORIGIN, VARY,
+};
+use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use chrono::Utc;
 use serde::Deserialize;
@@ -148,7 +151,7 @@ function emitOrigin(action,target){
     }
   },40);
 }
-document.addEventListener("click",function(e){emitOrigin("click",e.target);},true);
+document.addEventListener("click",function(e){var t=(e.target&&e.target.closest)?(e.target.closest("button,a,[role='button'],input,form")||e.target):e.target;emitOrigin("click",t);},true);
 document.addEventListener("submit",function(e){emitOrigin("submit",e.target);},true);
 window.addEventListener("popstate",function(){emitOrigin("popstate",document.body);});
 })();
@@ -185,18 +188,46 @@ pub(crate) async fn handle_bridge_js() -> Response {
     resp
 }
 
+/// Handles CORS preflight (`OPTIONS /api/bridge/events`) for loopback frontend origins.
+pub(crate) async fn handle_options_bridge_event(headers: HeaderMap) -> Response {
+    let Some(origin) = extract_loopback_origin(&headers) else {
+        return StatusCode::FORBIDDEN.into_response();
+    };
+    let mut resp = StatusCode::NO_CONTENT.into_response();
+    if let Ok(origin_val) = HeaderValue::from_str(origin) {
+        let h = resp.headers_mut();
+        h.insert(ACCESS_CONTROL_ALLOW_ORIGIN, origin_val);
+        h.insert(
+            ACCESS_CONTROL_ALLOW_METHODS,
+            HeaderValue::from_static("POST, OPTIONS"),
+        );
+        h.insert(
+            ACCESS_CONTROL_ALLOW_HEADERS,
+            HeaderValue::from_static("content-type, authorization, x-vein-token"),
+        );
+        h.insert(ACCESS_CONTROL_MAX_AGE, HeaderValue::from_static("600"));
+        h.insert(VARY, HeaderValue::from_static("Origin"));
+    }
+    resp
+}
+
 /// Ingests a frontend origin event (`POST /api/bridge/events`), redacts it, and persists to SQLite.
 pub(crate) async fn handle_post_bridge_event(
     State(state): State<ApiState>,
+    headers: HeaderMap,
     Json(payload): Json<BridgeEventPayload>,
 ) -> Response {
     let trace_id = payload.trace_id.trim();
     if trace_id.is_empty() {
-        return bad_request("trace_id must not be empty");
+        let mut resp = bad_request("trace_id must not be empty");
+        apply_bridge_cors(&headers, &mut resp);
+        return resp;
     }
     let action = payload.action.trim();
     if action.is_empty() {
-        return bad_request("action must not be empty");
+        let mut resp = bad_request("action must not be empty");
+        apply_bridge_cors(&headers, &mut resp);
+        return resp;
     }
 
     let id = payload
@@ -244,14 +275,16 @@ pub(crate) async fn handle_post_bridge_event(
     let store = Arc::clone(&state.store);
     let res = tokio::task::spawn_blocking(move || store.insert_fe_origin(&to_store)).await;
 
-    match res {
+    let mut resp = match res {
         Ok(Ok(())) => (StatusCode::CREATED, Json(redacted)).into_response(),
         Ok(Err(_)) | Err(_) => (
             StatusCode::INTERNAL_SERVER_ERROR,
             Json(json!({ "error": "internal server error" })),
         )
             .into_response(),
-    }
+    };
+    apply_bridge_cors(&headers, &mut resp);
+    resp
 }
 
 /// Lists persisted frontend origin events (`GET /api/fe-origins`).
@@ -291,4 +324,47 @@ pub(crate) async fn handle_list_fe_origins(
 
 fn bad_request(msg: &str) -> Response {
     (StatusCode::BAD_REQUEST, Json(json!({ "error": msg }))).into_response()
+}
+
+fn is_loopback_origin(origin: &str) -> bool {
+    let Some(authority) = origin.strip_prefix("http://") else {
+        return false;
+    };
+    if authority.is_empty()
+        || authority.contains(['/', '?', '#', '@', '\\'])
+        || authority.bytes().any(|b| b.is_ascii_whitespace())
+    {
+        return false;
+    }
+    if let Some(rest) = authority.strip_prefix("[::1]") {
+        return rest.is_empty()
+            || rest.strip_prefix(':').is_some_and(is_valid_port);
+    }
+    match authority.split_once(':') {
+        Some((host, port)) => (host == "127.0.0.1" || host == "localhost") && is_valid_port(port),
+        None => authority == "127.0.0.1" || authority == "localhost",
+    }
+}
+
+fn is_valid_port(port: &str) -> bool {
+    !port.is_empty() && port.bytes().all(|b| b.is_ascii_digit()) && port.parse::<u16>().is_ok()
+}
+
+fn extract_loopback_origin(headers: &HeaderMap) -> Option<&str> {
+    headers
+        .get(ORIGIN)
+        .and_then(|v| v.to_str().ok())
+        .map(str::trim)
+        .filter(|o| is_loopback_origin(o))
+}
+
+fn apply_bridge_cors(headers: &HeaderMap, resp: &mut Response) {
+    let Some(origin) = extract_loopback_origin(headers) else {
+        return;
+    };
+    if let Ok(origin_val) = HeaderValue::from_str(origin) {
+        let h = resp.headers_mut();
+        h.insert(ACCESS_CONTROL_ALLOW_ORIGIN, origin_val);
+        h.insert(VARY, HeaderValue::from_static("Origin"));
+    }
 }
