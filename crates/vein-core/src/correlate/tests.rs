@@ -473,6 +473,44 @@ fn five_ms_clock_skew_is_tolerated_while_six_ms_is_background() {
 }
 
 #[test]
+fn five_ms_end_clock_skew_is_tolerated_while_six_ms_and_post_end_start_are_background() {
+    let req = mk_http("r1", "POST", "/api/profile", "/api/profile", (1_000, 1_050), None);
+    let q_end_within =
+        QueryBuilder::new("q-end-5ms", "c1", "update users set name = ?", "fp-u", (1_010, 1_055))
+            .build();
+    let q_end_outside =
+        QueryBuilder::new("q-end-6ms", "c2", "update users set name = ?", "fp-u", (1_010, 1_056))
+            .build();
+    let q_started_after = QueryBuilder::new(
+        "q-post-end",
+        "c3",
+        "update users set name = ?",
+        "fp-u",
+        (1_051, 1_054),
+    )
+    .build();
+
+    let out = correlate(
+        &[req],
+        &[q_end_within, q_end_outside, q_started_after],
+        &[],
+        &CorrelationConfig::default(),
+    );
+    let by_id: BTreeMap<&str, &QueryEvent> = out
+        .window
+        .queries
+        .iter()
+        .map(|q| (q.id.as_str(), q))
+        .collect();
+    assert_eq!(by_id["q-end-5ms"].attribution, Attribution::Likely);
+    assert_eq!(by_id["q-end-5ms"].request_id.as_deref(), Some("r1"));
+    assert_eq!(by_id["q-end-6ms"].attribution, Attribution::Background);
+    assert_eq!(by_id["q-end-6ms"].request_id, None);
+    assert_eq!(by_id["q-post-end"].attribution, Attribution::Background);
+    assert_eq!(by_id["q-post-end"].request_id, None);
+}
+
+#[test]
 fn long_streaming_request_does_not_outrank_tight_short_request() {
     let streaming = mk_http(
         "r-stream",

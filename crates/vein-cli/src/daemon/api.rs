@@ -109,8 +109,9 @@ async fn auth_middleware(
         return with_csp(unauthorized_response(accepts_html));
     }
 
+    let is_bridge_route = matches!(request.uri().path(), "/bridge.js" | "/api/bridge/events");
     let mut response = next.run(request).await;
-    if came_from_query {
+    if came_from_query && !is_bridge_route {
         let cookie_val = format!(
             "{cookie_name}={}; HttpOnly; SameSite=Strict; Path=/",
             state.info.token

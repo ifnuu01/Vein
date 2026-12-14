@@ -157,7 +157,12 @@ pub(super) fn attribute_query(
     let burst_surviving: Vec<&HttpEvent> = covering
         .iter()
         .copied()
-        .filter(|req| req.end_ts_ms.max(req.start_ts_ms) >= burst_end)
+        .filter(|req| {
+            req.end_ts_ms
+                .max(req.start_ts_ms)
+                .saturating_add(config.clock_skew_tolerance_ms)
+                >= burst_end
+        })
         .collect();
 
     let (scoring_span, pool) = if burst_surviving.is_empty() {
@@ -386,7 +391,8 @@ fn extract_w3c_trace_id(tp: &str) -> Option<&str> {
 fn request_covers_span(req: &HttpEvent, span_start: i64, span_end: i64, skew_ms: i64) -> bool {
     let effective_start = req.start_ts_ms.saturating_sub(skew_ms);
     let req_end = req.end_ts_ms.max(req.start_ts_ms);
-    span_start >= effective_start && span_end <= req_end
+    let effective_end = req_end.saturating_add(skew_ms);
+    span_start >= effective_start && span_start <= req_end && span_end <= effective_end
 }
 
 fn rank_candidates(
@@ -419,11 +425,12 @@ fn score_candidate(req: &HttpEvent, span: (i64, i64), skew_ms: i64) -> Candidate
     let (span_start, span_end) = span;
     let span_end = span_end.max(span_start);
     let req_effective_start = req.start_ts_ms.saturating_sub(skew_ms);
-    let req_end = req.end_ts_ms.max(req.start_ts_ms);
+    let req_base_end = req.end_ts_ms.max(req.start_ts_ms);
+    let req_end = req_base_end.saturating_add(skew_ms);
 
     let overlap_ms = compute_overlap_ms(span_start, span_end, req_effective_start, req_end);
     let span_len = u64::try_from(span_end.saturating_sub(span_start).max(1)).unwrap_or(1);
-    let req_len = u64::try_from(req_end.saturating_sub(req.start_ts_ms).max(1)).unwrap_or(1);
+    let req_len = u64::try_from(req_base_end.saturating_sub(req.start_ts_ms).max(1)).unwrap_or(1);
 
     let share_bps = u32::try_from(
         overlap_ms

@@ -790,6 +790,7 @@ async fn bridge_js_post_events_redaction_auth_and_list_fe_origins_work() {
         .await
         .unwrap();
     assert_eq!(js_resp.status(), StatusCode::OK);
+    assert!(js_resp.headers().get("set-cookie").is_none());
     let ct = js_resp
         .headers()
         .get("content-type")
@@ -873,6 +874,7 @@ async fn bridge_js_post_events_redaction_auth_and_list_fe_origins_work() {
         .await
         .unwrap();
     assert_eq!(post_resp.status(), StatusCode::CREATED);
+    assert!(post_resp.headers().get("set-cookie").is_none());
     assert_eq!(
         post_resp
             .headers()
