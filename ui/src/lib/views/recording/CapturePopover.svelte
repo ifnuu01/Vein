@@ -35,7 +35,7 @@
     if (busy || props.activeCapture) return;
     const trimmed = label.trim();
     if (!trimmed) {
-      error = 'Masukkan nama capture terlebih dahulu.';
+      error = 'Enter a capture name first.';
       inputEl?.focus();
       return;
     }
@@ -46,7 +46,7 @@
       label = '';
       props.onStarted(res.capture.id, res.capture.label);
     } catch (err: unknown) {
-      error = err instanceof Error ? err.message : 'Gagal memulai capture.';
+      error = err instanceof Error ? err.message : 'Failed to start capture.';
     } finally {
       busy = false;
     }
@@ -94,7 +94,7 @@
             aria-hidden="true"
           ></span>
           <span class="text-[11px] font-medium" style="color: var(--muted-foreground);">
-            Sedang merekam
+            Recording
           </span>
         </div>
 
@@ -113,7 +113,7 @@
           style="background-color: var(--vein-primary);"
         >
           <Radio class="h-3.5 w-3.5" />
-          <span>Buka rekaman</span>
+          <span>Open recording</span>
         </button>
       </div>
     {:else}
@@ -130,15 +130,15 @@
             class="block text-[11px] font-medium"
             style="color: var(--muted-foreground);"
           >
-            Rekam traffic langsung
+            Record live traffic
           </label>
           <input
             id="capture-label-input"
             bind:this={inputEl}
             type="text"
             bind:value={label}
-            aria-label="Nama capture"
-            placeholder="Nama capture (mis. checkout)"
+            aria-label="Capture name"
+            placeholder="Capture name (e.g. checkout)"
             maxlength={80}
             oninput={() => {
               if (error) error = null;
@@ -161,7 +161,7 @@
           style="background-color: var(--vein-primary);"
         >
           <Radio class="h-3.5 w-3.5" />
-          <span>{busy ? 'Memulai…' : 'Mulai rekam'}</span>
+          <span>{busy ? 'Starting…' : 'Start recording'}</span>
         </button>
       </form>
     {/if}
@@ -174,7 +174,7 @@
         style="color: var(--muted-foreground);"
       >
         <Settings2 class="h-3 w-3" />
-        <span>Setup proxy</span>
+        <span>Proxy setup</span>
       </button>
     </div>
   </div>

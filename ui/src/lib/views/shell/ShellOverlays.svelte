@@ -124,7 +124,7 @@
     style="background-color: var(--card); border-color: var(--border); color: var(--muted-foreground);"
   >
     <Monitor class="h-3.5 w-3.5 shrink-0" style="color: var(--vein-high);" />
-    <span class="truncate">Buka di layar lebih lebar untuk kanvas</span>
+    <span class="truncate">Open on a wider screen for canvas views</span>
   </div>
 {/if}
 

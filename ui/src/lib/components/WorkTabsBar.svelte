@@ -112,7 +112,7 @@
   {#if canScrollLeft}
     <button
       type="button"
-      aria-label="Geser tab ke kiri"
+      aria-label="Scroll tabs left"
       onclick={() => scrollByDelta(-180)}
       class="inline-flex h-6 w-5 shrink-0 items-center justify-center rounded-md transition-colors hover:bg-[var(--accent)]"
       style="color: var(--muted-foreground);"
@@ -227,7 +227,7 @@
   {#if canScrollRight}
     <button
       type="button"
-      aria-label="Geser tab ke kanan"
+      aria-label="Scroll tabs right"
       onclick={() => scrollByDelta(180)}
       class="inline-flex h-6 w-5 shrink-0 items-center justify-center rounded-md transition-colors hover:bg-[var(--accent)]"
       style="color: var(--muted-foreground);"
@@ -246,8 +246,8 @@
           data-testid="tabs-overflow-button"
           aria-haspopup="menu"
           aria-expanded={switcherOpen}
-          aria-label="Semua tab terbuka ({totalOpenTabs})"
-          title="Daftar tab terbuka ({totalOpenTabs})"
+          aria-label="All open tabs ({totalOpenTabs})"
+          title="Open tabs ({totalOpenTabs})"
           onclick={() => (switcherOpen = !switcherOpen)}
           class="inline-flex h-7 items-center gap-1 rounded-md px-1.5 text-[11px] font-medium transition-colors hover:bg-[var(--accent)]"
           style="background-color: {switcherOpen
@@ -263,7 +263,7 @@
           <div
             role="menu"
             tabindex="-1"
-            aria-label="Tab terbuka"
+            aria-label="Open tabs"
             onwheel={(e) => e.stopPropagation()}
             onpointerdown={(e) => e.stopPropagation()}
             class="overscroll-contain absolute top-full right-0 z-50 mt-1.5 flex max-h-72 w-72 flex-col rounded-[10px] border p-1 shadow-xl"
@@ -307,7 +307,7 @@
                     </button>
                     <button
                       type="button"
-                      aria-label="Tutup {t.endpoint}"
+                      aria-label="Close {t.endpoint}"
                       onclick={() => nav.closeTrace(t.key)}
                       class="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded hover:bg-[var(--card)]"
                       style="color: var(--muted-foreground);"
@@ -351,7 +351,7 @@
                     {#if !f.recording}
                       <button
                         type="button"
-                        aria-label="Tutup {f.title}"
+                        aria-label="Close {f.title}"
                         onclick={() => nav.closeFlow(f.key)}
                         class="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded hover:bg-[var(--card)]"
                         style="color: var(--muted-foreground);"
@@ -372,7 +372,7 @@
                 class="w-full rounded-md px-2 py-1.5 text-left text-[11px] font-medium transition-colors hover:bg-[var(--accent)]"
                 style="color: var(--muted-foreground);"
               >
-                Tutup semua tab
+                Close all tabs
               </button>
             </div>
           </div>

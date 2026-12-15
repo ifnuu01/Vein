@@ -309,7 +309,7 @@
         <button
           type="button"
           aria-label="Prev"
-          title={disabled ? 'Selesaikan rekaman dulu' : 'Prev'}
+          title={disabled ? 'Finish recording first' : 'Prev'}
           disabled={disabled || !hasFrames || (activeIndex !== null && activeIndex <= 0)}
           onclick={handlePrev}
           class="flex h-6 w-6 items-center justify-center rounded transition-colors hover:bg-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent"
@@ -321,7 +321,7 @@
         <button
           type="button"
           aria-label={isPlaying ? 'Pause' : 'Play'}
-          title={disabled ? 'Selesaikan rekaman dulu' : isPlaying ? 'Pause' : 'Play'}
+          title={disabled ? 'Finish recording first' : isPlaying ? 'Pause' : 'Play'}
           disabled={disabled || !hasFrames}
           onclick={handlePlayPause}
           class="flex h-6 items-center gap-1 rounded px-2 text-[11px] font-medium transition-colors hover:bg-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent"
@@ -342,7 +342,7 @@
         <button
           type="button"
           aria-label="Next"
-          title={disabled ? 'Selesaikan rekaman dulu' : 'Next'}
+          title={disabled ? 'Finish recording first' : 'Next'}
           disabled={disabled || !hasFrames || (activeIndex !== null && activeIndex >= frames.length - 1)}
           onclick={handleNext}
           class="flex h-6 w-6 items-center justify-center rounded transition-colors hover:bg-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent"
@@ -366,7 +366,7 @@
         <button
           type="button"
           aria-label="Stop"
-          title={disabled ? 'Selesaikan rekaman dulu' : 'Stop'}
+          title={disabled ? 'Finish recording first' : 'Stop'}
           disabled={disabled}
           onclick={stop}
           class="flex h-6 w-6 items-center justify-center rounded transition-colors hover:bg-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent"
@@ -421,7 +421,7 @@
   <div class="overscroll-contain max-h-52 space-y-2 overflow-x-auto overflow-y-auto p-3.5 text-xs">
     {#if !model || model.lanes.length === 0}
       <div class="py-2 text-center text-xs" style="color: var(--muted-foreground);">
-        Tidak ada query SQL pada tampilan ini.
+        No SQL queries in this view.
       </div>
     {:else}
       {#each model.lanes as lane (lane.connectionId)}

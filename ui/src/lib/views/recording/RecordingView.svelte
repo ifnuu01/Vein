@@ -201,7 +201,7 @@
       props.nav.finishRecording(captureId, res.flow_id);
       await props.onCapturesChanged();
     } catch (err: unknown) {
-      stopError = err instanceof Error ? err.message : 'Gagal menghentikan rekaman.';
+      stopError = err instanceof Error ? err.message : 'Failed to stop recording.';
     } finally {
       stopping = false;
     }
@@ -229,7 +229,7 @@
           </span>
         </div>
         <p class="text-xs" style="color: var(--muted-foreground);">
-          Capture ini tersimpan, tapi tidak ada request yang terekam, jadi flow tidak dibuat.
+          No requests captured in this recording, so no flow was created.
         </p>
       </div>
     </div>
@@ -266,7 +266,7 @@
         class="code-font num-tabular"
         style="color: var(--muted-foreground);"
       >
-        {unattributed} SQL belum terhubung
+        {unattributed} unattributed SQL
       </span>
 
       {#if recordingState.needsResync}
@@ -275,7 +275,7 @@
           style="color: var(--vein-high);"
         >
           <WifiOff class="h-3 w-3 shrink-0" />
-          <span>koneksi terputus, menyinkronkan…</span>
+          <span>Connection lost, syncing…</span>
         </span>
       {/if}
 
@@ -315,7 +315,7 @@
         <button
           type="button"
           disabled
-          title="Selesaikan rekaman dulu"
+          title="Finish recording first"
           class="inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium whitespace-nowrap"
           style="color: var(--muted-foreground);"
         >
@@ -326,7 +326,7 @@
         <button
           type="button"
           disabled
-          title="Selesaikan rekaman dulu"
+          title="Finish recording first"
           class="inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium whitespace-nowrap"
           style="color: var(--muted-foreground);"
         >
@@ -337,7 +337,7 @@
         <button
           type="button"
           disabled
-          title="Selesaikan rekaman dulu"
+          title="Finish recording first"
           class="inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium whitespace-nowrap"
           style="color: var(--muted-foreground);"
         >
@@ -348,7 +348,7 @@
         <button
           type="button"
           disabled
-          title="Selesaikan rekaman dulu"
+          title="Finish recording first"
           class="inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium whitespace-nowrap"
           style="color: var(--muted-foreground);"
         >

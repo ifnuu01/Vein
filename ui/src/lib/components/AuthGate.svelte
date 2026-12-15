@@ -77,10 +77,10 @@
       </svg>
       <div>
         <h1 id="vein-auth-title" class="text-base font-semibold tracking-tight">
-          Otentikasi UI Lokal Diperlukan
+          Local UI Authentication Required
         </h1>
         <p class="text-xs" style="color: var(--muted-foreground);">
-          Sesi UI terlindungi cookie workspace. Buka URL bertoken atau tempel token dari CLI.
+          UI session is protected by a workspace cookie. Open a tokenized URL or paste a token from the CLI.
         </p>
       </div>
     </div>
@@ -101,7 +101,7 @@
       >
         {#if copied}
           <Check class="h-3.5 w-3.5" style="color: var(--vein-ok);" />
-          <span>Disalin</span>
+          <span>Copied</span>
         {:else}
           <Copy class="h-3.5 w-3.5" style="color: var(--muted-foreground);" />
           <span>Copy</span>
@@ -111,7 +111,7 @@
 
     <form onsubmit={handleSubmit} class="space-y-3">
       <label class="block text-xs font-medium" for="vein-token-input">
-        Token atau URL UI dari <span class="code-font">vein status</span>
+        Token or UI URL from <span class="code-font">vein status</span>
       </label>
       <div class="flex gap-2">
         <div
@@ -124,7 +124,7 @@
             type="password"
             autocomplete="off"
             spellcheck="false"
-            placeholder="Tempel token atau ?token=..."
+            placeholder="Paste token or ?token=..."
             bind:value={tokenInput}
             class="borderless-input code-font h-8 w-full bg-transparent text-xs"
             style="color: var(--foreground);"
@@ -136,7 +136,7 @@
           class="inline-flex h-8 shrink-0 items-center rounded-lg px-3.5 text-xs font-medium text-white transition-opacity"
           style="background-color: var(--vein-primary);"
         >
-          {submitting ? 'Memeriksa...' : 'Masuk'}
+          {submitting ? 'Verifying...' : 'Sign in'}
         </button>
       </div>
       {#if errorMessage}

@@ -68,7 +68,7 @@
         class="code-font num-tabular shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium"
         style="background-color: var(--accent); color: var(--muted-foreground);"
       >
-        {step.lanes.length} paralel
+        {step.lanes.length} parallel
       </span>
     {/if}
   </div>

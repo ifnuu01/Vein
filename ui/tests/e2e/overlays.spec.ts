@@ -50,7 +50,7 @@ test('a capture started elsewhere shows up live over the WebSocket', async ({ ap
 
 test('below 1024px the app is in reading mode and says so without covering the HUD', async ({ app }) => {
   await app.setViewportSize({ width: 900, height: 800 });
-  await expect(app.getByTestId('reading-mode-banner')).toContainText('layar lebih lebar');
+  await expect(app.getByTestId('reading-mode-banner')).toContainText('wider screen');
   // The tab may be hidden in reading mode; either way the canvas must not render.
   await app.getByRole('button', { name: /App Map/ }).click({ timeout: 2_000 }).catch(() => undefined);
   await expect(app.getByTestId('map-view')).toBeHidden();

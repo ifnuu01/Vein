@@ -53,7 +53,7 @@
   async function commitRename(cap: Capture): Promise<void> {
     const trimmed = renameDraft.trim();
     if (trimmed.length < 1 || trimmed.length > 80) {
-      renameError = 'Label harus 1–80 karakter.';
+      renameError = 'Label must be 1–80 characters.';
       return;
     }
     if (trimmed === cap.label) {
@@ -68,7 +68,7 @@
       editingId = null;
       await onCapturesChanged();
     } catch (err: unknown) {
-      renameError = err instanceof Error ? err.message : 'Gagal mengganti nama capture.';
+      renameError = err instanceof Error ? err.message : 'Failed to rename capture.';
     } finally {
       renameSubmitting = false;
     }
@@ -83,10 +83,10 @@
     } catch (err: unknown) {
       localError =
         err instanceof ApiError && err.code === 'conflict'
-          ? 'Unpin first: lepaskan pin sebelum menghapus capture ini.'
+          ? 'Unpin first: unpin this capture before deleting it.'
           : err instanceof Error
             ? err.message
-            : 'Gagal mengubah status pin.';
+            : 'Failed to update pin status.';
     } finally {
       pinningId = null;
     }
@@ -116,7 +116,7 @@
       <span>{shownError}</span>
       <button
         type="button"
-        aria-label="Tutup pesan error"
+        aria-label="Dismiss error"
         onclick={() => {
           localError = null;
           onClearError();
@@ -167,7 +167,7 @@
                 }
               }}
               class="text-xs font-semibold cursor-text truncate"
-              title="Double-click untuk rename"
+              title="Double-click to rename"
             >
               {cap.label}
             </span>

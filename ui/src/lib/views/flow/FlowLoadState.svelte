@@ -17,7 +17,7 @@
       class="rounded-xl border px-4 py-3 text-xs"
       style="background-color: var(--card); border-color: var(--border); color: var(--muted-foreground);"
     >
-      Memuat Feature Flow&hellip;
+      Loading Feature Flow&hellip;
     </div>
   </div>
 {:else if loadError}
@@ -28,7 +28,7 @@
     >
       <div class="mb-2 flex items-center gap-2">
         <ShieldAlert class="h-4 w-4" style="color: var(--vein-critical);" />
-        <h2 class="text-sm font-semibold">Gagal Memuat Feature Flow</h2>
+        <h2 class="text-sm font-semibold">Failed to Load Feature Flow</h2>
       </div>
       <p class="mb-4 text-xs" style="color: var(--muted-foreground);">{loadError}</p>
       {#if canRetry}
@@ -39,7 +39,7 @@
           style="background-color: var(--vein-primary);"
         >
           <RefreshCw class="h-3.5 w-3.5" />
-          <span>Coba Lagi</span>
+          <span>Retry</span>
         </button>
       {/if}
     </div>

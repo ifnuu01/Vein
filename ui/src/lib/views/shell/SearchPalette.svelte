@@ -36,7 +36,7 @@
     try {
       mapData = await apiClient.getMap(scopeCaptureId(scope));
     } catch (err: unknown) {
-      error = err instanceof Error ? err.message : 'Gagal memuat peta workspace.';
+      error = err instanceof Error ? err.message : 'Failed to load workspace map.';
     } finally {
       loading = false;
     }
@@ -159,7 +159,7 @@
     role="dialog"
     tabindex="-1"
     aria-modal="true"
-    aria-label="Pencarian cepat"
+    aria-label="Quick search"
     onpointerdown={(e) => e.stopPropagation()}
     onwheel={(e) => e.stopPropagation()}
   >
@@ -174,8 +174,8 @@
         type="text"
         bind:value={query}
         onkeydown={handleKeyDown}
-        placeholder="Cari endpoint, tabel, atau finding..."
-        aria-label="Cari endpoint, tabel, atau finding"
+        placeholder="Search endpoints, tables, or findings..."
+        aria-label="Search endpoints, tables, or findings"
         class="borderless-input h-7 flex-1 bg-transparent text-xs"
         style="color: var(--foreground); caret-color: var(--vein-primary);"
       />
@@ -185,7 +185,7 @@
     <div
       class="overscroll-contain max-h-80 space-y-0.5 overflow-y-auto p-1.5"
       role="listbox"
-      aria-label="Hasil pencarian"
+      aria-label="Search results"
     >
       {#if loading}
         <div class="space-y-1.5 p-3">
@@ -203,12 +203,12 @@
             style="border-color: var(--border); color: var(--foreground);"
           >
             <RefreshCw class="h-3 w-3" />
-            <span>Coba Lagi</span>
+            <span>Retry</span>
           </button>
         </div>
       {:else if filteredItems.length === 0}
         <div class="p-4 text-center text-xs" style="color: var(--muted-foreground);">
-          Tidak ada hasil yang cocok.
+          No matching results.
         </div>
       {:else}
         {#each filteredItems as item, idx (item.id)}

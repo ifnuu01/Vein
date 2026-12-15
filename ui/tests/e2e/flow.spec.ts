@@ -55,7 +55,7 @@ test('a saved flow opens from + with read-only step labels, parallel lanes and F
   await expect(steps.first().getByRole('textbox')).toHaveCount(0);
   const origins = view.getByRole('button', { name: 'FE Origins' });
   await expect(origins).toBeEnabled();
-  await expect(origins).toHaveAttribute('title', /Tampilkan asal interaksi FE \(Vein Bridge\)/);
+  await expect(origins).toHaveAttribute('title', /Show FE interaction origins \(Vein Bridge\)/);
 });
 
 test('toggling FE Origins fetches /api/fe-origins, renders upstream node without XSS and inspects details', async ({
@@ -130,7 +130,7 @@ test('renaming the flow, a canvas text and a dragged step survive a reload (AC#4
   let view = await openFromMenu(app, 'e2e layout');
 
   await view.getByTestId('flow-title').dblclick();
-  const titleBox = view.getByRole('textbox', { name: 'Judul flow' });
+  const titleBox = view.getByRole('textbox', { name: 'Flow title' });
   await titleBox.fill('Checkout "kutip" <b>x</b>');
   await titleBox.press('Enter');
   await expect(app.getByTestId('flow-tab').filter({ hasText: 'Checkout "kutip" <b>x</b>' })).toBeVisible();
@@ -235,18 +235,18 @@ test('a manual flow without a capture: pick routes, add and remove steps, surviv
   app
 }) => {
   await app.getByTestId('flow-menu-button').click();
-  await app.getByRole('menuitem', { name: 'Flow manual baru' }).click();
+  await app.getByRole('menuitem', { name: 'New manual flow' }).click();
   const view = app.getByTestId('flow-view');
   await view.getByTestId('flow-title').dblclick();
-  await view.getByRole('textbox', { name: 'Judul flow' }).fill('e2e manual');
-  await view.getByRole('textbox', { name: 'Judul flow' }).press('Enter');
+  await view.getByRole('textbox', { name: 'Flow title' }).fill('e2e manual');
+  await view.getByRole('textbox', { name: 'Flow title' }).press('Enter');
 
   for (const endpoint of ['POST /api/orders', 'GET /api/products']) {
-    await view.getByRole('button', { name: 'Tambah langkah' }).click();
+    await view.getByRole('button', { name: 'Add step' }).click();
     await app.getByRole('option', { name: endpoint }).click();
   }
   await expect(view.getByTestId('flow-step')).toHaveCount(2);
-  await view.getByTestId('flow-step').first().getByRole('button', { name: 'Hapus langkah' }).click();
+  await view.getByTestId('flow-step').first().getByRole('button', { name: 'Remove step' }).click();
   await expect(view.getByTestId('flow-step')).toHaveCount(1);
 
   const reopened = await reloadAndReopen(app, 'e2e manual');
@@ -268,7 +268,7 @@ test('a flow whose capture was deleted says the capture data expired (AC#4)', as
   });
   await api(request, 'DELETE', `/api/captures/${capId}`);
   const view = await openFromMenu(app, 'e2e expired');
-  await expect(view).toContainText('data capture sudah kedaluwarsa');
+  await expect(view).toContainText('Capture data has expired');
 });
 
 test('capture cards show request and finding counts from the API (AC#2)', async ({ app }) => {
@@ -304,7 +304,7 @@ test('Feature Flow populates Database Activity and Findings columns per step (V2
   await expect(dbNodes).toHaveCount(5);
 
   await app.getByTestId('flow-menu-button').click();
-  await app.getByRole('menuitem', { name: 'Flow manual baru' }).click();
+  await app.getByRole('menuitem', { name: 'New manual flow' }).click();
   await expect(view).toContainText('Manual flow');
   await expect(view.getByTestId('flow-db-node')).toHaveCount(0);
   await expect(view.getByTestId('flow-finding-node')).toHaveCount(0);

@@ -3,6 +3,24 @@ import type { CanvasTextAnnotation, FeOrigin, Finding, FlowStep, RuleClass } fro
 import { formatEndpoint, severityRank } from '../../domain/severity';
 import { stepLanes } from '../../flow/steps';
 
+export interface FlowStepRequestView {
+  id: string;
+  path: string;
+  status: number;
+  durationMs: number;
+  queryCount: number;
+  dbTotalMs: number;
+}
+
+export interface FlowDbSqlPatternView {
+  fingerprint: string;
+  sql: string;
+  count: number;
+  totalMs: number;
+  table: string | null;
+  failed: boolean;
+}
+
 export interface FlowStepLaneView {
   method: string;
   normalized_route: string;
@@ -12,6 +30,7 @@ export interface FlowStepLaneView {
   avgDbMs?: number;
   findingCount: number;
   highestSeverity: RuleClass | null;
+  requests?: FlowStepRequestView[];
 }
 
 export interface FlowStepNodeData extends Record<string, unknown> {
@@ -31,6 +50,8 @@ export interface FlowStepNodeData extends Record<string, unknown> {
   interactive: boolean;
   /** Step Play: the step of the active frame. */
   playActive?: boolean;
+  expanded?: boolean;
+  detailsLoading?: boolean;
   onRemoveStep?: (order: number) => void;
 }
 
@@ -54,6 +75,9 @@ export interface FlowDbNodeData extends Record<string, unknown> {
   dimmed?: boolean;
   interactive: boolean;
   playActive?: boolean;
+  expanded?: boolean;
+  detailsLoading?: boolean;
+  sqlPatterns?: FlowDbSqlPatternView[];
 }
 
 export type FlowDbCanvasNode = Node<FlowDbNodeData, 'flowDb'>;
@@ -76,6 +100,7 @@ export interface FlowFindingNodeData extends Record<string, unknown> {
   dimmed?: boolean;
   interactive: boolean;
   playActive?: boolean;
+  expanded?: boolean;
 }
 
 export type FlowFindingCanvasNode = Node<FlowFindingNodeData, 'flowFinding'>;

@@ -210,7 +210,7 @@
       );
     } catch (err: unknown) {
       if (seq !== fetchSeq) return;
-      loadError = err instanceof Error ? err.message : 'Gagal memuat trace request.';
+      loadError = err instanceof Error ? err.message : 'Failed to load request trace.';
     } finally {
       if (seq === fetchSeq) loading = false;
     }
@@ -962,7 +962,7 @@
   <div
     id="canvas-subbar"
     role="region"
-    aria-label="Kontrol Trace"
+    aria-label="Trace controls"
     class="hud-overlay nowheel nopan overscroll-contain fixed left-1/2 z-20 flex max-w-[calc(100vw-24px)] -translate-x-1/2 flex-col items-center gap-2"
     style="top: var(--hud-top, 60px);"
     onwheel={stopCanvasEvent}
@@ -1000,7 +1000,7 @@
           {:else if loading}
             <span class="code-font" style="color: var(--muted-foreground);">Run –</span>
           {:else}
-            <span class="code-font" style="color: var(--muted-foreground);">Tidak ada run</span>
+            <span class="code-font" style="color: var(--muted-foreground);">No runs</span>
           {/if}
           <ChevronDown class="h-3.5 w-3.5 shrink-0" style="color: var(--muted-foreground);" />
         </button>
@@ -1008,7 +1008,7 @@
         {#if runMenuOpen && runs.length > 0}
           <div
             role="menu"
-            aria-label="Pilih run request"
+            aria-label="Select request run"
             class="overscroll-contain absolute top-full left-0 z-40 mt-1.5 max-h-72 min-w-[360px] overflow-y-auto rounded-[10px] border p-1 shadow-xl"
             style="background-color: var(--card); border-color: var(--border);"
           >
@@ -1078,7 +1078,7 @@
           </div>
         {:else if compareOutput}
           <span class="text-[11px]" style="color: var(--muted-foreground);">
-            Endpoint belum tercatat di pasangan ini
+            Endpoint not recorded in this pair
           </span>
         {/if}
 
@@ -1099,7 +1099,7 @@
               class="h-6 rounded px-2 text-[11px] font-medium transition-colors hover:bg-[var(--accent)]"
               style="color: var(--vein-primary);"
             >
-              Lihat {oppositeRun.capture.label}
+              View {oppositeRun.capture.label}
             </button>
           {/if}
           <button
@@ -1124,7 +1124,7 @@
         class="rounded-xl border px-4 py-3 text-xs"
         style="background-color: var(--card); border-color: var(--border); color: var(--muted-foreground);"
       >
-        Memuat trace {tab.endpoint}...
+        Loading trace {tab.endpoint}...
       </div>
     </div>
   {:else if loadError}
@@ -1135,7 +1135,7 @@
       >
         <div class="mb-2 flex items-center gap-2">
           <ShieldAlert class="h-4 w-4" style="color: var(--vein-critical);" />
-          <h2 class="text-sm font-semibold">Gagal Memuat Trace</h2>
+          <h2 class="text-sm font-semibold">Failed to Load Trace</h2>
         </div>
         <p class="mb-4 text-xs" style="color: var(--muted-foreground);">{loadError}</p>
         <button
@@ -1145,7 +1145,7 @@
           style="background-color: var(--vein-primary);"
         >
           <RefreshCw class="h-3.5 w-3.5" />
-          <span>Coba Lagi</span>
+          <span>Retry</span>
         </button>
       </div>
     </div>
@@ -1155,7 +1155,7 @@
         class="max-w-md rounded-xl border p-5 text-center text-xs"
         style="background-color: var(--card); border-color: var(--border);"
       >
-        <p class="font-medium">Belum ada request untuk {tab.endpoint} pada scope ini.</p>
+        <p class="font-medium">No requests for {tab.endpoint} in this scope yet.</p>
       </div>
     </div>
   {:else}
@@ -1210,7 +1210,7 @@
             class="inline-flex h-8 items-center gap-1.5 rounded-xl px-3 text-[12.5px] font-medium transition-colors hover:bg-[var(--accent)]"
             style:background-color={allTablesExpanded ? 'var(--accent)' : 'transparent'}
             style:color={allTablesExpanded ? 'var(--foreground)' : 'var(--muted-foreground)'}
-            title={allTablesExpanded ? 'Tutup semua detail pola SQL' : 'Buka semua detail pola SQL'}
+            title={allTablesExpanded ? 'Collapse all SQL pattern details' : 'Expand all SQL pattern details'}
           >
             {#if allTablesExpanded}
               <ChevronsDownUp class="h-4 w-4" />

@@ -156,7 +156,7 @@
           rows={1}
           spellcheck={false}
           aria-label="Canvas text editor"
-          placeholder="Ketik teks..."
+          placeholder="Type text..."
           style:font-size="{item.fontSize}px"
           style:font-weight={item.fontWeight}
           style:color={textColor}

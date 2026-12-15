@@ -119,8 +119,8 @@ test('Step Play on a Feature Flow walks its steps and lights the step and its SQ
 
 test('a manual flow has nothing to play: Step Play is disabled with a reason', async ({ app }) => {
   await app.getByTestId('flow-menu-button').click();
-  await app.getByRole('menuitem', { name: 'Flow manual baru' }).click();
+  await app.getByRole('menuitem', { name: 'New manual flow' }).click();
   const play = app.getByTestId('flow-view').getByRole('button', { name: 'Step Play', exact: true });
   await expect(play).toBeDisabled();
-  await expect(play).toHaveAttribute('title', /Butuh flow hasil rekaman/);
+  await expect(play).toHaveAttribute('title', /Requires a recorded flow/);
 });

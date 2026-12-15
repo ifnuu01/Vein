@@ -4,7 +4,7 @@
   import { apiClient } from '../../api/client';
   import type {
     CanvasTextAnnotation, CaptureListItem, EndpointMapNode,
-    FeOrigin, Finding, FlowCaptureStatus, FlowStep, WorkspaceMap
+    FeOrigin, Finding, FlowCaptureStatus, FlowStep, RequestListItem, UiRequestDetail, WorkspaceMap
   } from '../../api/types';
   import type { CanvasApi } from '../../canvas/CanvasControls.svelte';
   import FlowCanvas from '../../canvas/FlowCanvas.svelte';
@@ -28,6 +28,10 @@
     updateCanvasTextStyle, type FlowWindowHandlersContext
   } from './canvasTextController';
   import { initialFocusIdsForFlow, rowNodeIdsForStep } from './flowCamera';
+  import {
+    buildFlatRequestSteps, createEmptyDetailsMap, fetchCaptureFlatRequests,
+    fetchFlowRequestDetails, indexRequestsById, mergeRequestTraceIds
+  } from './flowDetails';
   import { createFeOriginsController, fetchFeOriginsWithTraces, type FeOriginsNotice } from './flowFeOrigins';
   import {
     buildFlowGraph, computeColumnLayout, matchFeOriginsToSteps,
@@ -82,6 +86,13 @@
 
   let collapseClean = $state(false);
   let viewMode = $state<'canvas' | 'timeline'>('canvas');
+  let groupingMode = $state<'grouped' | 'flat'>('grouped');
+  let groupingLoading = $state(false);
+  let flatRequests = $state<RequestListItem[]>([]);
+  let flatLoadedCaptureId = $state<string | null>(null);
+  let expandedDetails = $state(false);
+  let detailsLoading = $state(false);
+  let requestDetails = $state.raw<Map<string, UiRequestDetail>>(createEmptyDetailsMap());
   let showFeOrigins = $state(false);
   let feOrigins = $state<FeOrigin[]>([]);
   let feOriginsNotice = $state<FeOriginsNotice | null>(null);
@@ -115,34 +126,27 @@
   let playHop = $state<FlowPlayHop>(0);
   let followPlay = $state(true);
   let outlineOpen = $state(false);
-  const initialFocusIds = $derived(initialFocusIdsForFlow(steps, flowNodes));
+  const flatRequestsById = $derived(indexRequestsById(flatRequests));
+  const displaySteps = $derived(groupingMode === 'flat' && flatRequests.length > 0 ? buildFlatRequestSteps(flatRequests) : steps);
+  const initialFocusIds = $derived(initialFocusIdsForFlow(displaySteps, flowNodes));
 
-  const canPlay = $derived(
-    captureId !== null && captureStatus !== 'expired' && steps.some((s) => typeof s.start_ts_ms === 'number')
-  );
+  const canPlay = $derived(captureId !== null && captureStatus !== 'expired' && displaySteps.some((s) => typeof s.start_ts_ms === 'number'));
   const selectedText = $derived(selectedTextId ? (canvasTexts.find((t) => t.id === selectedTextId) ?? null) : null);
-  const feOriginMatches = $derived(
-    showFeOrigins ? matchFeOriginsToSteps(feOrigins, steps, requestTraceIds).byNodeId : undefined
-  );
+  const feOriginMatches = $derived(showFeOrigins ? matchFeOriginsToSteps(feOrigins, displaySteps, requestTraceIds).byNodeId : undefined);
   const activePlayHasFe = $derived(
-    Boolean(
-      playStepKey &&
-        showFeOrigins &&
-        matchFeOriginsToSteps(feOrigins, steps, requestTraceIds).byStepOrder.has(
-          Number(playStepKey.replace('step-', ''))
-        )
-    )
+    Boolean(playStepKey && showFeOrigins && matchFeOriginsToSteps(feOrigins, displaySteps, requestTraceIds).byStepOrder.has(Number(playStepKey.replace('step-', ''))))
   );
-  const selectedTarget = $derived(resolveFlowSelection(selectedNodeId, steps, feOriginMatches));
+  const selectedTarget = $derived(resolveFlowSelection(selectedNodeId, displaySteps, feOriginMatches));
 
   let fetchSeq = 0;
   let endpointsSeq = 0;
+  let detailsSeq = 0;
 
   const feOriginsCtrl = createFeOriginsController({
     getShow: () => showFeOrigins,
     setShow: (next) => (showFeOrigins = next),
     getCaptureId: () => captureId,
-    getSteps: () => steps,
+    getSteps: () => displaySteps,
     getTraceMap: () => requestTraceIds,
     setTraceMap: (next) => (requestTraceIds = next),
     setOrigins: (next) => (feOrigins = next),
@@ -162,39 +166,30 @@
     onError: (msg) => { saveError = msg; }
   });
 
+  function resetViewModes(): void {
+    tidyUndoSnapshot = null; selectedNodeId = null; selectedTextId = null; editingTextId = null; addTextMode = false;
+    groupingMode = 'grouped'; groupingLoading = false; flatRequests = []; flatLoadedCaptureId = null;
+    expandedDetails = false; detailsLoading = false; requestDetails = createEmptyDetailsMap();
+    feOriginsCtrl.reset();
+  }
+
   async function loadSavedFlow(flowId: string): Promise<void> {
     const seq = ++fetchSeq;
-    loadingFlowId = flowId;
-    loading = true;
-    loadError = null;
+    loadingFlowId = flowId; loading = true; loadError = null;
     try {
       const { flow, findings: loadedFindings, captureMap: loadedMap } = await fetchFlowBundle(flowId);
       if (seq !== fetchSeq) return;
-
-      currentFlowId = flow.id;
-      loadedFlowId = flow.id;
-      loadingFlowId = null;
-      title = flow.title;
-      captureId = flow.capture_id;
-      captureStatus = flow.capture_status;
-      steps = flow.steps;
-      findings = loadedFindings;
-      captureMap = loadedMap;
+      currentFlowId = flow.id; loadedFlowId = flow.id; loadingFlowId = null;
+      title = flow.title; captureId = flow.capture_id; captureStatus = flow.capture_status;
+      steps = flow.steps; findings = loadedFindings; captureMap = loadedMap;
       layoutNodes = flow.layout?.nodes ? upgradeLegacyColumnLayout(flow.layout.nodes) : {};
-      canvasTexts = flow.layout?.canvas_texts
-        ? normalizeCanvasTexts(flow.layout.canvas_texts)
-        : createDefaultHeaders();
-      tidyUndoSnapshot = null;
-      selectedNodeId = null;
-      selectedTextId = null;
-      editingTextId = null;
-      addTextMode = false;
-      feOriginsCtrl.reset();
+      canvasTexts = flow.layout?.canvas_texts ? normalizeCanvasTexts(flow.layout.canvas_texts) : createDefaultHeaders();
+      resetViewModes();
       layoutVersion += 1;
     } catch (err: unknown) {
       if (seq !== fetchSeq) return;
       loadingFlowId = null;
-      loadError = err instanceof Error ? err.message : 'Gagal memuat Feature Flow.';
+      loadError = err instanceof Error ? err.message : 'Failed to load Feature Flow.';
     } finally {
       if (seq === fetchSeq) loading = false;
     }
@@ -203,27 +198,15 @@
   $effect(() => {
     const incomingId = tab.flowId;
     if (incomingId !== null) {
-      if (incomingId !== loadedFlowId && incomingId !== loadingFlowId) {
-        void loadSavedFlow(incomingId);
-      }
+      if (incomingId !== loadedFlowId && incomingId !== loadingFlowId) void loadSavedFlow(incomingId);
       return;
     }
-
     if (!draftInitialized) {
-      draftInitialized = true;
-      currentFlowId = null;
-      loadedFlowId = null;
-      title = tab.title || 'Flow baru';
-      captureId = null;
-      captureStatus = 'none';
-      steps = [];
-      findings = [];
-      captureMap = null;
-      layoutNodes = {};
-      canvasTexts = createDefaultHeaders();
-      loading = false;
-      loadError = null;
-      feOriginsCtrl.reset();
+      draftInitialized = true; currentFlowId = null; loadedFlowId = null;
+      title = tab.title || 'New flow'; captureId = null; captureStatus = 'none';
+      steps = []; findings = []; captureMap = null; layoutNodes = {};
+      canvasTexts = createDefaultHeaders(); loading = false; loadError = null;
+      resetViewModes();
     }
   });
 
@@ -242,11 +225,13 @@
     const stepMs = playSpeed === 2 ? 900 : 1800;
     const hopDur = activePlayHasFe ? Math.round(stepMs * 0.33) : Math.round(stepMs * 0.46);
     const graph = buildFlowGraph({
-      steps, findings, captureMap, layoutNodes, collapseClean, selectedNodeId,
-      playStepKey, playHop, playPulseKey: `${playPulseSeq}`, playDurationMs: hopDur,
+      steps: displaySteps, findings, captureMap,
+      layoutNodes: groupingMode === 'flat' || expandedDetails ? {} : layoutNodes,
+      collapseClean, selectedNodeId, playStepKey, playHop, playPulseKey: `${playPulseSeq}`, playDurationMs: hopDur,
       isPlaying: playPlaying, isManual, interactive: !addTextMode,
       feOrigins: showFeOrigins ? feOrigins : [], requestTraceIds,
-      onRemoveStep: isManual ? removeManualStep : undefined
+      expandedDetails, detailsLoading, requestDetails, flatRequestsById,
+      onRemoveStep: isManual && groupingMode === 'grouped' ? removeManualStep : undefined
     });
     flowNodes = graph.nodes;
     flowEdges = graph.edges;
@@ -268,7 +253,7 @@
       availableEndpoints = map.endpoints;
     } catch (err: unknown) {
       if (seq !== endpointsSeq) return;
-      endpointsError = err instanceof Error ? err.message : 'Gagal memuat daftar endpoint.';
+      endpointsError = err instanceof Error ? err.message : 'Failed to load endpoint list.';
     } finally {
       if (seq === endpointsSeq) endpointsLoading = false;
     }
@@ -290,19 +275,18 @@
   }
 
   function handleNodeDragStop(nodeId: string, position: { x: number; y: number }): void {
-    layoutNodes = {
-      ...layoutNodes,
-      [nodeId]: { x: Math.round(position.x), y: Math.round(position.y) }
-    };
+    if (groupingMode === 'flat' || expandedDetails) return;
+    layoutNodes = { ...layoutNodes, [nodeId]: { x: Math.round(position.x), y: Math.round(position.y) } };
     saver.schedule(true);
   }
 
   function handleTidy(): void {
+    if (groupingMode === 'flat' || expandedDetails) return;
     tidyUndoSnapshot = {
       nodes: snapshotNodePositions(flowNodes),
       canvasTexts: canvasTexts.map((t) => ({ ...t }))
     };
-    layoutNodes = computeColumnLayout(steps, findings, captureMap, showFeOrigins ? feOrigins : [], requestTraceIds);
+    layoutNodes = computeColumnLayout(displaySteps, findings, captureMap, showFeOrigins ? feOrigins : [], requestTraceIds);
     canvasTexts = resetDefaultHeaderPositions(canvasTexts);
     saver.schedule(true);
   }
@@ -323,98 +307,100 @@
   function handleNodeClick(nodeId: string): void {
     if (addTextMode) return;
     if (editingTextId) textLayerRef?.flushActiveEdit();
-    selectedTextId = null;
-    selectedNodeId = nodeId;
+    selectedTextId = null; selectedNodeId = nodeId;
     if (canvasApi) void canvasApi.ensureNodeVisible(nodeId, true);
   }
-
   function handlePaneClick(event: MouseEvent): void {
-    if (editingTextId) {
-      textLayerRef?.flushActiveEdit();
-      selectedTextId = null;
-      return;
-    }
+    if (editingTextId) { textLayerRef?.flushActiveEdit(); selectedTextId = null; return; }
     if (addTextMode) {
-      const pt = canvasApi
-        ? canvasApi.screenToFlow(event.clientX, event.clientY)
-        : { x: event.offsetX, y: event.offsetY };
+      const pt = canvasApi ? canvasApi.screenToFlow(event.clientX, event.clientY) : { x: event.offsetX, y: event.offsetY };
       const nextItem = createCanvasTextAnnotation(pt);
-      canvasTexts = [...canvasTexts, nextItem];
-      addTextMode = false;
-      selectedNodeId = null;
-      selectedTextId = nextItem.id;
-      editingTextId = nextItem.id;
+      canvasTexts = [...canvasTexts, nextItem]; addTextMode = false; selectedNodeId = null;
+      selectedTextId = nextItem.id; editingTextId = nextItem.id;
       return;
     }
-    selectedNodeId = null;
-    selectedTextId = null;
+    selectedNodeId = null; selectedTextId = null;
   }
-
   function handleSelectText(id: string): void {
     if (editingTextId && editingTextId !== id) textLayerRef?.flushActiveEdit();
-    selectedNodeId = null;
-    selectedTextId = id;
+    selectedNodeId = null; selectedTextId = id;
   }
-
   function handleStartTextEdit(id: string): void {
     if (editingTextId && editingTextId !== id) textLayerRef?.flushActiveEdit();
-    selectedNodeId = null;
-    selectedTextId = id;
-    editingTextId = id;
+    selectedNodeId = null; selectedTextId = id; editingTextId = id;
   }
-
   function handleCommitTextEdit(id: string, rawText: string): void {
     const res = commitCanvasTextEdit(canvasTexts, id, rawText);
-    editingTextId = null;
-    canvasTexts = res.texts;
+    editingTextId = null; canvasTexts = res.texts;
     if (!res.kept) {
       if (selectedTextId === id) selectedTextId = null;
       if (res.removedWithContent) saver.schedule(true);
       return;
     }
-    selectedTextId = id;
-    saver.schedule(true);
+    selectedTextId = id; saver.schedule(true);
   }
-
   function handleMoveText(id: string, x: number, y: number, commit: boolean): void {
     canvasTexts = moveCanvasText(canvasTexts, id, x, y);
     if (commit) saver.schedule(true);
   }
-
   function updateSelectedText(updater: (item: CanvasTextAnnotation) => CanvasTextAnnotation): void {
     if (!selectedTextId) return;
     canvasTexts = updateCanvasTextStyle(canvasTexts, selectedTextId, updater);
     saver.schedule(false);
   }
-
   function deleteCanvasText(id: string): void {
     canvasTexts = removeCanvasText(canvasTexts, id);
     if (editingTextId === id) editingTextId = null;
     if (selectedTextId === id) selectedTextId = null;
     saver.schedule(true);
   }
-
   const windowHandlersCtx: FlowWindowHandlersContext = {
-    getAddTextMode: () => addTextMode,
-    setAddTextMode: (next) => (addTextMode = next),
-    getEditingTextId: () => editingTextId,
-    getSelectedTextId: () => selectedTextId,
-    setSelectedTextId: (next) => (selectedTextId = next),
-    getSelectedNodeId: () => selectedNodeId,
-    setSelectedNodeId: (next) => (selectedNodeId = next),
-    canUndoTidy: () => tidyUndoSnapshot !== null,
-    flushActiveEdit: () => textLayerRef?.flushActiveEdit(),
-    onUndo: handleUndo,
-    onDeleteText: deleteCanvasText,
-    onToggleAddTextMode: toggleAddTextMode
+    getAddTextMode: () => addTextMode, setAddTextMode: (next) => (addTextMode = next),
+    getEditingTextId: () => editingTextId, getSelectedTextId: () => selectedTextId,
+    setSelectedTextId: (next) => (selectedTextId = next), getSelectedNodeId: () => selectedNodeId,
+    setSelectedNodeId: (next) => (selectedNodeId = next), canUndoTidy: () => tidyUndoSnapshot !== null,
+    flushActiveEdit: () => textLayerRef?.flushActiveEdit(), onUndo: handleUndo,
+    onDeleteText: deleteCanvasText, onToggleAddTextMode: toggleAddTextMode
   };
   function handleChangeViewMode(nextMode: 'canvas' | 'timeline'): void {
     viewMode = nextMode;
     if (nextMode === 'timeline' && captureId && captureStatus !== 'expired' && feOrigins.length === 0) {
-      void fetchFeOriginsWithTraces(captureId, steps, requestTraceIds)
+      void fetchFeOriginsWithTraces(captureId, displaySteps, requestTraceIds)
         .then((res) => { feOrigins = res.origins; requestTraceIds = res.traceMap; })
         .catch(() => {});
     }
+  }
+  async function ensureExpandedDetails(targetSteps: readonly FlowStep[]): Promise<void> {
+    if (captureId === null || captureStatus === 'expired') return;
+    const seq = ++detailsSeq;
+    detailsLoading = true;
+    try {
+      const next = await fetchFlowRequestDetails(targetSteps, requestDetails);
+      if (seq === detailsSeq) requestDetails = next;
+    } finally {
+      if (seq === detailsSeq) detailsLoading = false;
+    }
+  }
+  async function handleChangeGroupingMode(nextMode: 'grouped' | 'flat'): Promise<void> {
+    if (nextMode === groupingMode || !captureId || captureStatus === 'expired') return;
+    if (stepPlayActive) await waterfallRef?.toggleStepPlay();
+    if (nextMode === 'flat' && flatLoadedCaptureId !== captureId) {
+      groupingLoading = true;
+      try {
+        const items = await fetchCaptureFlatRequests(captureId);
+        flatRequests = items;
+        flatLoadedCaptureId = captureId;
+        requestTraceIds = mergeRequestTraceIds(requestTraceIds, items);
+      } finally {
+        groupingLoading = false;
+      }
+    }
+    groupingMode = nextMode; selectedNodeId = null; layoutVersion += 1;
+    if (expandedDetails) void ensureExpandedDetails(nextMode === 'flat' && flatRequests.length > 0 ? buildFlatRequestSteps(flatRequests) : steps);
+  }
+  function handleToggleExpandDetails(): void {
+    expandedDetails = !expandedDetails;
+    if (expandedDetails) void ensureExpandedDetails(displaySteps);
   }
   function focusStepRow(stepKey: string, duration = 460): void {
     const ids = rowNodeIdsForStep(stepKey, flowNodes);
@@ -446,7 +432,7 @@
 />
 
 {#snippet renderSubbar()}
-  <FlowSubbar {title} {captureId} {captureStatus} {captures} {nav} {addTextMode} {viewMode} {selectedText} {availableEndpoints} {endpointsLoading} {endpointsError} onRenameTitle={handleRenameTitle} onChangeViewMode={handleChangeViewMode} onOpenEndpointPicker={() => void loadManualEndpoints()} onAddManualStep={addManualStep} onChangeTextFontSize={(nextSize) => updateSelectedText((t) => ({ ...t, fontSize: nextSize }))} onToggleTextBold={() => updateSelectedText((t) => ({ ...t, fontWeight: t.fontWeight >= 700 ? 400 : 700 }))} onSetTextColor={(color) => updateSelectedText((t) => ({ ...t, color }))} onDeleteText={deleteCanvasText} />
+  <FlowSubbar {title} {captureId} {captureStatus} {captures} {nav} {addTextMode} {viewMode} {groupingMode} {groupingLoading} {selectedText} {availableEndpoints} {endpointsLoading} {endpointsError} onRenameTitle={handleRenameTitle} onChangeViewMode={handleChangeViewMode} onChangeGroupingMode={(m) => void handleChangeGroupingMode(m)} onOpenEndpointPicker={() => void loadManualEndpoints()} onAddManualStep={addManualStep} onChangeTextFontSize={(nextSize) => updateSelectedText((t) => ({ ...t, fontSize: nextSize }))} onToggleTextBold={() => updateSelectedText((t) => ({ ...t, fontWeight: t.fontWeight >= 700 ? 400 : 700 }))} onSetTextColor={(color) => updateSelectedText((t) => ({ ...t, color }))} onDeleteText={deleteCanvasText} />
 {/snippet}
 
 <section data-testid="flow-view" data-flow-id={currentFlowId ?? ''} aria-label="Feature Flow" class="relative h-full w-full overflow-hidden">
@@ -455,7 +441,7 @@
   {:else if viewMode === 'timeline'}
     <div class="flex h-full w-full flex-col overflow-hidden">
       <div class="px-3 pt-3 sm:px-5 shrink-0">{@render renderSubbar()}</div>
-      <FlowTimelineView {steps} {findings} {captureMap} {captureId} {captureStatus} {feOrigins} {requestTraceIds} {collapseClean} {nav} onToggleCollapseClean={() => (collapseClean = !collapseClean)} onOpenStepPlay={() => { viewMode = 'canvas'; void tick().then(() => handleToggleStepPlay()); }} />
+      <FlowTimelineView steps={displaySteps} {findings} {captureMap} {captureId} {captureStatus} {feOrigins} {requestTraceIds} {collapseClean} {nav} onToggleCollapseClean={() => (collapseClean = !collapseClean)} onOpenStepPlay={() => { viewMode = 'canvas'; void tick().then(() => handleToggleStepPlay()); }} />
     </div>
   {:else}
     <div data-testid="flow-canvas" class="relative h-full w-full" style:cursor={addTextMode ? 'text' : undefined}>
@@ -465,7 +451,7 @@
         {/snippet}
         {#snippet subbar()}{@render renderSubbar()}{/snippet}
         {#snippet dockExtra()}
-          <FlowDockActions {canPlay} stepPlaying={stepPlayActive} {followPlay} {waterfallOpen} {collapseClean} {addTextMode} {showFeOrigins} {outlineOpen} stepCount={steps.length} canUndoTidy={tidyUndoSnapshot !== null} onToggleStepPlay={() => void handleToggleStepPlay()} onToggleFollowPlay={() => { followPlay = !followPlay; if (followPlay && playStepKey) focusStepRow(playStepKey, 420); }} onToggleWaterfall={() => void waterfallRef?.toggleWaterfall()} onToggleCollapseClean={() => (collapseClean = !collapseClean)} onToggleAddText={toggleAddTextMode} onToggleFeOrigins={() => void feOriginsCtrl.toggle()} onToggleOutline={() => (outlineOpen = !outlineOpen)} onTidy={handleTidy} onUndo={handleUndo} />
+          <FlowDockActions {canPlay} stepPlaying={stepPlayActive} {followPlay} {waterfallOpen} {collapseClean} {expandedDetails} {detailsLoading} {addTextMode} {showFeOrigins} {outlineOpen} stepCount={displaySteps.length} canUndoTidy={tidyUndoSnapshot !== null} onToggleStepPlay={() => void handleToggleStepPlay()} onToggleFollowPlay={() => { followPlay = !followPlay; if (followPlay && playStepKey) focusStepRow(playStepKey, 420); }} onToggleWaterfall={() => void waterfallRef?.toggleWaterfall()} onToggleCollapseClean={() => (collapseClean = !collapseClean)} onToggleExpandDetails={handleToggleExpandDetails} onToggleAddText={toggleAddTextMode} onToggleFeOrigins={() => void feOriginsCtrl.toggle()} onToggleOutline={() => (outlineOpen = !outlineOpen)} onTidy={handleTidy} onUndo={handleUndo} />
         {/snippet}
         {#snippet inspector()}
           {#if selectedTarget}
@@ -475,7 +461,7 @@
       </FlowCanvas>
 
       {#if outlineOpen}
-        <FlowOutlineRail {steps} {findings} feOrigins={showFeOrigins ? feOrigins : []} {requestTraceIds} {selectedNodeId} {playStepKey} onJumpToStep={(key) => { followPlay = false; selectedNodeId = key; focusStepRow(key, 360); }} onClose={() => (outlineOpen = false)} />
+        <FlowOutlineRail steps={displaySteps} {findings} feOrigins={showFeOrigins ? feOrigins : []} {requestTraceIds} {selectedNodeId} {playStepKey} onJumpToStep={(key) => { followPlay = false; selectedNodeId = key; focusStepRow(key, 360); }} onClose={() => (outlineOpen = false)} />
       {/if}
 
       {#if saveError || feOriginsNotice}
@@ -485,7 +471,7 @@
         </div>
       {/if}
 
-      <FlowWaterfall bind:this={waterfallRef} bind:open={waterfallOpen} bind:stepActive={stepPlayActive} bind:playing={playPlaying} bind:playHop bind:playSpeed bind:pulseSeq={playPulseSeq} {steps} {findings} {captureMap} feOrigins={showFeOrigins ? feOrigins : []} {requestTraceIds} captureAvailable={captureId !== null && captureStatus !== 'expired'} onSelectStep={(key) => { selectedNodeId = key; focusStepRow(key, 360); }} onPlayStepChange={(key) => { playStepKey = key; }} />
+      <FlowWaterfall bind:this={waterfallRef} bind:open={waterfallOpen} bind:stepActive={stepPlayActive} bind:playing={playPlaying} bind:playHop bind:playSpeed bind:pulseSeq={playPulseSeq} steps={displaySteps} {findings} {captureMap} feOrigins={showFeOrigins ? feOrigins : []} {requestTraceIds} captureAvailable={captureId !== null && captureStatus !== 'expired'} onSelectStep={(key) => { selectedNodeId = key; focusStepRow(key, 360); }} onPlayStepChange={(key) => { playStepKey = key; }} />
     </div>
   {/if}
 </section>

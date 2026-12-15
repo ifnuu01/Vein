@@ -63,7 +63,7 @@ export function createFlowSaver(opts: FlowSaverOptions): FlowSaver {
       await apiClient.saveFlow(flowId, opts.buildPayload());
       opts.onError(null);
     } catch (err: unknown) {
-      opts.onError(err instanceof Error ? err.message : 'Gagal menyimpan Feature Flow.');
+      opts.onError(err instanceof Error ? err.message : 'Failed to save Feature Flow.');
     } finally {
       saveInFlight = false;
       if (saveQueued) {

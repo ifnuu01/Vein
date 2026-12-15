@@ -165,7 +165,7 @@
         <div>
           <h1 class="text-sm font-semibold tracking-tight">Findings Inbox</h1>
           <p class="text-[11px]" style="color: var(--muted-foreground);">
-            Dikelompokkan per endpoint, klik baris untuk melihat detail Why, Fix, dan SQL.
+            Grouped by endpoint. Click a row to inspect Why, Fix, and SQL details.
           </p>
         </div>
 
@@ -296,7 +296,7 @@
             ? 'background-color: var(--accent); border-color: var(--vein-primary); color: var(--foreground); font-weight: 600;'
             : 'background-color: var(--background); border-color: var(--border); color: var(--muted-foreground);'}
         >
-          Semua ({loaded && !findingsError ? findings.length : '–'})
+          All ({loaded && !findingsError ? findings.length : '–'})
         </button>
         {#each CORE_AUDIT_PACKS as packId (packId)}
           {@const active = packFilter === packId}
@@ -344,9 +344,9 @@
           </div>
         {:else if findings.length === 0 && scope.kind === 'capture'}
           <div data-testid="findings-clean" class="mx-auto max-w-lg space-y-1 p-6">
-            <h2 class="text-sm font-semibold tracking-tight">Capture "{scopeLabel}" bersih</h2>
+            <h2 class="text-sm font-semibold tracking-tight">Capture "{scopeLabel}" is clean</h2>
             <p class="text-xs" style="color: var(--muted-foreground);">
-              Tidak ada temuan di capture ini. Pilih capture lain atau Rolling buffer lewat Scope.
+              No findings in this capture. Select another capture or Rolling buffer from Scope.
             </p>
           </div>
         {:else if findings.length === 0}
@@ -358,9 +358,9 @@
               >
                 Findings Inbox
               </div>
-              <h2 class="text-sm font-semibold tracking-tight">Belum ada temuan terekam</h2>
+              <h2 class="text-sm font-semibold tracking-tight">No findings recorded yet</h2>
               <p class="text-xs" style="color: var(--muted-foreground);">
-                Arahkan traffic aplikasi lokal melalui proxy HTTP dan Postgres Vein untuk mendeteksi N+1 query, mass write, write tanpa transaksi, dan leak field respons.
+                Route local app traffic through Vein's HTTP and Postgres proxies to detect N+1 queries, mass writes, un-transacted writes, and response field leaks.
               </p>
             </div>
 
@@ -413,7 +413,7 @@
             class="flex flex-col items-center justify-center gap-3 p-8 text-center"
           >
             <p class="text-xs" style="color: var(--muted-foreground);">
-              Tidak ada finding yang cocok dengan filter saat ini.
+              No findings match the current filters.
             </p>
             <button
               type="button"
@@ -422,7 +422,7 @@
               class="inline-flex h-7 items-center gap-1.5 rounded-md border px-3 text-xs font-medium transition hover:bg-[var(--accent)]"
               style="background-color: var(--background); border-color: var(--border); color: var(--foreground);"
             >
-              Reset filter ke Semua
+              Reset filters to All
             </button>
           </div>
         {:else}

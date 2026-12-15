@@ -20,12 +20,15 @@
     nav: NavActions;
     addTextMode: boolean;
     viewMode: 'canvas' | 'timeline';
+    groupingMode?: 'grouped' | 'flat';
+    groupingLoading?: boolean;
     selectedText: CanvasTextAnnotation | null;
     availableEndpoints: EndpointMapNode[];
     endpointsLoading: boolean;
     endpointsError: string | null;
     onRenameTitle: (nextTitle: string) => void;
     onChangeViewMode: (nextMode: 'canvas' | 'timeline') => void;
+    onChangeGroupingMode?: (nextMode: 'grouped' | 'flat') => void;
     onOpenEndpointPicker: () => void;
     onAddManualStep: (endpoint: EndpointMapNode) => void;
     onChangeTextFontSize: (nextSize: number) => void;
@@ -42,12 +45,15 @@
     nav,
     addTextMode,
     viewMode,
+    groupingMode = 'grouped',
+    groupingLoading = false,
     selectedText,
     availableEndpoints,
     endpointsLoading,
     endpointsError,
     onRenameTitle,
     onChangeViewMode,
+    onChangeGroupingMode,
     onOpenEndpointPicker,
     onAddManualStep,
     onChangeTextFontSize,
@@ -85,7 +91,7 @@
   function commitTitleEdit(): void {
     const trimmed = titleDraft.trim();
     if (trimmed.length < 1 || trimmed.length > 120) {
-      titleError = 'Judul flow harus 1–120 karakter.';
+      titleError = 'Flow title must be 1–120 characters.';
       return;
     }
     editingTitle = false;
@@ -127,7 +133,7 @@
 <div
   id="canvas-subbar"
   role="region"
-  aria-label="Kontrol Feature Flow"
+  aria-label="Feature Flow controls"
   class="hud-overlay nowheel nopan overscroll-contain fixed left-1/2 z-20 flex max-w-[calc(100vw-24px)] -translate-x-1/2 flex-col items-center gap-2"
   style="top: var(--hud-top, 60px);"
   onwheel={(e) => e.stopPropagation()}
@@ -143,7 +149,7 @@
           <input
             bind:this={titleInputEl}
             type="text"
-            aria-label="Judul flow"
+            aria-label="Flow title"
             bind:value={titleDraft}
             onkeydown={(e) => {
               if (e.key === 'Enter') {
@@ -170,7 +176,7 @@
           data-testid="flow-title"
           role="button"
           tabindex="0"
-          title="Double-click untuk ubah judul flow"
+          title="Double-click to rename flow"
           ondblclick={() => void beginTitleEdit()}
           onkeydown={(e) => {
             if (e.key === 'F2') {
@@ -195,7 +201,7 @@
           style="color: var(--vein-high);"
         >
           <AlertTriangle class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span>data capture sudah kedaluwarsa</span>
+          <span>Capture data has expired</span>
         </span>
       {:else}
         <span class="text-[11px]" style="color: var(--muted-foreground);">
@@ -218,20 +224,20 @@
           aria-expanded={stepMenuOpen}
         >
           <Plus class="h-3.5 w-3.5" style="color: var(--vein-primary);" aria-hidden="true" />
-          <span>Tambah langkah</span>
+          <span>Add step</span>
           <ChevronDown class="h-3 w-3" style="color: var(--muted-foreground);" aria-hidden="true" />
         </button>
 
         {#if stepMenuOpen}
           <div
             role="listbox"
-            aria-label="Pilih endpoint"
+            aria-label="Select endpoint"
             class="overscroll-contain absolute top-full left-0 z-40 mt-1.5 max-h-64 min-w-[260px] max-w-[360px] overflow-y-auto rounded-[10px] border p-1 shadow-xl"
             style="background-color: var(--card); border-color: var(--border);"
           >
             {#if endpointsLoading && availableEndpoints.length === 0}
               <div class="px-2.5 py-2 text-[11px]" style="color: var(--muted-foreground);">
-                Memuat daftar endpoint&hellip;
+                Loading endpoints&hellip;
               </div>
             {:else if endpointsError}
               <div class="space-y-1.5 px-2.5 py-2 text-[11px]">
@@ -243,12 +249,12 @@
                   style="background-color: var(--background); border: 1px solid var(--border);"
                 >
                   <RefreshCw class="h-3 w-3" aria-hidden="true" />
-                  <span>Coba lagi</span>
+                  <span>Retry</span>
                 </button>
               </div>
             {:else if availableEndpoints.length === 0}
               <div class="px-2.5 py-2 text-[11px]" style="color: var(--muted-foreground);">
-                Belum ada endpoint terekam di workspace.
+                No endpoints recorded in this workspace yet.
               </div>
             {:else}
               {#each availableEndpoints as ep (ep.endpoint)}
@@ -311,6 +317,41 @@
       </button>
     </div>
 
+    {#if captureId !== null && captureStatus !== 'expired' && onChangeGroupingMode}
+      <div
+        role="group"
+        aria-label="Step grouping mode"
+        class="inline-flex items-center rounded-md border p-0.5"
+        style="background-color: var(--background); border-color: var(--border);"
+      >
+        <button
+          type="button"
+          data-testid="flow-grouping-grouped"
+          aria-pressed={groupingMode === 'grouped'}
+          onclick={() => onChangeGroupingMode('grouped')}
+          class="h-6 rounded px-2 text-[11px] font-medium whitespace-nowrap transition"
+          style={groupingMode === 'grouped'
+            ? 'background-color: var(--accent); color: var(--foreground); font-weight: 600;'
+            : 'color: var(--muted-foreground);'}
+        >
+          Grouped
+        </button>
+        <button
+          type="button"
+          data-testid="flow-grouping-flat"
+          aria-pressed={groupingMode === 'flat'}
+          disabled={groupingLoading}
+          onclick={() => onChangeGroupingMode('flat')}
+          class="h-6 rounded px-2 text-[11px] font-medium whitespace-nowrap transition disabled:opacity-50"
+          style={groupingMode === 'flat'
+            ? 'background-color: var(--accent); color: var(--foreground); font-weight: 600;'
+            : 'color: var(--muted-foreground);'}
+        >
+          {groupingLoading ? 'Loading…' : 'All reqs'}
+        </button>
+      </div>
+    {/if}
+
     <FlowCompareCard {captureId} {captures} {nav} />
   </div>
 
@@ -320,8 +361,8 @@
       style="background-color: var(--card); border-color: rgba(234, 75, 62, 0.5);"
     >
       <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-[#EA4B3E]"></span>
-      <span style="color: var(--foreground);">Klik area kanvas untuk menaruh teks</span>
-      <span style="color: var(--muted-foreground);">&middot; Esc batal</span>
+      <span style="color: var(--foreground);">Click canvas to place text</span>
+      <span style="color: var(--muted-foreground);">&middot; Esc to cancel</span>
     </div>
   {/if}
 
@@ -336,8 +377,8 @@
     >
       <button
         type="button"
-        aria-label="Perkecil font"
-        title="Perkecil font"
+        aria-label="Decrease font size"
+        title="Decrease font size"
         disabled={selectedText.fontSize <= 10}
         onclick={() => stepFontSize(selectedText.fontSize, -1)}
         class="flex h-6 w-6 items-center justify-center rounded font-medium transition-colors hover:bg-[var(--accent)]"
@@ -353,8 +394,8 @@
       </span>
       <button
         type="button"
-        aria-label="Perbesar font"
-        title="Perbesar font"
+        aria-label="Increase font size"
+        title="Increase font size"
         disabled={selectedText.fontSize >= 48}
         onclick={() => stepFontSize(selectedText.fontSize, 1)}
         class="flex h-6 w-6 items-center justify-center rounded font-medium transition-colors hover:bg-[var(--accent)]"
@@ -399,8 +440,8 @@
 
       <button
         type="button"
-        aria-label="Hapus teks"
-        title="Hapus teks (Del)"
+        aria-label="Delete text"
+        title="Delete text (Del)"
         onclick={() => onDeleteText(selectedText.id)}
         class="flex h-6 w-6 items-center justify-center rounded transition-colors hover:bg-[var(--accent)] hover:text-[#EF4444]"
         style="color: var(--muted-foreground);"

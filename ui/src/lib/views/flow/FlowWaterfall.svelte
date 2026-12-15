@@ -158,7 +158,7 @@
       queries = out;
       loadedFor = key;
     } catch (err: unknown) {
-      loadError = err instanceof Error ? err.message : 'Gagal memuat SQL flow.';
+      loadError = err instanceof Error ? err.message : 'Failed to load flow SQL.';
     } finally {
       loading = false;
     }
@@ -194,11 +194,11 @@
       : 'var(--muted-foreground)'};"
   >
     {#if loading}
-      Memuat SQL dari {Math.min(requestIds.length, MAX_REQUESTS)} request…
+      Loading SQL from {Math.min(requestIds.length, MAX_REQUESTS)} {Math.min(requestIds.length, MAX_REQUESTS) === 1 ? 'request' : 'requests'}…
     {:else if loadError}
       {loadError}
     {:else}
-      Waterfall menampilkan {MAX_REQUESTS} request pertama dari {requestIds.length}.
+      Waterfall shows the first {MAX_REQUESTS} of {requestIds.length} requests.
     {/if}
   </div>
 {/if}

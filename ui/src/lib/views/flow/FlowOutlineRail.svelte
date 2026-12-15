@@ -46,7 +46,7 @@
 
 <aside
   data-testid="flow-outline"
-  aria-label="Navigasi langkah flow"
+  aria-label="Flow step navigation"
   class="hud-overlay nowheel nopan overscroll-contain fixed left-3 z-20 flex w-[248px] flex-col rounded-xl border shadow-md"
   style="top: var(--hud-top, 68px); max-height: calc(100vh - 168px); background-color: var(--card); border-color: var(--border);"
   onwheel={stopCanvasEvent}
@@ -67,7 +67,7 @@
     </div>
     <button
       type="button"
-      aria-label="Tutup outline"
+      aria-label="Close outline"
       onclick={onClose}
       class="inline-flex h-6 w-6 items-center justify-center rounded-md transition-colors hover:bg-[var(--accent)]"
       style="color: var(--muted-foreground);"
