@@ -269,7 +269,7 @@
     <button
       type="button"
       onclick={() => void api.fit()}
-      class="inline-flex h-8 items-center gap-1.5 rounded-xl px-3 text-[12.5px] font-medium transition-colors hover:bg-[var(--accent)]"
+      class="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-xl px-3 text-[12.5px] font-medium whitespace-nowrap transition-colors hover:bg-[var(--accent)]"
       style="color: var(--muted-foreground);"
       title="Fit graph to view"
     >
