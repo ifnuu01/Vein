@@ -10,8 +10,7 @@
     Gauge,
     Layers,
     MousePointerClick,
-    XCircle,
-    Zap
+    XCircle
   } from 'lucide-svelte';
   import { methodColor, severityMeta } from '../domain/severity';
   import { getCanvasCallbacks } from './context';
@@ -145,15 +144,6 @@
         isConnectable={false}
         style="width:8px;height:8px;background:var(--card);border:1px solid var(--muted-foreground);pointer-events:none;"
       />
-      {#if data.isTraceEntry}
-        <span
-          class="pointer-events-none absolute -left-5 top-1/2 -translate-y-1/2 text-[#EA4B3E]"
-          title="Entry request"
-          aria-hidden="true"
-        >
-          <Zap class="h-3.5 w-3.5 fill-current" />
-        </span>
-      {/if}
 
       <Handle
         type="source"
