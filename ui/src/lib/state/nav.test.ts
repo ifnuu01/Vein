@@ -48,6 +48,14 @@ describe('nav model', () => {
     expect(defaultScope(null, [])).toEqual({ kind: 'rolling' });
     const active = { active_capture: { ...cap('live', 9), status: 'active' } } as DaemonStatusResponse;
     expect(defaultScope(active, caps)).toEqual({ kind: 'capture', id: 'live' });
+
+    const pruned = [{ ...cap('empty', 10), request_count: 0 }];
+    const withRolling = { active_capture: null, rolling_buffer_events: 4 } as DaemonStatusResponse;
+    expect(defaultScope(withRolling, pruned)).toEqual({ kind: 'rolling' });
+    expect(defaultScope(withRolling, [{ ...cap('populated', 2), request_count: 3 }, ...pruned])).toEqual({
+      kind: 'capture',
+      id: 'populated'
+    });
   });
 });
 

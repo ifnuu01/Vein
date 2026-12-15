@@ -136,11 +136,17 @@ export function closeTrace(s: NavState, key: string): NavState {
  */
 export type Scope = { kind: 'capture'; id: string } | { kind: 'rolling' };
 
-/** Default scope: the running capture, else the newest capture, else the rolling buffer. */
-export function defaultScope(status: DaemonStatusResponse | null, captures: readonly Capture[]): Scope {
+/** Default scope: the running capture, else the newest non-empty capture, else rolling if it has events. */
+export function defaultScope(
+  status: DaemonStatusResponse | null,
+  captures: readonly (Capture & { request_count?: number })[]
+): Scope {
   if (status?.active_capture) return { kind: 'capture', id: status.active_capture.id };
-  const newest = [...captures].sort((a, b) => b.started_ts_ms - a.started_ts_ms)[0];
-  return newest ? { kind: 'capture', id: newest.id } : { kind: 'rolling' };
+  const sorted = [...captures].sort((a, b) => b.started_ts_ms - a.started_ts_ms);
+  const nonEmpty = sorted.find((c) => (c.request_count ?? 1) > 0);
+  if (nonEmpty) return { kind: 'capture', id: nonEmpty.id };
+  if ((status?.rolling_buffer_events ?? 0) > 0) return { kind: 'rolling' };
+  return sorted[0] ? { kind: 'capture', id: sorted[0].id } : { kind: 'rolling' };
 }
 
 export const scopeCaptureId = (s: Scope): string | null => (s.kind === 'capture' ? s.id : null);
