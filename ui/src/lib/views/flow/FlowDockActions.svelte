@@ -62,11 +62,11 @@
   disabled={!canPlay}
   onclick={onToggleStepPlay}
   title={canPlay ? 'Step Play' : 'Butuh flow hasil rekaman dengan capture yang masih ada'}
-  class="inline-flex h-8 items-center gap-1.5 rounded-xl px-3 text-[12.5px] font-medium transition-colors hover:bg-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-50"
+  class="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-xl px-3 text-[12.5px] font-medium whitespace-nowrap transition-colors hover:bg-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-50"
   style:background-color={stepPlaying ? 'rgba(234, 75, 62, 0.12)' : 'transparent'}
   style:color={stepPlaying ? '#EA4B3E' : 'var(--foreground)'}
 >
-  <Play class="h-4 w-4" aria-hidden="true" />
+  <Play class="h-4 w-4 shrink-0" aria-hidden="true" />
   <span>Step Play</span>
 </button>
 {#if stepPlaying && onToggleFollowPlay}
@@ -76,11 +76,11 @@
     aria-pressed={followPlay}
     onclick={onToggleFollowPlay}
     title="Ikuti langkah aktif secara otomatis (geser manual akan menjeda Follow)"
-    class="inline-flex h-8 items-center gap-1.5 rounded-xl px-2.5 text-[12.5px] font-medium transition-colors hover:bg-[var(--accent)]"
+    class="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-xl px-2.5 text-[12.5px] font-medium whitespace-nowrap transition-colors hover:bg-[var(--accent)]"
     style:background-color={followPlay ? 'rgba(234, 75, 62, 0.12)' : 'transparent'}
     style:color={followPlay ? '#EA4B3E' : 'var(--muted-foreground)'}
   >
-    <LocateFixed class="h-4 w-4" aria-hidden="true" />
+    <LocateFixed class="h-4 w-4 shrink-0" aria-hidden="true" />
     <span>Follow</span>
   </button>
 {/if}
@@ -89,7 +89,7 @@
   aria-pressed={waterfallOpen}
   onclick={onToggleWaterfall}
   title="Connection Waterfall"
-  class="inline-flex h-8 items-center gap-1.5 rounded-xl px-3 text-[12.5px] font-medium transition-colors hover:bg-[var(--accent)]"
+  class="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-xl px-3 text-[12.5px] font-medium whitespace-nowrap transition-colors hover:bg-[var(--accent)]"
   style:background-color={waterfallOpen ? 'var(--accent)' : 'transparent'}
   style:color={waterfallOpen ? 'var(--foreground)' : 'var(--muted-foreground)'}
 >
