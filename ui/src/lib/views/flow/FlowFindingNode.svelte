@@ -69,37 +69,26 @@
   <div class="divide-y" style="border-color: var(--border);">
     {#each data.findings as item (item.id)}
       {@const meta = severityMeta(item.severity)}
-      <div class="space-y-1 px-3 py-2">
-        <div class="flex items-center justify-between gap-2">
-          <div class="flex min-w-0 items-center gap-1.5">
-            <span
-              class="shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-semibold leading-none"
-              style:color={meta.color}
-              style:border-color={meta.color}
-              style:background-color="var(--background)"
-            >
-              {meta.label}
-            </span>
-            <span class="code-font truncate text-[11px] font-semibold" style="color: var(--foreground);">
-              {item.ruleId}
-            </span>
-          </div>
-          {#if item.occurrences > 1}
-            <span
-              class="code-font num-tabular shrink-0 rounded px-1 py-0.5 text-[10px] font-medium"
-              style="background-color: var(--accent); color: var(--muted-foreground);"
-            >
-              {item.occurrences}x
-            </span>
-          {/if}
+      <div class="flex items-center justify-between gap-2 px-3 py-1.5" title={item.summary}>
+        <div class="flex min-w-0 items-center gap-1.5">
+          <span
+            class="shrink-0 text-[10px] font-semibold uppercase leading-none"
+            style:color={meta.color}
+          >
+            {meta.label}
+          </span>
+          <span class="code-font truncate text-[11px] font-semibold" style="color: var(--foreground);">
+            {item.ruleId}
+          </span>
         </div>
-        <p
-          class="line-clamp-2 text-[11px] leading-snug"
-          style="color: var(--muted-foreground);"
-          title={item.summary}
-        >
-          {item.summary}
-        </p>
+        {#if item.occurrences > 1}
+          <span
+            class="code-font num-tabular shrink-0 text-[10.5px] font-medium"
+            style="color: var(--muted-foreground);"
+          >
+            {item.occurrences}x
+          </span>
+        {/if}
       </div>
     {/each}
   </div>

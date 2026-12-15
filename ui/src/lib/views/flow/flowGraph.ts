@@ -24,8 +24,8 @@ const LEGACY_STEP_X = 70;
 const LEGACY_DB_X = 472;
 const LEGACY_FINDING_X = 816;
 const STEP_TOP_Y = 104;
-const STEP_GAP_Y = 48;
-const FE_STACK_GAP_Y = 124;
+const STEP_GAP_Y = 46;
+const FE_STACK_GAP_Y = 112;
 
 export function upgradeLegacyColumnLayout(
   nodes: Record<string, { x: number; y: number }>
@@ -236,7 +236,7 @@ export function computeColumnLayout(
 
     const stepH = 54 + Math.max(1, lanes.length) * 40;
     const dbH = tables.length > 0 ? 42 + tables.length * 32 : 0;
-    const findingH = stepFindings.length > 0 ? 40 + stepFindings.length * 60 : 0;
+    const findingH = stepFindings.length > 0 ? 40 + stepFindings.length * 46 : 0;
     const feH = stepOrigins.length > 0 ? stepOrigins.length * FE_STACK_GAP_Y - 16 : 0;
     y += Math.max(stepH, dbH, findingH, feH) + STEP_GAP_Y;
   }

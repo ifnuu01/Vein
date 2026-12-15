@@ -9,10 +9,20 @@
   import type { Snippet } from 'svelte';
   import { nodeDimensionsForKind, type CanvasEdge, type CanvasNode, type FitPadding } from './types';
 
+  export interface CanvasFocusOpts {
+    inspectorOpen?: boolean;
+    leftOffset?: number;
+    bottomOffset?: number;
+    minZoom?: number;
+    maxZoom?: number;
+    duration?: number;
+  }
+
   export interface CanvasApi {
     fit: () => Promise<boolean>;
     ensureNodeVisible: (nodeId: string, inspectorOpen: boolean) => Promise<void>;
     centerNode: (nodeId: string, inspectorOpen: boolean) => Promise<void>;
+    focusNodes: (nodeIds: readonly string[], opts?: CanvasFocusOpts) => Promise<void>;
     /** Screen (client) point -> canvas coordinates, e.g. where `Add Text` was clicked. */
     screenToFlow: (clientX: number, clientY: number) => { x: number; y: number };
     /** Current zoom, to size canvas-space overlays. */
@@ -24,6 +34,7 @@
     containerWidth: number;
     containerHeight: number;
     focusNodeId: string | null;
+    initialFocusIds?: readonly string[];
     inspectorOpen: boolean;
     dockExtra?: Snippet;
     /** Fit padding; a view with a tall subbar passes per-side values so content clears it. */
@@ -36,6 +47,7 @@
     containerWidth,
     containerHeight,
     focusNodeId,
+    initialFocusIds,
     inspectorOpen,
     dockExtra,
     fitPadding = 0.18,
@@ -145,10 +157,53 @@
     );
   }
 
+  async function focusNodes(nodeIds: readonly string[], opts?: CanvasFocusOpts): Promise<void> {
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    let found = 0;
+    for (const id of nodeIds) {
+      const box = nodeBox(id);
+      if (!box) continue;
+      found += 1;
+      minX = Math.min(minX, box.x);
+      minY = Math.min(minY, box.y);
+      maxX = Math.max(maxX, box.x + box.w);
+      maxY = Math.max(maxY, box.y + box.h);
+    }
+    if (found === 0) return;
+
+    const w = containerWidth > 0 ? containerWidth : 1280;
+    const h = containerHeight > 0 ? containerHeight : 720;
+    const leftSafe = opts?.leftOffset ?? 24;
+    const rightSafe = opts?.inspectorOpen ? Math.max(leftSafe + 280, w - 420) : w - 24;
+    const topSafe = 148;
+    const bottomSafe = Math.max(topSafe + 160, h - (opts?.bottomOffset ?? 84));
+
+    const boxW = Math.max(1, maxX - minX);
+    const boxH = Math.max(1, maxY - minY);
+    const availW = Math.max(200, rightSafe - leftSafe - 48);
+    const availH = Math.max(140, bottomSafe - topSafe - 48);
+    const fitZoom = Math.min(availW / boxW, availH / boxH);
+    const zoom = Math.min(opts?.maxZoom ?? 0.92, Math.max(opts?.minZoom ?? 0.54, fitZoom));
+    const cx = (leftSafe + rightSafe) / 2;
+    const cy = (topSafe + bottomSafe) / 2;
+    await setViewport(
+      {
+        x: cx - (minX + boxW / 2) * zoom,
+        y: cy - (minY + boxH / 2) * zoom,
+        zoom
+      },
+      { duration: opts?.duration ?? 420 }
+    );
+  }
+
   const api: CanvasApi = {
     fit: () => fitView({ padding: fitPadding, maxZoom: 1, duration: 200 }),
     ensureNodeVisible,
     centerNode,
+    focusNodes,
     screenToFlow: (clientX, clientY) => screenToFlowPosition({ x: clientX, y: clientY }),
     zoom: () => getZoom()
   };
@@ -163,10 +218,18 @@
     if (!ready || ver <= 0 || ver === fittedVersion) return;
     fittedVersion = ver;
     const targetFocus = untrack(() => focusNodeId);
+    const initIds = untrack(() => initialFocusIds);
     const hasInspector = untrack(() => inspectorOpen);
     requestAnimationFrame(() => {
       if (targetFocus && getInternalNode(targetFocus)) {
         void centerNode(targetFocus, hasInspector);
+      } else if (initIds && initIds.length > 0 && initIds.some((id) => Boolean(getInternalNode(id)))) {
+        void focusNodes(initIds, {
+          inspectorOpen: hasInspector,
+          minZoom: 0.62,
+          maxZoom: 0.88,
+          duration: 0
+        });
       } else {
         void fitView({ padding: fitPadding, maxZoom: 1, duration: 0 });
       }
@@ -272,9 +335,9 @@
     type="button"
     aria-label="Zoom in"
     onclick={() => void zoomIn({ duration: 150 })}
-    class="canvas-noselect flex h-7 w-7 items-center justify-center rounded-md transition-colors hover:bg-[var(--accent)]"
+    class="canvas-noselect flex h-8 w-8 items-center justify-center rounded-xl transition-colors hover:bg-[var(--accent)]"
     style="color: var(--foreground);"
   >
-    <Plus class="h-3.5 w-3.5" />
+    <Plus class="h-4 w-4" />
   </button>
 </div>

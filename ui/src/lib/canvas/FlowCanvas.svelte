@@ -19,6 +19,7 @@
     edges: CanvasEdge[];
     layoutVersion: number;
     focusNodeId?: string | null;
+    initialFocusIds?: readonly string[];
     inspectorOpen?: boolean;
     onNodeClick: (nodeId: string) => void;
     /** Receives the click, so a tool such as `Add Text` can place something at that point. */
@@ -27,6 +28,7 @@
     extraNodeTypes?: NodeTypes;
     /** Called once a drag ends, with the node's new canvas position. */
     onNodeDragStop?: (nodeId: string, position: { x: number; y: number }) => void;
+    onUserViewportInteract?: () => void;
     /** Rendered in canvas coordinates (pans and zooms with the nodes): Canvas Text layer. */
     viewportLayer?: Snippet;
     onToggleExpand?: (nodeId: string) => void;
@@ -42,11 +44,13 @@
     edges = $bindable([]),
     layoutVersion,
     focusNodeId = null,
+    initialFocusIds,
     inspectorOpen = false,
     onNodeClick,
     onPaneClick,
     extraNodeTypes,
     onNodeDragStop,
+    onUserViewportInteract,
     viewportLayer,
     onToggleExpand,
     onApiReady,
@@ -108,6 +112,9 @@
       onnodedragstop={({ targetNode }) => {
         if (targetNode) onNodeDragStop?.(targetNode.id, { ...targetNode.position });
       }}
+      onmovestart={(event) => {
+        if (event !== null) onUserViewportInteract?.();
+      }}
     >
       {#if viewportLayer}
         <ViewportPortal target="front">{@render viewportLayer()}</ViewportPortal>
@@ -119,6 +126,7 @@
       {containerWidth}
       {containerHeight}
       {focusNodeId}
+      {initialFocusIds}
       {inspectorOpen}
       {dockExtra}
       {fitPadding}
