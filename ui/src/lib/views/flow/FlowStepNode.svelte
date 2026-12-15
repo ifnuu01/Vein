@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Handle, Position, type NodeProps } from '@xyflow/svelte';
-  import { Activity, AlertCircle, AlertTriangle, Gauge, Trash2, Zap } from 'lucide-svelte';
+  import { Activity, AlertCircle, AlertTriangle, Gauge, Trash2 } from 'lucide-svelte';
   import { methodColor, severityMeta } from '../../domain/severity';
   import type { FlowStepCanvasNode } from './flowTypes';
 
@@ -41,16 +41,6 @@
   style:border-color={borderColor}
   style:box-shadow={shadowStyle}
 >
-  {#if data.order === 1}
-    <span
-      class="pointer-events-none absolute -left-5 top-5 text-[#EA4B3E]"
-      title="Entry step"
-      aria-hidden="true"
-    >
-      <Zap class="h-3.5 w-3.5 fill-current" />
-    </span>
-  {/if}
-
   <Handle
     id="left"
     type="target"
