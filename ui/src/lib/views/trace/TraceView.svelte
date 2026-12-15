@@ -12,7 +12,7 @@
     RefreshCw,
     ShieldAlert
   } from 'lucide-svelte';
-  import { apiClient } from '../../api/client';
+  import { ApiError, apiClient } from '../../api/client';
   import type {
     Capture,
     CompareOutput,
@@ -138,7 +138,8 @@
         targetTab.captureId !== null
           ? runs.find((r) => r.item.capture_id === targetTab.captureId)?.item.id
           : undefined;
-      const chosenId = targetTab.requestId ?? preferredInScope ?? runs[0]?.item.id ?? null;
+      const fallbackId = preferredInScope ?? runs[0]?.item.id ?? null;
+      let chosenId = targetTab.requestId ?? fallbackId;
       activeRequestId = chosenId;
 
       if (!chosenId) {
@@ -147,23 +148,54 @@
         return;
       }
 
-      const chosenCaptureId =
-        runs.find((r) => r.item.id === chosenId)?.item.capture_id ?? targetTab.captureId;
-      const chosenItem = runs.find((r) => r.item.id === chosenId)?.item ?? null;
-      const hintTraceId = parseTraceparentTraceId(chosenItem?.traceparent);
-      const [reqDetail, allFindings, originsList] = await Promise.all([
-        apiClient.getRequestDetail(chosenId),
-        apiClient.getFindings(chosenCaptureId),
-        hintTraceId
-          ? apiClient.getFeOrigins(chosenCaptureId, hintTraceId).catch(() => [] as FeOrigin[])
+      const fetchDetailWithFallback = async (id: string): Promise<{ usedId: string; reqDetail: UiRequestDetail } | null> => {
+        try {
+          const reqDetail = await apiClient.getRequestDetail(id);
+          return { usedId: id, reqDetail };
+        } catch (err: unknown) {
+          if (err instanceof ApiError && err.status === 404 && targetTab.requestId === id) {
+            if (fallbackId && fallbackId !== id) {
+              const reqDetail = await apiClient.getRequestDetail(fallbackId);
+              return { usedId: fallbackId, reqDetail };
+            }
+            return null;
+          }
+          throw err;
+        }
+      };
+
+      const initialItem = runs.find((r) => r.item.id === chosenId)?.item ?? null;
+      const initialCapId = initialItem?.capture_id ?? targetTab.captureId;
+      const initialHintTid = parseTraceparentTraceId(initialItem?.traceparent);
+      const [detailRes, allFindings, originsList] = await Promise.all([
+        fetchDetailWithFallback(chosenId),
+        apiClient.getFindings(initialCapId),
+        initialHintTid
+          ? apiClient.getFeOrigins(initialCapId, initialHintTid).catch(() => [] as FeOrigin[])
           : Promise.resolve([] as FeOrigin[])
       ]);
       if (seq !== fetchSeq) return;
 
-      let resolvedOrigins = originsList;
+      if (!detailRes) {
+        activeRequestId = null;
+        detail = null;
+        traceFeOrigins = [];
+        scopedFindings = [];
+        return;
+      }
+
+      chosenId = detailRes.usedId;
+      activeRequestId = chosenId;
+      const reqDetail = detailRes.reqDetail;
+      const chosenCaptureId =
+        runs.find((r) => r.item.id === chosenId)?.item.capture_id ?? targetTab.captureId;
+      const chosenItem = runs.find((r) => r.item.id === chosenId)?.item ?? null;
+      const hintTraceId = parseTraceparentTraceId(chosenItem?.traceparent);
+
+      let resolvedOrigins = chosenCaptureId === initialCapId && hintTraceId === initialHintTid ? originsList : [];
       if (resolvedOrigins.length === 0) {
-        const detailTid = parseTraceparentTraceId(reqDetail.request.traceparent);
-        if (detailTid && detailTid !== hintTraceId) {
+        const detailTid = parseTraceparentTraceId(reqDetail.request.traceparent) ?? hintTraceId;
+        if (detailTid) {
           resolvedOrigins = await apiClient
             .getFeOrigins(chosenCaptureId, detailTid)
             .catch(() => [] as FeOrigin[]);
