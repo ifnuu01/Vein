@@ -118,7 +118,7 @@
       details = loaded;
     } catch (err: unknown) {
       if (seq !== fetchSeq) return;
-      loadError = err instanceof Error ? err.message : 'Gagal memuat detail langkah.';
+      loadError = err instanceof Error ? err.message : 'Failed to load step details.';
     } finally {
       if (seq === fetchSeq) loading = false;
     }
@@ -285,7 +285,7 @@
 
         {#if tables.length > 0}
           <div class="space-y-1.5 p-4">
-            <div class="font-medium" style="color: var(--muted-foreground);">Tabel DB ({tables.length})</div>
+            <div class="font-medium" style="color: var(--muted-foreground);">DB Tables ({tables.length})</div>
             {#each tables as tbl (tbl.table)}
               <div class="flex items-center justify-between rounded-md border px-2.5 py-1.5" style="background-color: var(--background); border-color: var(--border);">
                 <span class="code-font flex items-center gap-1.5 font-medium">
@@ -302,7 +302,7 @@
       <div class="p-4 space-y-2.5">
         {#if !canFetchDetails}
           <p style="color: var(--muted-foreground);">
-            {captureStatus === 'expired' ? 'Data capture sudah kedaluwarsa.' : 'Flow manual belum punya rekaman SQL.'}
+            {captureStatus === 'expired' ? 'Capture data has expired.' : 'Manual flows have no recorded SQL.'}
           </p>
         {:else if loading}
           <div class="space-y-2">
@@ -313,11 +313,11 @@
           <div class="space-y-2">
             <p style="color: var(--vein-critical);">{loadError}</p>
             <button type="button" onclick={() => void loadStepDetails()} class="inline-flex h-7 items-center gap-1.5 rounded border px-2.5 text-[11px]" style="border-color: var(--border);">
-              <RefreshCw class="h-3 w-3" /><span>Coba lagi</span>
+              <RefreshCw class="h-3 w-3" /><span>Retry</span>
             </button>
           </div>
         {:else if allQueries.length === 0}
-          <p style="color: var(--muted-foreground);">Tidak ada query SQL pada langkah ini.</p>
+          <p style="color: var(--muted-foreground);">No SQL queries in this step.</p>
         {:else}
           {#each allQueries as q (q.id)}
             <div class="space-y-1.5 rounded-md border p-2.5" style="background-color: var(--background); border-color: var(--border);">
@@ -342,7 +342,7 @@
     {:else}
       <div class="p-4 space-y-2.5">
         {#if matchedFindings.length === 0}
-          <p style="color: var(--muted-foreground);">Tidak ada finding pada langkah ini.</p>
+          <p style="color: var(--muted-foreground);">No findings in this step.</p>
         {:else}
           {#each matchedFindings as f (f.id)}
             {@const meta = severityMeta(f.class)}

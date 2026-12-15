@@ -58,7 +58,7 @@ test('trace: run switcher, inspector tabs, redaction and ambiguous candidates (A
   const inspector = app.getByTestId('inspector');
   await node(app, 'trace:table:invoices').click();
   await inspector.getByRole('tab', { name: 'SQL' }).click();
-  await expect(inspector).toContainText('ambiguous · 2 kandidat');
+  await expect(inspector).toContainText('ambiguous · 2 candidates');
   await expect(inspector).toContainText('/api/me');
   await expect(inspector).toContainText('[REDACTED]');
   await expect(inspector).not.toContainText('%');

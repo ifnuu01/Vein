@@ -113,8 +113,8 @@
       {#if data.isManual}
         <button
           type="button"
-          aria-label="Hapus langkah"
-          title="Hapus langkah"
+          aria-label="Remove step"
+          title="Remove step"
           class="nodrag nopan inline-flex h-5 w-5 shrink-0 items-center justify-center rounded transition-colors hover:bg-[var(--accent)] hover:text-[#EF4444]"
           style="color: var(--muted-foreground);"
           onpointerdown={(e) => e.stopPropagation()}
@@ -132,62 +132,104 @@
   <div class="divide-y" style="border-color: var(--border);">
     {#each data.lanes as lane (`${lane.method}:${lane.normalized_route}`)}
       {@const sevMeta = lane.highestSeverity ? severityMeta(lane.highestSeverity) : null}
-      <div
-        data-testid="flow-lane"
-        class="flex items-center justify-between gap-2 px-3 py-2"
-      >
-        <div class="flex min-w-0 flex-1 items-center gap-1.5">
-          <span
-            class="code-font shrink-0 text-[11px] font-semibold uppercase leading-none"
-            style:color={methodColor(lane.method)}
-          >
-            {lane.method}
-          </span>
-          <span
-            class="code-font truncate text-xs font-medium"
-            style="color: var(--foreground);"
-          >
-            {lane.normalized_route}
-          </span>
+      <div data-testid="flow-lane" class="px-3 py-2">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex min-w-0 flex-1 items-center gap-1.5">
+            <span
+              class="code-font shrink-0 text-[11px] font-semibold uppercase leading-none"
+              style:color={methodColor(lane.method)}
+            >
+              {lane.method}
+            </span>
+            <span
+              class="code-font truncate text-xs font-medium"
+              style="color: var(--foreground);"
+            >
+              {lane.normalized_route}
+            </span>
+          </div>
+
+          <div class="flex shrink-0 items-center gap-1.5">
+            {#if (lane.sqlCount ?? 0) > 0 && data.lanes.length > 1}
+              <span
+                class="code-font num-tabular rounded px-1.5 py-0.5 text-[10px] font-medium"
+                style="background-color: var(--accent); color: var(--muted-foreground);"
+              >
+                {lane.sqlCount} SQL
+              </span>
+            {/if}
+
+            {#if lane.hit_count > 1}
+              <span
+                class="code-font num-tabular rounded px-1.5 py-0.5 text-[10px] font-semibold"
+                style="background-color: var(--accent); color: var(--foreground);"
+              >
+                {lane.hit_count}x
+              </span>
+            {/if}
+
+            {#if lane.findingCount > 0 && sevMeta}
+              <span
+                class="code-font num-tabular inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-semibold"
+                style:color={sevMeta.color}
+                style:border-color={sevMeta.color}
+                style:background-color="var(--background)"
+              >
+                {#if lane.highestSeverity === 'critical'}
+                  <AlertTriangle class="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+                {:else if lane.highestSeverity === 'high'}
+                  <AlertCircle class="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+                {:else}
+                  <Gauge class="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+                {/if}
+                <span>{lane.findingCount}</span>
+              </span>
+            {/if}
+          </div>
         </div>
 
-        <div class="flex shrink-0 items-center gap-1.5">
-          {#if (lane.sqlCount ?? 0) > 0 && data.lanes.length > 1}
-            <span
-              class="code-font num-tabular rounded px-1.5 py-0.5 text-[10px] font-medium"
-              style="background-color: var(--accent); color: var(--muted-foreground);"
+        {#if data.expanded}
+          {#if lane.requests && lane.requests.length > 0}
+            <div
+              data-testid="flow-step-requests"
+              class="mt-1.5 space-y-1 border-t pt-1.5"
+              style="border-color: var(--border);"
             >
-              {lane.sqlCount} SQL
-            </span>
-          {/if}
-
-          {#if lane.hit_count > 1}
-            <span
-              class="code-font num-tabular rounded px-1.5 py-0.5 text-[10px] font-semibold"
-              style="background-color: var(--accent); color: var(--foreground);"
-            >
-              {lane.hit_count}x
-            </span>
-          {/if}
-
-          {#if lane.findingCount > 0 && sevMeta}
-            <span
-              class="code-font num-tabular inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-semibold"
-              style:color={sevMeta.color}
-              style:border-color={sevMeta.color}
-              style:background-color="var(--background)"
-            >
-              {#if lane.highestSeverity === 'critical'}
-                <AlertTriangle class="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
-              {:else if lane.highestSeverity === 'high'}
-                <AlertCircle class="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
-              {:else}
-                <Gauge class="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+              {#each lane.requests.slice(0, 5) as req, reqIdx (req.id)}
+                <div class="flex items-center justify-between gap-2 text-[10.5px] leading-tight">
+                  <div class="flex min-w-0 flex-1 items-center gap-1.5">
+                    <span class="num-tabular shrink-0" style="color: var(--muted-foreground);">
+                      #{reqIdx + 1}
+                    </span>
+                    <span class="code-font truncate" style="color: var(--foreground);" title={req.path}>
+                      {req.path}
+                    </span>
+                  </div>
+                  <div class="code-font num-tabular flex shrink-0 items-center gap-1.5">
+                    <span style:color={req.status >= 400 ? '#EF4444' : 'var(--muted-foreground)'}>
+                      {req.status}
+                    </span>
+                    <span style="color: var(--muted-foreground);">
+                      {Math.round(req.durationMs)}ms
+                    </span>
+                    <span style="color: var(--muted-foreground);">
+                      {req.queryCount} SQL
+                    </span>
+                  </div>
+                </div>
+              {/each}
+              {#if lane.requests.length > 5}
+                <div class="text-[10px]" style="color: var(--muted-foreground);">
+                  +{lane.requests.length - 5} more
+                </div>
               {/if}
-              <span>{lane.findingCount}</span>
-            </span>
+            </div>
+          {:else if data.detailsLoading}
+            <div class="mt-1.5 border-t pt-1 text-[10px]" style="border-color: var(--border); color: var(--muted-foreground);">
+              Loading request details&hellip;
+            </div>
           {/if}
-        </div>
+        {/if}
       </div>
     {/each}
   </div>

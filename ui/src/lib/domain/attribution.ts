@@ -7,7 +7,9 @@ export function formatAttributionLabel(
   if (!attribution) return 'unknown';
   if (attribution === 'ambiguous') {
     const count = candidates?.length ?? 0;
-    return count > 0 ? `ambiguous · ${count} kandidat` : 'ambiguous';
+    return count > 0
+      ? `ambiguous · ${count} ${count === 1 ? 'candidate' : 'candidates'}`
+      : 'ambiguous';
   }
   return attribution;
 }

@@ -16,8 +16,8 @@ test.afterEach(async ({ request }) => {
 async function startRecording(app: Page, label: string): Promise<void> {
   await app.getByRole('button', { name: 'Capture', exact: true }).click();
   const pop = app.getByTestId('capture-popover');
-  await pop.getByRole('textbox', { name: 'Nama capture' }).fill(label);
-  await pop.getByRole('button', { name: 'Mulai rekam' }).click();
+  await pop.getByRole('textbox', { name: 'Capture name' }).fill(label);
+  await pop.getByRole('button', { name: 'Start recording' }).click();
 }
 
 test('Capture -> label -> live tab: steps arrive, settle, and the burst is one step with five lanes', async ({
@@ -69,8 +69,8 @@ test('while recording, the HUD Capture button does not start a second capture', 
   await app.getByRole('button', { name: 'Findings' }).first().click();
   await app.getByRole('button', { name: 'Capture', exact: true }).click();
   const pop = app.getByTestId('capture-popover');
-  await expect(pop.getByRole('button', { name: 'Mulai rekam' })).toHaveCount(0);
-  await pop.getByRole('button', { name: 'Buka rekaman' }).click();
+  await expect(pop.getByRole('button', { name: 'Start recording' })).toHaveCount(0);
+  await pop.getByRole('button', { name: 'Open recording' }).click();
   await expect(app.getByTestId('recording-view')).toBeVisible();
 });
 
@@ -83,7 +83,7 @@ test('an empty recording says no flow was made, and a hostile label stays text (
   await expect(app.getByTestId('flow-tab').filter({ hasText: label })).toBeVisible();
   await app.getByRole('button', { name: 'Stop & Save' }).click();
   const view = app.getByTestId('recording-view');
-  await expect(view.getByTestId('recording-empty')).toContainText('tidak ada request');
+  await expect(view.getByTestId('recording-empty')).toContainText(/no requests/i);
   await expect(view.getByTestId('flow-view')).toHaveCount(0);
   expect(dialogs).toEqual([]);
 });
@@ -167,12 +167,12 @@ test('WS disconnect during recording shows sync banner and resyncs missed steps 
   allowReconnect = true;
 
   const banner = view.getByTestId('recording-banner');
-  await expect(banner).toContainText('koneksi terputus, menyinkronkan', { timeout: 15_000 });
+  await expect(banner).toContainText('Connection lost, syncing', { timeout: 15_000 });
 
   await expect.poll(() => resyncHit, { timeout: 10_000 }).toBe(true);
   releaseResync();
 
-  await expect(banner).not.toContainText('koneksi terputus, menyinkronkan', { timeout: 10_000 });
+  await expect(banner).not.toContainText('Connection lost, syncing', { timeout: 10_000 });
   await expect(steps).toHaveCount(4, { timeout: 10_000 });
   await expect(steps.nth(1).getByTestId('live-lane')).toHaveCount(5);
 

@@ -106,7 +106,7 @@ export function createFeOriginsController(opts: FeOriginsControllerOpts): {
       opts.setOrigins(res.origins);
       opts.setTraceMap(res.traceMap);
       if (res.origins.length === 0) {
-        opts.setNotice({ kind: 'empty', message: 'Belum ada data FE Origins untuk capture ini.' });
+        opts.setNotice({ kind: 'empty', message: 'No FE Origins data for this capture yet.' });
       } else {
         opts.onOriginsLoaded();
       }
@@ -116,7 +116,7 @@ export function createFeOriginsController(opts: FeOriginsControllerOpts): {
       opts.setOrigins([]);
       opts.setNotice({
         kind: 'error',
-        message: err instanceof Error ? err.message : 'Gagal memuat FE Origins.'
+        message: err instanceof Error ? err.message : 'Failed to load FE Origins.'
       });
     }
   }

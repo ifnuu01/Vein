@@ -107,7 +107,7 @@
     } catch (err: unknown) {
       if (seq !== loadSeq) return;
       compareData = null;
-      loadError = err instanceof Error ? err.message : 'Gagal memuat perbandingan capture.';
+      loadError = err instanceof Error ? err.message : 'Failed to load capture comparison.';
     } finally {
       if (seq === loadSeq) loading = false;
     }
@@ -153,10 +153,10 @@
     } catch (err: unknown) {
       actionError =
         err instanceof ApiError && err.code === 'conflict'
-          ? 'Unpin first: lepaskan pin sebelum menghapus capture ini.'
+          ? 'Unpin first: unpin this capture before deleting it.'
           : err instanceof Error
             ? err.message
-            : 'Gagal menghapus capture.';
+            : 'Failed to delete capture.';
     }
   }
 
@@ -206,9 +206,9 @@
         <div class="text-[11px] uppercase tracking-wider text-[var(--muted-foreground)] font-medium">
           Captures &amp; Workflow Compare
         </div>
-        <h2 class="text-sm font-semibold tracking-tight">Belum ada capture tersimpan</h2>
+        <h2 class="text-sm font-semibold tracking-tight">No saved captures yet</h2>
         <p class="text-xs text-[var(--muted-foreground)]">
-          Rekam capture terlebih dahulu menggunakan tombol Capture di top bar untuk membandingkan dua alur kerja.
+          Record a capture first using the Capture button in the top bar to compare two workflows.
         </p>
       </div>
     {:else}
@@ -227,9 +227,9 @@
         <section class="order-1 lg:order-2 bg-[var(--card)] border border-[var(--border)] rounded-[10px] shadow-sm flex flex-col lg:min-h-0 overflow-hidden overscroll-contain">
           {#if visibleCaptures.length < 2}
             <div class="p-8 m-auto text-center space-y-2">
-              <div class="text-sm font-semibold">Butuh minimal 2 capture untuk membandingkan</div>
+              <div class="text-sm font-semibold">At least 2 captures required to compare</div>
               <p class="text-xs text-[var(--muted-foreground)] max-w-md">
-                Saat ini baru tersedia 1 capture. Rekam capture kedua untuk melihat perbandingan side-by-side (ms, SQL, requests, dan findings).
+                Only 1 capture is available right now. Record a second capture to view a side-by-side comparison (ms, SQL, requests, and findings).
               </p>
             </div>
           {:else}
@@ -238,17 +238,17 @@
                 <CapturePickerMenu testId="before-picker" roleLabel="Before:" captures={visibleCaptures} selectedId={beforeId} onSelect={(id) => pickCapture('before', id)} />
                 <ArrowRight class="w-3.5 h-3.5 text-[var(--muted-foreground)] shrink-0" aria-hidden="true" />
                 <CapturePickerMenu testId="after-picker" roleLabel="After:" captures={visibleCaptures} selectedId={afterId} onSelect={(id) => pickCapture('after', id)} />
-                <button type="button" aria-label="Swap" title="Tukar Before dan After" onclick={swapPair} class="w-7 h-7 rounded-md hover:bg-[var(--accent)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] flex items-center justify-center transition">
+                <button type="button" aria-label="Swap" title="Swap Before and After" onclick={swapPair} class="w-7 h-7 rounded-md hover:bg-[var(--accent)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] flex items-center justify-center transition">
                   <ArrowLeftRight class="w-3.5 h-3.5" aria-hidden="true" />
                 </button>
               </div>
 
               <div class="flex flex-wrap items-center gap-1 bg-[var(--background)] p-0.5 rounded-md border border-[var(--border)]">
                 {#each [
-                  { id: 'all', label: 'Semua' },
-                  { id: 'shared', label: `Endpoint sama (${model.totals.endpoints.shared})` },
-                  { id: 'changed_shape', label: `Dipangkas / Baru (${model.totals.endpoints.onlyBefore + model.totals.endpoints.onlyAfter})` },
-                  { id: 'with_findings', label: 'Ada temuan' }
+                  { id: 'all', label: 'All' },
+                  { id: 'shared', label: `Shared endpoints (${model.totals.endpoints.shared})` },
+                  { id: 'changed_shape', label: `Removed / New (${model.totals.endpoints.onlyBefore + model.totals.endpoints.onlyAfter})` },
+                  { id: 'with_findings', label: 'With findings' }
                 ] as fp (fp.id)}
                   <button
                     type="button"
@@ -271,7 +271,7 @@
                 </button>
               </div>
             {:else if loading && beforeRequests.length === 0 && afterRequests.length === 0}
-              <div class="p-6 text-xs text-[var(--muted-foreground)]">Memuat perbandingan capture side-by-side&hellip;</div>
+              <div class="p-6 text-xs text-[var(--muted-foreground)]">Loading side-by-side capture comparison&hellip;</div>
             {:else}
               <div class="grid grid-cols-2 md:grid-cols-4 gap-px bg-[var(--border)] border-b border-[var(--border)] shrink-0">
                 <div data-testid="kpi-requests" class="bg-[var(--card)] px-3.5 sm:px-4 py-2.5">
@@ -297,7 +297,7 @@
                 </div>
 
                 <div data-testid="kpi-db-ms" class="bg-[var(--card)] px-3.5 sm:px-4 py-2.5">
-                  <div class="text-[11px] text-[var(--muted-foreground)]">Latensi (p95 DB &amp; Req)</div>
+                  <div class="text-[11px] text-[var(--muted-foreground)]">Latency (p95 DB &amp; Req)</div>
                   <div class="text-sm font-semibold num-tabular mt-0.5">
                     {fmtNum(model.totals.p95DbMs.before)}ms &rarr; {fmtNum(model.totals.p95DbMs.after)}ms
                     <span class="text-xs {deltaTone(model.totals.p95DbMs.delta)}">({fmtSignedMs(model.totals.p95DbMs.delta)})</span>
@@ -354,7 +354,7 @@
     <div class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm" role="status" aria-live="polite">
       {#each pendingDeletes as item (item.id)}
         <div class="px-3.5 py-2.5 rounded-[10px] bg-[var(--card)] border border-[var(--border)] shadow-lg flex items-center justify-between gap-3 text-xs">
-          <span class="truncate">Menghapus <strong class="font-semibold">{item.label}</strong>&hellip;</span>
+          <span class="truncate">Deleting <strong class="font-semibold">{item.label}</strong>&hellip;</span>
           <button type="button" onclick={() => undoDelete(item.id)} class="h-6 px-2.5 rounded bg-[var(--accent)] hover:opacity-90 text-[var(--foreground)] font-semibold inline-flex items-center gap-1 shrink-0 transition">
             <RotateCcw class="w-3 h-3" aria-hidden="true" /><span>Undo</span>
           </button>

@@ -1,6 +1,8 @@
 <script lang="ts">
   import {
     AlignLeft,
+    ChevronsDownUp,
+    ChevronsUpDown,
     LayoutGrid,
     ListTree,
     LocateFixed,
@@ -17,6 +19,8 @@
     followPlay?: boolean;
     waterfallOpen?: boolean;
     collapseClean: boolean;
+    expandedDetails?: boolean;
+    detailsLoading?: boolean;
     addTextMode: boolean;
     showFeOrigins?: boolean;
     outlineOpen?: boolean;
@@ -26,6 +30,7 @@
     onToggleFollowPlay?: () => void;
     onToggleWaterfall: () => void;
     onToggleCollapseClean: () => void;
+    onToggleExpandDetails?: () => void;
     onToggleAddText: () => void;
     onToggleFeOrigins?: () => void;
     onToggleOutline?: () => void;
@@ -39,6 +44,8 @@
     followPlay = true,
     waterfallOpen = false,
     collapseClean,
+    expandedDetails = false,
+    detailsLoading = false,
     addTextMode,
     showFeOrigins = false,
     outlineOpen = false,
@@ -48,6 +55,7 @@
     onToggleFollowPlay,
     onToggleWaterfall,
     onToggleCollapseClean,
+    onToggleExpandDetails,
     onToggleAddText,
     onToggleFeOrigins,
     onToggleOutline,
@@ -61,7 +69,7 @@
   aria-pressed={stepPlaying}
   disabled={!canPlay}
   onclick={onToggleStepPlay}
-  title={canPlay ? 'Step Play' : 'Butuh flow hasil rekaman dengan capture yang masih ada'}
+  title={canPlay ? 'Step Play' : 'Requires a recorded flow with an active capture'}
   class="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-xl px-3 text-[12.5px] font-medium whitespace-nowrap transition-colors hover:bg-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-50"
   style:background-color={stepPlaying ? 'rgba(234, 75, 62, 0.12)' : 'transparent'}
   style:color={stepPlaying ? '#EA4B3E' : 'var(--foreground)'}
@@ -75,7 +83,7 @@
     data-testid="flow-follow-btn"
     aria-pressed={followPlay}
     onclick={onToggleFollowPlay}
-    title="Ikuti langkah aktif secara otomatis (geser manual akan menjeda Follow)"
+    title="Follow active step automatically (manual pan pauses Follow)"
     class="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-xl px-2.5 text-[12.5px] font-medium whitespace-nowrap transition-colors hover:bg-[var(--accent)]"
     style:background-color={followPlay ? 'rgba(234, 75, 62, 0.12)' : 'transparent'}
     style:color={followPlay ? '#EA4B3E' : 'var(--muted-foreground)'}
@@ -109,13 +117,33 @@
   <span>Collapse clean</span>
 </button>
 
+{#if onToggleExpandDetails}
+  <button
+    type="button"
+    data-testid="flow-expand-details-btn"
+    aria-pressed={expandedDetails}
+    onclick={onToggleExpandDetails}
+    title="Expand or collapse SQL, request status, and finding summaries across all cards"
+    class="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-xl px-3 text-[12.5px] font-medium whitespace-nowrap transition-colors hover:bg-[var(--accent)]"
+    style:background-color={expandedDetails ? 'var(--accent)' : 'transparent'}
+    style:color={expandedDetails ? 'var(--foreground)' : 'var(--muted-foreground)'}
+  >
+    {#if expandedDetails}
+      <ChevronsDownUp class="h-4 w-4 shrink-0" aria-hidden="true" />
+    {:else}
+      <ChevronsUpDown class="h-4 w-4 shrink-0" aria-hidden="true" />
+    {/if}
+    <span>{detailsLoading ? 'Loading…' : expandedDetails ? 'Collapse all' : 'Expand all'}</span>
+  </button>
+{/if}
+
 {#if stepCount > 1 && onToggleOutline}
   <button
     type="button"
     data-testid="flow-outline-btn"
     aria-pressed={outlineOpen}
     onclick={onToggleOutline}
-    title="Daftar langkah & grup halaman"
+    title="Step list & page groups"
     class="inline-flex h-8 items-center gap-1.5 rounded-xl px-3 text-[12.5px] font-medium whitespace-nowrap transition-colors hover:bg-[var(--accent)]"
     style:background-color={outlineOpen ? 'var(--accent)' : 'transparent'}
     style:color={outlineOpen ? 'var(--foreground)' : 'var(--muted-foreground)'}
@@ -129,7 +157,7 @@
   type="button"
   aria-pressed={addTextMode}
   onclick={onToggleAddText}
-  title="Tambah teks di kanvas (T)"
+  title="Add canvas text (T)"
   class="inline-flex h-8 items-center gap-1.5 rounded-xl px-3 text-[12.5px] font-medium whitespace-nowrap transition-colors hover:bg-[var(--accent)]"
   style:background-color={addTextMode ? 'rgba(234, 75, 62, 0.12)' : 'transparent'}
   style:color={addTextMode ? '#EA4B3E' : 'var(--muted-foreground)'}
@@ -144,7 +172,7 @@
   type="button"
   aria-pressed={showFeOrigins}
   onclick={onToggleFeOrigins}
-  title="Tampilkan asal interaksi FE (Vein Bridge)"
+  title="Show FE interaction origins (Vein Bridge)"
   class="inline-flex h-8 items-center gap-1.5 rounded-xl px-3 text-[12.5px] font-medium whitespace-nowrap transition-colors hover:bg-[var(--accent)]"
   style:background-color={showFeOrigins ? 'var(--accent)' : 'transparent'}
   style:color={showFeOrigins ? 'var(--foreground)' : 'var(--muted-foreground)'}
@@ -156,7 +184,7 @@
 <button
   type="button"
   onclick={onTidy}
-  title="Rapikan langkah dalam satu kolom"
+  title="Tidy steps in a column"
   class="inline-flex h-8 items-center gap-1.5 rounded-xl px-3 text-[12.5px] font-medium whitespace-nowrap transition-colors hover:bg-[var(--accent)]"
   style="color: var(--muted-foreground);"
 >

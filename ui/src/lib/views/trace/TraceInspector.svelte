@@ -133,7 +133,7 @@
       copyError = null;
       setTimeout(() => (copied = false), 1500);
     } catch {
-      copyError = 'Gagal menyalin ke clipboard.';
+      copyError = 'Failed to copy to clipboard.';
     }
   }
 
@@ -243,7 +243,7 @@
     {:else if activeTab === 'sql'}
       {#if scopedQueries.length === 0}
         <div class="p-4" style="color: var(--muted-foreground);">
-          Tidak ada query SQL yang cocok pada node ini.
+          No matching SQL queries on this node.
         </div>
       {:else}
         <div class="divide-y" style="border-color: var(--border);">
@@ -282,7 +282,7 @@
 
               {#if q.candidates && q.candidates.length > 0}
                 <div class="space-y-1 border-t pt-2 text-[11px]" style="border-color: var(--border);">
-                  <div style="color: var(--muted-foreground);">Kandidat overlap:</div>
+                  <div style="color: var(--muted-foreground);">Overlap candidates:</div>
                   {#each q.candidates as cand (cand.request_id)}
                     <div class="code-font num-tabular">
                       {formatCandidateOverlap(cand)}
@@ -359,7 +359,7 @@
             >{responseBodyPreview}</pre>
             {#if responseBodyTruncated}
               <p class="text-[11px]" style="color: var(--muted-foreground);">
-                Preview dibatasi maksimal 64 KB.
+                Preview capped at 64 KB.
               </p>
             {/if}
           {:else}

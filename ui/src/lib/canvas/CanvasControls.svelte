@@ -257,7 +257,7 @@
 <nav
   id="bottom-dock"
   class="hud-overlay nowheel nopan canvas-noselect overscroll-contain pointer-events-auto fixed bottom-3 left-1/2 z-30 -translate-x-1/2"
-  aria-label="Kontrol kanvas"
+  aria-label="Canvas controls"
   onwheel={stopCanvasEvent}
   onpointerdown={stopCanvasEvent}
 >
@@ -283,7 +283,7 @@
 <div
   id="zoom-pill"
   role="group"
-  aria-label="Kontrol zoom"
+  aria-label="Zoom controls"
   class="hud-overlay nowheel nopan overscroll-contain fixed bottom-3 right-3 z-30 flex h-11 items-center gap-1 rounded-2xl border px-2 text-xs shadow-md num-tabular"
   style="background-color: var(--card); border-color: var(--border);"
   onwheel={stopCanvasEvent}
@@ -305,7 +305,7 @@
     type="text"
     inputmode="numeric"
     aria-label="Zoom percentage"
-    title="Ketik persentase zoom lalu tekan Enter"
+    title="Type a zoom percentage and press Enter"
     bind:value={zoomDraft}
     onfocus={(e) => {
       zoomFocused = true;

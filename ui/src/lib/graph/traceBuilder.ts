@@ -3,7 +3,7 @@ import { severityRank } from '../domain/severity';
 import type { BuiltGraph, VeinGraphEdge, VeinGraphNode } from './mapBuilder';
 
 /** Pseudo-table for queries whose SQL could not be parsed into tables. */
-export const UNPARSED_TABLE = '(SQL tanpa tabel)';
+export const UNPARSED_TABLE = '(SQL without table)';
 
 /**
  * Builds a 1-Endpoint Trace graph (`[FE Origin] -> HTTP Request -> 1 Node per Table -> Findings / Response`).
@@ -118,7 +118,7 @@ export function buildTraceGraph(
       data: {
         kind: 'table',
         label: table,
-        subtitle: `${grp.count} SQL · ${grp.totalMs} ms · ${patterns.length} pola`,
+        subtitle: `${grp.count} SQL · ${grp.totalMs} ms · ${patterns.length} ${patterns.length === 1 ? 'pattern' : 'patterns'}`,
         queryCount: grp.count,
         patternCount: patterns.length,
         patterns

@@ -54,13 +54,13 @@
     }
     const list: { id: string; title: string | null; items: readonly AlignedDiffRow[] }[] = [];
     if (sharedRows.length > 0) {
-      list.push({ id: 'shared', title: `Endpoint sama (${sharedRows.length})`, items: sharedRows });
+      list.push({ id: 'shared', title: `Shared endpoints (${sharedRows.length})`, items: sharedRows });
     }
     if (onlyBeforeRows.length > 0) {
-      list.push({ id: 'only_before', title: `Dipangkas di After (${onlyBeforeRows.length})`, items: onlyBeforeRows });
+      list.push({ id: 'only_before', title: `Removed in After (${onlyBeforeRows.length})`, items: onlyBeforeRows });
     }
     if (onlyAfterRows.length > 0) {
-      list.push({ id: 'only_after', title: `Baru di After (${onlyAfterRows.length})`, items: onlyAfterRows });
+      list.push({ id: 'only_after', title: `New in After (${onlyAfterRows.length})`, items: onlyAfterRows });
     }
     return list;
   });
@@ -143,7 +143,7 @@
     <div class="flex-1 overflow-y-auto overscroll-contain divide-y" style="border-color: var(--border);">
       {#if rows.length === 0}
         <div class="p-8 text-center text-xs" style="color: var(--muted-foreground);">
-          Tidak ada endpoint pada filter ini.
+          No endpoints match this filter.
         </div>
       {:else}
         {#each sections as sec (sec.id)}
@@ -198,11 +198,11 @@
                   </span>
                   {#if row.presence === 'only_before'}
                     <span class="text-[10.5px] shrink-0 text-[var(--muted-foreground)]">
-                      &middot; Tidak ada di After
+                      &middot; Removed in After
                     </span>
                   {:else if row.presence === 'only_after'}
                     <span class="text-[10.5px] shrink-0 text-[var(--muted-foreground)]">
-                      &middot; Baru di After
+                      &middot; New in After
                     </span>
                   {/if}
                   {#if bFindings.length > 0 || aFindings.length > 0}
@@ -269,7 +269,7 @@
                       </span>
                     {/if}
                     {#if (row.deltaSql ?? 0) === 0 && (row.deltaDurationMs ?? 0) === 0 && (row.deltaFindings ?? 0) === 0}
-                      <span class="code-font num-tabular text-[var(--muted-foreground)]">= sama</span>
+                      <span class="code-font num-tabular text-[var(--muted-foreground)]">= unchanged</span>
                     {/if}
                   {:else}
                     <span class="text-[var(--muted-foreground)] opacity-50">&mdash;</span>
@@ -314,7 +314,7 @@
                       Before ({bFindings.length} findings)
                     </div>
                     {#if bFindings.length === 0}
-                      <p style="color: var(--muted-foreground);">Tidak ada finding di Before.</p>
+                      <p style="color: var(--muted-foreground);">No findings in Before.</p>
                     {:else}
                       {#each bFindings as f (f.id)}
                         {@const meta = severityMeta(f.class)}
@@ -340,7 +340,7 @@
                       After ({aFindings.length} findings)
                     </div>
                     {#if aFindings.length === 0}
-                      <p style="color: #10B981;">Bersih (0 findings).</p>
+                      <p style="color: #10B981;">Clean (0 findings).</p>
                     {:else}
                       {#each aFindings as f (f.id)}
                         {@const meta = severityMeta(f.class)}

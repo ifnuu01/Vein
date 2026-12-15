@@ -100,7 +100,7 @@ export function buildWaterfall(
     return {
       connectionId,
       label: `PG conn-${n} · ${sql}`,
-      tooltip: `Koneksi Postgres ${connectionId} · ${sql} · ${span} ms dari query pertama ke terakhir`,
+      tooltip: `Postgres connection ${connectionId} · ${sql} · ${span} ms from first to last query`,
       ticks: list.map((q) => ({
         queryId: q.id,
         requestId: q.request_id,

@@ -272,7 +272,7 @@
           type="button"
           class="nopan nodrag code-font absolute -top-2 -right-2 z-10 rounded border px-1.5 py-0.5 text-[10px] font-medium transition-colors"
           style="background-color: var(--background); border-color: var(--border); color: var(--foreground);"
-          title="Klik untuk expand pola SQL"
+          title="Click to expand SQL patterns"
           onpointerdown={(e) => e.stopPropagation()}
           onclick={(e) => {
             e.stopPropagation();

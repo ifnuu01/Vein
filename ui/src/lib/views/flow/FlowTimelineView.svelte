@@ -104,7 +104,7 @@
       <div class="flex items-center gap-2">
         <span class="font-semibold">Sequence Timeline</span>
         <span class="code-font num-tabular text-[11px]" style="color: var(--muted-foreground);">
-          {visibleSteps.length} / {steps.length} langkah
+          {visibleSteps.length} / {steps.length} {steps.length === 1 ? 'step' : 'steps'}
         </span>
       </div>
       <div class="flex items-center gap-1.5">
@@ -114,7 +114,7 @@
           class="h-6 rounded border px-2 text-[11px] font-medium transition hover:bg-[var(--accent)]"
           style="border-color: var(--border); color: {collapseClean ? 'var(--foreground)' : 'var(--muted-foreground)'}; background-color: {collapseClean ? 'var(--accent)' : 'var(--background)'};"
         >
-          {collapseClean ? 'Tampilkan semua' : 'Collapse clean'}
+          {collapseClean ? 'Show all' : 'Collapse clean'}
         </button>
         {#if captureId && captureStatus !== 'expired'}
           <button
@@ -132,7 +132,7 @@
     <div class="flex-1 overflow-y-auto overscroll-contain p-4 space-y-3">
       {#if visibleSteps.length === 0}
         <div class="p-8 text-center text-xs" style="color: var(--muted-foreground);">
-          {steps.length === 0 ? 'Belum ada langkah dalam flow ini.' : 'Semua langkah bersih dari findings.'}
+          {steps.length === 0 ? 'No steps in this flow yet.' : 'All steps are clean (no findings).'}
         </div>
       {:else}
         {#each visibleSteps as step, idx (stepNodeKey(step.order))}

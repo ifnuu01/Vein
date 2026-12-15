@@ -129,7 +129,7 @@
       findingsError = null;
     } catch (err: unknown) {
       if (wanted !== scope) return;
-      findingsError = err instanceof Error ? err.message : 'Gagal memuat findings.';
+      findingsError = err instanceof Error ? err.message : 'Failed to load findings.';
     } finally {
       findingsLoaded = true;
     }
@@ -151,9 +151,9 @@
     } catch (err: unknown) {
       if (err instanceof ApiError && err.status === 401) {
         authRequired = true;
-        authError = token ? 'Token tidak cocok dengan workspace ini.' : null;
+        authError = token ? 'Token does not match this workspace.' : null;
       } else {
-        connectionError = err instanceof Error ? err.message : 'Gagal terhubung ke daemon Vein.';
+        connectionError = err instanceof Error ? err.message : 'Failed to connect to Vein daemon.';
       }
     } finally {
       loading = false;
@@ -181,7 +181,7 @@
 {#if loading}
   <main class="flex h-screen w-full items-center justify-center canvas-dot-grid">
     <p class="code-font text-xs" style="color: var(--muted-foreground);">
-      Menghubungkan ke daemon Vein...
+      Connecting to Vein daemon...
     </p>
   </main>
 {:else if authRequired}
@@ -198,7 +198,7 @@
     >
       <div class="mb-3 flex items-center gap-2">
         <ShieldAlert class="h-4 w-4" style="color: var(--vein-critical);" />
-        <h1 class="text-sm font-semibold">Koneksi Daemon Terputus</h1>
+        <h1 class="text-sm font-semibold">Daemon Connection Lost</h1>
       </div>
       <p class="mb-4 text-xs" style="color: var(--muted-foreground);">
         {connectionError}
@@ -213,7 +213,7 @@
         style="background-color: var(--vein-primary);"
       >
         <RefreshCw class="h-3.5 w-3.5" />
-        <span>Coba Lagi</span>
+        <span>Retry</span>
       </button>
     </div>
   </main>
@@ -277,7 +277,7 @@
       onUiEvent={handleUiEvent}
       onLiveChange={() => {
         void refreshWorkspace().catch((err: unknown) => {
-          connectionError = err instanceof Error ? err.message : 'Gagal memuat ulang workspace.';
+          connectionError = err instanceof Error ? err.message : 'Failed to reload workspace.';
         });
         void refreshFindings();
       }}

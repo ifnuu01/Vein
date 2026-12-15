@@ -77,7 +77,7 @@
       error = null;
     } catch (err: unknown) {
       if (currentKey !== scopeKey) return;
-      error = err instanceof Error ? err.message : 'Gagal memuat daftar request.';
+      error = err instanceof Error ? err.message : 'Failed to load requests.';
     } finally {
       if (currentKey === scopeKey) {
         loading = false;
@@ -207,7 +207,7 @@
           </div>
         {:else if requests.length === 0}
           <div class="p-6 text-center text-xs" style="color: var(--muted-foreground);">
-            Belum ada request pada scope ini.
+            No requests in this scope yet.
           </div>
         {:else}
           <div
@@ -279,7 +279,7 @@
         {/if}
       {:else if findings.length === 0}
         <div class="p-6 text-center text-xs" style="color: var(--muted-foreground);">
-          Belum ada finding pada scope ini.
+          No findings in this scope yet.
         </div>
       {:else}
         <div

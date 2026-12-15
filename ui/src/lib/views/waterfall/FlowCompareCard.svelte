@@ -58,7 +58,7 @@
       compareOutput = res;
     } catch (err: unknown) {
       if (seq !== fetchSeq) return;
-      errorMsg = err instanceof Error ? err.message : 'Gagal memuat perbandingan.';
+      errorMsg = err instanceof Error ? err.message : 'Failed to load comparison.';
       compareOutput = null;
     } finally {
       if (seq === fetchSeq) loading = false;
@@ -100,7 +100,7 @@
   data-testid="flow-compare-card"
   role="region"
   aria-label="Compare flow"
-  title={disabled ? 'Selesaikan rekaman dulu' : undefined}
+  title={disabled ? 'Finish recording first' : undefined}
   onwheel={stopCanvasEvent}
   onpointerdown={stopCanvasEvent}
   class="hud-overlay nowheel nopan overscroll-contain selectable flex flex-wrap items-center justify-between gap-3 rounded-[10px] border px-3 py-1.5 text-xs shadow-sm"
@@ -110,7 +110,7 @@
   {#if !pair}
     <div class="flex items-center gap-2" style="color: var(--muted-foreground);">
       <GitCompare class="h-3.5 w-3.5 shrink-0" />
-      <span>Belum ada capture pembanding</span>
+      <span>No comparison capture yet</span>
     </div>
   {:else}
     <div class="flex min-w-0 items-center gap-2">
@@ -132,7 +132,7 @@
         <button
           type="button"
           {disabled}
-          title={disabled ? 'Selesaikan rekaman dulu' : 'Coba lagi'}
+          title={disabled ? 'Finish recording first' : 'Retry'}
           onclick={() => {
             if (pair) void loadCompare(pair.before.id, pair.after.id);
           }}
@@ -140,7 +140,7 @@
           style="border-color: var(--border);"
         >
           <RefreshCw class="h-3 w-3" />
-          <span>Coba Lagi</span>
+          <span>Retry</span>
         </button>
       </div>
     {:else if kpis}
@@ -170,7 +170,7 @@
     <button
       type="button"
       {disabled}
-      title={disabled ? 'Selesaikan rekaman dulu' : 'Buka perbandingan lengkap'}
+      title={disabled ? 'Finish recording first' : 'Open full diff'}
       onclick={() => {
         if (!pair || disabled) return;
         nav.openDiff(pair.before.id, pair.after.id);

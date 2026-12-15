@@ -119,7 +119,7 @@
       copied = true;
       setTimeout(() => (copied = false), 1500);
     } catch {
-      traceError = 'Gagal menyalin ke clipboard.';
+      traceError = 'Failed to copy to clipboard.';
     }
   }
 
@@ -133,7 +133,7 @@
         page.items.find((r) => r.endpoint === ep.endpoint) ??
         page.items.find((r) => r.method === ep.method && r.normalized_route === ep.route);
       if (!match) {
-        traceError = 'Belum ada request untuk endpoint ini pada scope aktif.';
+        traceError = 'No requests for this endpoint in the active scope yet.';
         return;
       }
       nav.openTrace({
@@ -144,7 +144,7 @@
         requestId: match.id
       });
     } catch (err: unknown) {
-      traceError = err instanceof Error ? err.message : 'Gagal membuka trace endpoint.';
+      traceError = err instanceof Error ? err.message : 'Failed to open endpoint trace.';
     } finally {
       openingTrace = false;
     }
@@ -314,7 +314,7 @@
             class="inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-md px-3 text-xs font-medium text-white transition-opacity hover:opacity-90"
             style="background-color: var(--vein-primary);"
           >
-            <span>{openingTrace ? 'Memuat trace...' : 'Open trace'}</span>
+            <span>{openingTrace ? 'Loading trace...' : 'Open trace'}</span>
             <ArrowUpRight class="h-3.5 w-3.5" />
           </button>
         </div>
@@ -464,7 +464,7 @@
             class="inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-md px-3 text-xs font-medium text-white transition-opacity hover:opacity-90"
             style="background-color: var(--vein-primary);"
           >
-            <span>{openingTrace ? 'Memuat trace...' : 'Open trace'}</span>
+            <span>{openingTrace ? 'Loading trace...' : 'Open trace'}</span>
             <ArrowUpRight class="h-3.5 w-3.5" />
           </button>
         {/if}

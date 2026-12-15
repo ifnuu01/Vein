@@ -27,7 +27,7 @@
       flows = list;
     } catch (err: unknown) {
       if (seq !== fetchSeq) return;
-      loadError = err instanceof Error ? err.message : 'Gagal memuat daftar flow.';
+      loadError = err instanceof Error ? err.message : 'Failed to load flows.';
     } finally {
       if (seq === fetchSeq) loading = false;
     }
@@ -42,7 +42,7 @@
 
   function openManualFlow(): void {
     open = false;
-    nav.openFlow({ flowId: null, captureId: null, title: 'Flow baru' });
+    nav.openFlow({ flowId: null, captureId: null, title: 'New flow' });
   }
 
   function openSavedFlow(flow: FeatureFlow): void {
@@ -75,10 +75,10 @@
   <button
     type="button"
     data-testid="flow-menu-button"
-    aria-label="Buka atau buat Feature Flow"
+    aria-label="Open or create Feature Flow"
     aria-haspopup="menu"
     aria-expanded={open}
-    title="Buka atau buat Feature Flow"
+    title="Open or create Feature Flow"
     onclick={toggleMenu}
     class="inline-flex h-6 w-6 items-center justify-center rounded transition-colors hover:bg-[var(--accent)]"
     style="color: {open ? 'var(--foreground)' : 'var(--muted-foreground)'}; background-color: {open
@@ -106,14 +106,14 @@
         style="color: var(--foreground);"
       >
         <Plus class="h-3.5 w-3.5 shrink-0" style="color: var(--vein-primary);" aria-hidden="true" />
-        <span>Flow manual baru</span>
+        <span>New manual flow</span>
       </button>
 
       <div class="my-1 h-px" style="background-color: var(--border);"></div>
 
       {#if loading && flows.length === 0}
         <div class="px-2.5 py-2 text-[11px]" style="color: var(--muted-foreground);">
-          Memuat flow tersimpan&hellip;
+          Loading saved flows&hellip;
         </div>
       {:else if loadError}
         <div class="space-y-1.5 px-2.5 py-2 text-[11px]">
@@ -125,12 +125,12 @@
             style="background-color: var(--background); border: 1px solid var(--border); color: var(--foreground);"
           >
             <RefreshCw class="h-3 w-3" aria-hidden="true" />
-            <span>Coba lagi</span>
+            <span>Retry</span>
           </button>
         </div>
       {:else if flows.length === 0}
         <div class="px-2.5 py-2 text-[11px]" style="color: var(--muted-foreground);">
-          Belum ada flow tersimpan.
+          No saved flows yet.
         </div>
       {:else}
         <div class="max-h-64 overflow-y-auto overscroll-contain">

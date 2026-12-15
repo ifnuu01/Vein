@@ -79,7 +79,7 @@
     } catch (err: unknown) {
       if (seq !== fetchSeq) return;
       markdown = null;
-      error = err instanceof Error ? err.message : 'Gagal memuat laporan markdown.';
+      error = err instanceof Error ? err.message : 'Failed to load markdown report.';
     } finally {
       if (seq === fetchSeq) {
         loading = false;
@@ -159,7 +159,7 @@
         triggerDownload(html, 'text/html;charset=utf-8', `vein-report-${captureId}.html`);
       },
       'HTML report downloaded.',
-      'Gagal mengekspor laporan HTML.'
+      'Failed to export HTML report.'
     );
   }
 
@@ -171,7 +171,7 @@
         triggerDownload(otlpJson, 'application/json;charset=utf-8', `vein-traces-${captureId}.otlp.json`);
       },
       'OTLP JSON exported.',
-      'Gagal mengekspor OTLP JSON.'
+      'Failed to export OTLP JSON.'
     );
   }
 </script>
@@ -234,7 +234,7 @@
             class="inline-flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium"
             style="background-color: var(--background); border-color: var(--border); color: var(--foreground);"
           >
-            <span class="max-w-[160px] truncate">{selectedCapture?.label ?? 'Pilih capture'}</span>
+            <span class="max-w-[160px] truncate">{selectedCapture?.label ?? 'Select capture'}</span>
             <ChevronDown class="h-3.5 w-3.5" style="color: var(--muted-foreground);" />
           </button>
 
@@ -242,7 +242,7 @@
             <div
               role="menu"
               tabindex="-1"
-              aria-label="Pilih capture"
+              aria-label="Select capture"
               class="overscroll-contain absolute top-8 left-0 z-50 max-h-60 min-w-[220px] overflow-y-auto rounded-lg border p-1 shadow-lg"
               style="background-color: var(--card); border-color: var(--border);"
               onpointerdown={(e) => e.stopPropagation()}
@@ -275,7 +275,7 @@
         </div>
 
         <div class="relative flex items-center gap-1.5">
-          <span style="color: var(--muted-foreground);">Bandingkan dengan:</span>
+          <span style="color: var(--muted-foreground);">Compare with:</span>
           <button
             type="button"
             aria-haspopup="menu"
@@ -288,7 +288,7 @@
             class="inline-flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium"
             style="background-color: var(--background); border-color: var(--border); color: var(--foreground);"
           >
-            <span class="max-w-[160px] truncate">{selectedVs?.label ?? 'Tanpa pembanding'}</span>
+            <span class="max-w-[160px] truncate">{selectedVs?.label ?? 'None'}</span>
             <ChevronDown class="h-3.5 w-3.5" style="color: var(--muted-foreground);" />
           </button>
 
@@ -296,7 +296,7 @@
             <div
               role="menu"
               tabindex="-1"
-              aria-label="Pilih capture pembanding"
+              aria-label="Select comparison capture"
               class="overscroll-contain absolute top-8 left-0 z-50 max-h-60 min-w-[220px] overflow-y-auto rounded-lg border p-1 shadow-lg"
               style="background-color: var(--card); border-color: var(--border);"
               onpointerdown={(e) => e.stopPropagation()}
@@ -316,7 +316,7 @@
                     <Check class="h-3.5 w-3.5" style="color: var(--vein-primary);" />
                   {/if}
                 </span>
-                <span>Tanpa pembanding</span>
+                <span>None</span>
               </button>
               {#each sortedCaptures as cap (cap.id)}
                 {#if cap.id !== selectedCaptureId}
@@ -352,7 +352,7 @@
     >
       {#if sortedCaptures.length === 0}
         <p class="text-xs" style="color: var(--muted-foreground);">
-          Belum ada capture untuk diekspor.
+          No captures available to export.
         </p>
       {:else if loading}
         <div class="space-y-2">
@@ -372,7 +372,7 @@
               style="border-color: var(--border); color: var(--foreground);"
             >
               <RefreshCw class="h-3 w-3" />
-              <span>Coba Lagi</span>
+              <span>Retry</span>
             </button>
           {/if}
         </div>
@@ -447,7 +447,7 @@
         class="h-7 rounded-md px-3 text-xs font-medium"
         style="background-color: var(--accent); color: var(--foreground);"
       >
-        Tutup
+        Close
       </button>
     </div>
   </div>

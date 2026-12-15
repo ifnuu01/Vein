@@ -1,7 +1,15 @@
-import type { FeOrigin, Finding, FlowStep, WorkspaceMap } from '../../api/types';
+import type {
+  FeOrigin,
+  Finding,
+  FlowStep,
+  RequestListItem,
+  UiRequestDetail,
+  WorkspaceMap
+} from '../../api/types';
 import type { CanvasEdge } from '../../canvas/types';
 import { formatEndpoint, severityRank } from '../../domain/severity';
 import { stepLanes } from '../../flow/steps';
+import { computeExpandedRowExtras, extractStepExpandedData } from './flowDetails';
 import {
   buildLaneViews,
   feOriginNodeKey,
@@ -11,6 +19,7 @@ import {
   stepFindingNodeKey,
   stepNodeKey,
   type FlowCanvasNode,
+  type FlowDbSqlPatternView,
   type FlowDbTableView,
   type FlowFindingItemView,
   type FlowStepCanvasNode
@@ -206,15 +215,24 @@ export function matchFeOriginsToSteps(
   return { byStepOrder, byNodeId };
 }
 
+export interface FlowColumnExpandOptions {
+  expandedDetails?: boolean;
+  requestDetails?: ReadonlyMap<string, UiRequestDetail>;
+  flatRequestsById?: ReadonlyMap<string, RequestListItem>;
+}
+
 export function computeColumnLayout(
   steps: readonly FlowStep[],
   findings: readonly Finding[] = [],
   captureMap: WorkspaceMap | null = null,
   feOrigins: readonly FeOrigin[] = [],
-  requestTraceIds?: ReadonlyMap<string, string | null>
+  requestTraceIds?: ReadonlyMap<string, string | null>,
+  expandOpts?: FlowColumnExpandOptions
 ): Record<string, { x: number; y: number }> {
   const out: Record<string, { x: number; y: number }> = {};
   const { byStepOrder } = matchFeOriginsToSteps(feOrigins, steps, requestTraceIds);
+  const expanded = Boolean(expandOpts?.expandedDetails);
+  const emptyDetails = new Map<string, UiRequestDetail>();
   let y = STEP_TOP_Y;
 
   for (const step of steps) {
@@ -234,9 +252,26 @@ export function computeColumnLayout(
       out[stepFindingNodeKey(step.order)] = { x: FLOW_FINDING_X, y };
     }
 
-    const stepH = 54 + Math.max(1, lanes.length) * 40;
-    const dbH = tables.length > 0 ? 42 + tables.length * 32 : 0;
-    const findingH = stepFindings.length > 0 ? 40 + stepFindings.length * 46 : 0;
+    let stepH = 54 + Math.max(1, lanes.length) * 40;
+    let dbH = tables.length > 0 ? 42 + tables.length * 32 : 0;
+    let findingH = stepFindings.length > 0 ? 40 + stepFindings.length * 46 : 0;
+
+    if (expanded) {
+      const expandedData = extractStepExpandedData(
+        step,
+        expandOpts?.requestDetails ?? emptyDetails,
+        expandOpts?.flatRequestsById
+      );
+      const laneViews = buildLaneViews(step, findings).map((l) => ({
+        ...l,
+        requests: expandedData.requestsByLaneKey.get(normalizeEndpointKey(l.method, l.normalized_route))
+      }));
+      const extras = computeExpandedRowExtras(laneViews, expandedData.sqlPatterns.length);
+      stepH += extras.stepExtraH;
+      if (tables.length > 0) dbH += extras.dbExtraH;
+      if (stepFindings.length > 0) findingH = 40 + stepFindings.length * extras.findingRowH;
+    }
+
     const feH = stepOrigins.length > 0 ? stepOrigins.length * FE_STACK_GAP_Y - 16 : 0;
     y += Math.max(stepH, dbH, findingH, feH) + STEP_GAP_Y;
   }
@@ -262,15 +297,28 @@ export function buildFlowGraph(params: {
   interactive: boolean;
   feOrigins?: readonly FeOrigin[];
   requestTraceIds?: ReadonlyMap<string, string | null>;
+  expandedDetails?: boolean;
+  detailsLoading?: boolean;
+  requestDetails?: ReadonlyMap<string, UiRequestDetail>;
+  flatRequestsById?: ReadonlyMap<string, RequestListItem>;
   onRemoveStep?: (order: number) => void;
 }): { nodes: FlowCanvasNode[]; edges: CanvasEdge[] } {
   const feOrigins = params.feOrigins ?? [];
+  const expanded = Boolean(params.expandedDetails);
+  const expandOpts: FlowColumnExpandOptions | undefined = expanded
+    ? {
+        expandedDetails: true,
+        requestDetails: params.requestDetails,
+        flatRequestsById: params.flatRequestsById
+      }
+    : undefined;
   const defaultPos = computeColumnLayout(
     params.steps,
     params.findings,
     params.captureMap,
     feOrigins,
-    params.requestTraceIds
+    params.requestTraceIds,
+    expandOpts
   );
   const { byStepOrder: originsByStep } = matchFeOriginsToSteps(
     feOrigins,
@@ -285,7 +333,22 @@ export function buildFlowGraph(params: {
 
   for (const step of params.steps) {
     const stepKey = stepNodeKey(step.order);
-    const lanes = buildLaneViews(step, params.findings, endpointMetrics);
+    let lanes = buildLaneViews(step, params.findings, endpointMetrics);
+    let sqlPatterns: FlowDbSqlPatternView[] | undefined;
+    if (expanded) {
+      const expandedData = extractStepExpandedData(
+        step,
+        params.requestDetails ?? new Map<string, UiRequestDetail>(),
+        params.flatRequestsById
+      );
+      lanes = lanes.map((lane) => ({
+        ...lane,
+        requests: expandedData.requestsByLaneKey.get(
+          normalizeEndpointKey(lane.method, lane.normalized_route)
+        )
+      }));
+      sqlPatterns = expandedData.sqlPatterns;
+    }
     if (params.collapseClean && isStepClean(lanes)) continue;
 
     const dbId = stepDbNodeKey(step.order);
@@ -382,6 +445,8 @@ export function buildFlowGraph(params: {
         highestSeverity: stepSev,
         interactive: params.interactive,
         playActive: isPlayActive,
+        expanded,
+        detailsLoading: Boolean(params.detailsLoading),
         onRemoveStep: params.onRemoveStep
       }
     };
@@ -407,7 +472,10 @@ export function buildFlowGraph(params: {
           selected: params.selectedNodeId === dbId,
           dimmed,
           interactive: params.interactive,
-          playActive: isPlayActive
+          playActive: isPlayActive,
+          expanded,
+          detailsLoading: Boolean(params.detailsLoading),
+          ...(sqlPatterns ? { sqlPatterns } : {})
         }
       });
       const dbHopTarget = hasFe ? 1 : 0;
@@ -473,7 +541,8 @@ export function buildFlowGraph(params: {
           selected: params.selectedNodeId === findingId,
           dimmed,
           interactive: params.interactive,
-          playActive: isPlayActive
+          playActive: isPlayActive,
+          expanded
         }
       });
       edges.push({

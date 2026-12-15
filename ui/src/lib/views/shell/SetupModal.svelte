@@ -96,7 +96,7 @@
 
     <div class="overscroll-contain flex-1 space-y-4 overflow-y-auto p-5 text-xs">
       {#if !status}
-        <p style="color: var(--muted-foreground);">Status daemon belum tersedia.</p>
+        <p style="color: var(--muted-foreground);">Daemon status is not available yet.</p>
       {:else if tab === 'connect'}
         <div
           class="divide-y rounded-lg border"

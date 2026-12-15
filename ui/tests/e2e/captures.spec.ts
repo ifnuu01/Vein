@@ -27,13 +27,13 @@ test('aligned rows separate pruned vs new endpoints, show Delta, support Swap, a
   app
 }) => {
   await openDiff(app);
-  await expect(diffRow(app, 'GET /api/reports/export')).toContainText('Tidak ada di After');
-  await expect(diffRow(app, 'DELETE /api/cart')).toContainText('Baru di After');
+  await expect(diffRow(app, 'GET /api/reports/export')).toContainText('Removed in After');
+  await expect(diffRow(app, 'DELETE /api/cart')).toContainText('New in After');
   await expect(diffRow(app, 'GET /api/products').getByTestId('delta-cell')).toContainText('SQL -5');
 
   await app.getByRole('button', { name: 'Swap' }).click();
-  await expect(diffRow(app, 'GET /api/reports/export')).toContainText('Baru di After');
-  await expect(diffRow(app, 'DELETE /api/cart')).toContainText('Tidak ada di After');
+  await expect(diffRow(app, 'GET /api/reports/export')).toContainText('New in After');
+  await expect(diffRow(app, 'DELETE /api/cart')).toContainText('Removed in After');
 
   await diffRow(app, 'DELETE /api/cart').getByTestId('trace-before-btn').click();
   await expect(app.getByTestId('trace-view')).toBeVisible();

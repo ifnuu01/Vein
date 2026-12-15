@@ -128,7 +128,7 @@
         class="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium transition-colors hover:bg-[var(--accent)]"
         style="color: var(--muted-foreground);"
         aria-expanded={showPortsPopover}
-        title="Status port daemon lokal"
+        title="Local daemon port status"
       >
         <span
           class="h-1.5 w-1.5 rounded-full"
@@ -145,7 +145,7 @@
           class="absolute top-9 left-0 z-50 w-64 rounded-lg border p-3 text-xs shadow-lg"
           style="background-color: var(--card); border-color: var(--border);"
           role="dialog"
-          aria-label="Informasi daemon Vein"
+          aria-label="Vein daemon info"
         >
           <div class="mb-2 flex items-center justify-between">
             <span class="font-semibold">Vein Daemon</span>
@@ -181,7 +181,7 @@
     class="pointer-events-auto flex h-11 min-w-0 items-center gap-1 rounded-xl border px-2 shadow-md"
     style="background-color: var(--card); border-color: var(--border);"
   >
-    <nav class="flex h-full shrink-0 items-center gap-1" aria-label="Tampilan utama">
+    <nav class="flex h-full shrink-0 items-center gap-1" aria-label="Primary views">
       <button
         type="button"
         onclick={() => onSelectTab('findings')}
@@ -250,7 +250,7 @@
       onclick={onOpenSearch}
       class="hidden h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium transition-colors hover:bg-[var(--accent)] md:inline-flex"
       style="color: var(--muted-foreground);"
-      title="Pencarian cepat (Ctrl+K)"
+      title="Quick search (Ctrl+K)"
     >
       <Search class="h-4 w-4" />
       <span class="code-font">Ctrl+K</span>
@@ -261,7 +261,7 @@
       onclick={onOpenExport}
       class="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[12.5px] font-medium transition-colors hover:bg-[var(--accent)]"
       style="color: var(--foreground);"
-      title="Export laporan"
+      title="Export report"
     >
       <Download class="h-4 w-4" style="color: var(--muted-foreground);" />
       <span class="hidden sm:inline">Export</span>
@@ -294,8 +294,8 @@
       onclick={onToggleTheme}
       class="inline-flex h-8 w-8 items-center justify-center rounded-lg transition-colors hover:bg-[var(--accent)]"
       style="color: var(--muted-foreground);"
-      aria-label={theme === 'dark' ? 'Ganti ke tema terang' : 'Ganti ke tema gelap'}
-      title={theme === 'dark' ? 'Tema Terang' : 'Tema Gelap'}
+      aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+      title={theme === 'dark' ? 'Light Theme' : 'Dark Theme'}
     >
       {#if theme === 'dark'}
         <Sun class="h-4 w-4" />
@@ -313,6 +313,6 @@
 >
   <Activity class="h-3.5 w-3.5 shrink-0" style="color: var(--vein-high);" />
   <span class="truncate">
-    Mode baca layar sempit — App Map & Trace penuh tersedia pada lebar ≥1024px.
+    Narrow-screen read-only mode — full App Map & Trace available at ≥1024px width.
   </span>
 </div>

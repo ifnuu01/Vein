@@ -57,7 +57,7 @@
       handledFocus = null;
     } catch (err: unknown) {
       if (seq !== fetchSeq) return;
-      loadError = err instanceof Error ? err.message : 'Gagal memuat App Map.';
+      loadError = err instanceof Error ? err.message : 'Failed to load App Map.';
     } finally {
       if (seq === fetchSeq) loading = false;
     }
@@ -234,7 +234,7 @@
         class="rounded-xl border px-4 py-3 text-xs"
         style="background-color: var(--card); border-color: var(--border); color: var(--muted-foreground);"
       >
-        Memuat App Map...
+        Loading App Map...
       </div>
     </div>
   {:else if loadError && !mapData}
@@ -245,7 +245,7 @@
       >
         <div class="mb-2 flex items-center gap-2">
           <ShieldAlert class="h-4 w-4" style="color: var(--vein-critical);" />
-          <h2 class="text-sm font-semibold">Gagal Memuat App Map</h2>
+          <h2 class="text-sm font-semibold">Failed to Load App Map</h2>
         </div>
         <p class="mb-4 text-xs" style="color: var(--muted-foreground);">{loadError}</p>
         <button
@@ -255,7 +255,7 @@
           style="background-color: var(--vein-primary);"
         >
           <RefreshCw class="h-3.5 w-3.5" />
-          <span>Coba Lagi</span>
+          <span>Retry</span>
         </button>
       </div>
     </div>
@@ -265,9 +265,9 @@
         class="max-w-md rounded-xl border p-5 text-center text-xs"
         style="background-color: var(--card); border-color: var(--border);"
       >
-        <p class="font-medium">Belum ada traffic HTTP atau SQL pada scope ini.</p>
+        <p class="font-medium">No HTTP or SQL traffic in this scope yet.</p>
         <p class="mt-1" style="color: var(--muted-foreground);">
-          Kirim request melalui proxy HTTP Vein atau mulai capture untuk membangun peta endpoint ke tabel.
+          Send requests through the Vein HTTP proxy or start a capture to build the endpoint-to-table map.
         </p>
       </div>
     </div>
@@ -337,7 +337,7 @@
             <div class="group relative flex items-center">
               <button
                 type="button"
-                aria-label="Info ambang 30 endpoint"
+                aria-label="30-endpoint threshold info"
                 class="flex h-6 w-6 items-center justify-center rounded-md transition-colors hover:bg-[var(--accent)]"
                 style="color: var(--muted-foreground);"
               >
@@ -348,7 +348,7 @@
                 class="pointer-events-none invisible absolute top-full right-0 z-50 mt-2 w-64 rounded-[10px] border p-2.5 text-[11px] leading-relaxed opacity-0 shadow-lg transition-opacity group-focus-within:visible group-focus-within:opacity-100 group-hover:visible group-hover:opacity-100"
                 style="background-color: var(--card); border-color: var(--border); color: var(--foreground);"
               >
-                Saat workspace memiliki &gt;30 endpoint, filter Findings only aktif otomatis agar peta endpoint tetap terbaca.
+                When a workspace has &gt;30 endpoints, Findings only is enabled automatically to keep the endpoint map readable.
               </div>
             </div>
           </div>

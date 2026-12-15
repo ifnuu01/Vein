@@ -102,7 +102,7 @@
       </span>
       <button
         type="button"
-        title="Buka trace endpoint"
+        title="Open endpoint trace"
         onclick={(e) => {
           e.stopPropagation();
           nav.openTrace({

@@ -57,7 +57,7 @@ describe('domain mappers', () => {
       { request_id: 'r1', normalized_route: '/api/invoices', overlap_ms: 24 },
       { request_id: 'r2', normalized_route: '/api/me', overlap_ms: 9 }
     ]);
-    expect(label).toBe('ambiguous · 2 kandidat');
+    expect(label).toBe('ambiguous · 2 candidates');
     expect(label).not.toContain('%');
     expect(
       formatCandidateOverlap({ request_id: 'r1', normalized_route: '/api/invoices', overlap_ms: 24 })

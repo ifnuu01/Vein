@@ -75,7 +75,7 @@ test('List drawer: Requests tab lists the scope requests; hostile route text sta
 test('Audit Pack filter chips show real counts, empty-filter state, and reset button', async ({ app }) => {
   await pickScope(app, 'before-fix');
   const bar = app.getByTestId('pack-filter-bar');
-  await expect(bar).toContainText('Semua (3)');
+  await expect(bar).toContainText('All (3)');
   await expect(bar).toContainText('Security (');
   await expect(bar).toContainText('Integrity (');
   await expect(bar).toContainText('PG & ORM (');
