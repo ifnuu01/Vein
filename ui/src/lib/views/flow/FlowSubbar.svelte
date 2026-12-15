@@ -265,9 +265,8 @@
                   class="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs transition-colors hover:bg-[var(--accent)]"
                 >
                   <span
-                    class="code-font shrink-0 rounded px-1 py-0.5 text-[10px] font-semibold uppercase leading-none"
+                    class="code-font shrink-0 text-[11px] font-semibold uppercase leading-none"
                     style:color={methodColor(ep.method)}
-                    style:background-color="color-mix(in srgb, {methodColor(ep.method)} 14%, transparent)"
                   >
                     {ep.method}
                   </span>

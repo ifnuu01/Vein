@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ArrowLeftRight, ArrowRight, Info, RefreshCw, RotateCcw } from 'lucide-svelte';
+  import { ArrowLeftRight, ArrowRight, RefreshCw, RotateCcw } from 'lucide-svelte';
   import { ApiError, apiClient } from '../../api/client';
   import type {
     Capture,
@@ -273,15 +273,6 @@
             {:else if loading && beforeRequests.length === 0 && afterRequests.length === 0}
               <div class="p-6 text-xs text-[var(--muted-foreground)]">Memuat perbandingan capture side-by-side&hellip;</div>
             {:else}
-              {#if model.totals.endpoints.onlyBefore > 0 || model.totals.endpoints.onlyAfter > 0}
-                <div class="px-4 py-2 border-b border-[var(--border)] bg-[var(--background)]/65 flex items-center gap-2 text-[11px] text-[var(--muted-foreground)] shrink-0">
-                  <Info class="w-3.5 h-3.5 text-[#3B82F6] shrink-0" aria-hidden="true" />
-                  <span>
-                    Bentuk alur berubah ({model.totals.endpoints.onlyBefore} endpoint dipangkas di Before, {model.totals.endpoints.onlyAfter} endpoint baru di After) &mdash; bandingkan total workflow &amp; trace tiap sisi secara langsung.
-                  </span>
-                </div>
-              {/if}
-
               <div class="grid grid-cols-2 md:grid-cols-4 gap-px bg-[var(--border)] border-b border-[var(--border)] shrink-0">
                 <div data-testid="kpi-requests" class="bg-[var(--card)] px-3.5 sm:px-4 py-2.5">
                   <div class="text-[11px] text-[var(--muted-foreground)]">Total Requests</div>

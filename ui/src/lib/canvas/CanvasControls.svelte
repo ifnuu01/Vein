@@ -199,18 +199,18 @@
   onpointerdown={stopCanvasEvent}
 >
   <div
-    class="flex h-9 items-center gap-0.5 rounded-[10px] border px-1.5 shadow-sm"
+    class="flex h-11 items-center gap-1 rounded-2xl border px-2 shadow-md"
     style="background-color: var(--card); border-color: var(--border);"
   >
     {@render dockExtra?.()}
     <button
       type="button"
       onclick={() => void api.fit()}
-      class="inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors hover:bg-[var(--accent)]"
+      class="inline-flex h-8 items-center gap-1.5 rounded-xl px-3 text-[12.5px] font-medium transition-colors hover:bg-[var(--accent)]"
       style="color: var(--muted-foreground);"
       title="Fit graph to view"
     >
-      <Maximize2 class="h-3.5 w-3.5" />
+      <Maximize2 class="h-4 w-4" />
       <span>Fit</span>
     </button>
   </div>
@@ -221,7 +221,7 @@
   id="zoom-pill"
   role="group"
   aria-label="Kontrol zoom"
-  class="hud-overlay nowheel nopan overscroll-contain fixed bottom-3 right-3 z-30 flex h-9 items-center gap-0.5 rounded-[10px] border px-1.5 text-xs shadow-sm num-tabular"
+  class="hud-overlay nowheel nopan overscroll-contain fixed bottom-3 right-3 z-30 flex h-11 items-center gap-1 rounded-2xl border px-2 text-xs shadow-md num-tabular"
   style="background-color: var(--card); border-color: var(--border);"
   onwheel={stopCanvasEvent}
   onpointerdown={stopCanvasEvent}
@@ -230,10 +230,10 @@
     type="button"
     aria-label="Zoom out"
     onclick={() => void zoomOut({ duration: 150 })}
-    class="canvas-noselect flex h-7 w-7 items-center justify-center rounded-md transition-colors hover:bg-[var(--accent)]"
+    class="canvas-noselect flex h-8 w-8 items-center justify-center rounded-xl transition-colors hover:bg-[var(--accent)]"
     style="color: var(--foreground);"
   >
-    <Minus class="h-3.5 w-3.5" />
+    <Minus class="h-4 w-4" />
   </button>
 
   <input

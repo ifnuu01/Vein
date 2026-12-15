@@ -210,9 +210,8 @@
           <span style="color: var(--muted-foreground);">Endpoint</span>
           <span class="flex items-center gap-1.5 min-w-0">
             <span
-              class="code-font rounded px-1 py-0.5 text-[10px] font-semibold uppercase"
+              class="code-font text-[11px] font-semibold uppercase"
               style:color={methodColor(endpointNode.method)}
-              style:background-color="color-mix(in srgb, {methodColor(endpointNode.method)} 14%, transparent)"
             >
               {endpointNode.method}
             </span>

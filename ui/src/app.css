@@ -20,8 +20,8 @@
   --vein-high: #F59E0B;
   --vein-ok: #10B981;
   --vein-fe: #3B82F6;
-  --hud-top: 60px;
-  --content-top: 60px;
+  --hud-top: 68px;
+  --content-top: 68px;
 }
 
 html[data-theme="light"] {

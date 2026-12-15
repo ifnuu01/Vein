@@ -938,13 +938,12 @@
   >
     <div class="flex flex-wrap items-center justify-center gap-2">
       <div
-        class="flex h-9 items-center gap-2 rounded-[10px] border px-3 text-xs shadow-sm"
+        class="flex h-10 items-center gap-2 rounded-xl border px-3.5 text-xs shadow-sm"
         style="background-color: var(--card); border-color: var(--border);"
       >
         <span
-          class="code-font rounded px-1 py-0.5 text-[10px] font-semibold uppercase"
+          class="code-font text-[11px] font-semibold uppercase"
           style:color={methodColor(tab.method)}
-          style:background-color="color-mix(in srgb, {methodColor(tab.method)} 14%, transparent)"
         >
           {tab.method}
         </span>
@@ -1150,24 +1149,24 @@
           aria-pressed={stepPlayActive}
           disabled={!detail || detail.queries.length === 0}
           onclick={() => traceWaterfallRef?.toggleStepPlay()}
-          class="inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors hover:bg-[var(--accent)]"
+          class="inline-flex h-8 items-center gap-1.5 rounded-xl px-3 text-[12.5px] font-medium transition-colors hover:bg-[var(--accent)]"
           style:background-color={stepPlayActive ? 'rgba(234, 75, 62, 0.12)' : 'transparent'}
           style:color={stepPlayActive ? '#EA4B3E' : 'var(--foreground)'}
           title="Step Play"
         >
-          <Play class="h-3.5 w-3.5" />
+          <Play class="h-4 w-4" />
           <span>Step Play</span>
         </button>
         <button
           type="button"
           aria-pressed={waterfallOpen}
           onclick={() => traceWaterfallRef?.toggleWaterfall()}
-          class="inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors hover:bg-[var(--accent)]"
+          class="inline-flex h-8 items-center gap-1.5 rounded-xl px-3 text-[12.5px] font-medium transition-colors hover:bg-[var(--accent)]"
           style:background-color={waterfallOpen ? 'var(--accent)' : 'transparent'}
           style:color={waterfallOpen ? 'var(--foreground)' : 'var(--muted-foreground)'}
           title="Connection Waterfall"
         >
-          <AlignLeft class="h-3.5 w-3.5" />
+          <AlignLeft class="h-4 w-4" />
           <span>Waterfall</span>
         </button>
         {#if expandableTableIds.length > 0}
@@ -1176,16 +1175,16 @@
             data-testid="trace-expand-all-btn"
             aria-pressed={allTablesExpanded}
             onclick={toggleExpandAllTables}
-            class="inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors hover:bg-[var(--accent)]"
+            class="inline-flex h-8 items-center gap-1.5 rounded-xl px-3 text-[12.5px] font-medium transition-colors hover:bg-[var(--accent)]"
             style:background-color={allTablesExpanded ? 'var(--accent)' : 'transparent'}
             style:color={allTablesExpanded ? 'var(--foreground)' : 'var(--muted-foreground)'}
             title={allTablesExpanded ? 'Tutup semua detail pola SQL' : 'Buka semua detail pola SQL'}
           >
             {#if allTablesExpanded}
-              <ChevronsDownUp class="h-3.5 w-3.5" />
+              <ChevronsDownUp class="h-4 w-4" />
               <span>Collapse SQL</span>
             {:else}
-              <ChevronsUpDown class="h-3.5 w-3.5" />
+              <ChevronsUpDown class="h-4 w-4" />
               <span>Expand SQL</span>
             {/if}
           </button>
