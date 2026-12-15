@@ -216,8 +216,7 @@
 
         <div class="flex items-center justify-between gap-2 pt-0.5">
           {#if cap.id === beforeId}
-            <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-[var(--accent)] text-[11px] font-medium text-[var(--foreground)]">
-              <span class="w-1.5 h-1.5 rounded-full bg-[var(--muted-foreground)]"></span>
+            <span class="inline-flex items-center px-2 py-0.5 rounded border border-[var(--border)] text-[11px] font-medium text-[var(--foreground)]">
               Before
             </span>
             {#if captures.length >= 2}
@@ -226,8 +225,7 @@
               </button>
             {/if}
           {:else if cap.id === afterId}
-            <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-[#EA4B3E]/15 text-[11px] font-medium text-[#EA4B3E]">
-              <span class="w-1.5 h-1.5 rounded-full bg-[#EA4B3E]"></span>
+            <span class="inline-flex items-center px-2 py-0.5 rounded border border-[var(--border)] text-[11px] font-semibold text-[#EA4B3E]">
               After
             </span>
             {#if captures.length >= 2}

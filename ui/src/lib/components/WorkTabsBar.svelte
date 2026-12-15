@@ -134,7 +134,7 @@
         <div
           data-testid="trace-tab"
           data-work-tab-key={t.key}
-          class="group flex h-7 max-w-[232px] shrink-0 items-center gap-1 rounded-md px-2 text-xs transition-colors hover:bg-[var(--accent)]/60"
+          class="group flex h-8 max-w-[244px] shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-[12.5px] transition-colors hover:bg-[var(--accent)]/60"
           style:background-color={active ? 'var(--accent)' : 'transparent'}
           style:color={active ? 'var(--foreground)' : 'var(--muted-foreground)'}
         >
@@ -146,13 +146,12 @@
             onclick={() => nav.select(t.key)}
           >
             <span
-              class="code-font shrink-0 rounded px-1 py-0.5 text-[9.5px] font-semibold uppercase leading-none"
+              class="code-font shrink-0 text-[11px] font-semibold uppercase leading-none"
               style:color={methodColor(t.method)}
-              style:background-color="color-mix(in srgb, {methodColor(t.method)} 15%, transparent)"
             >
               {t.method}
             </span>
-            <span class="code-font truncate text-[11.5px] font-medium">
+            <span class="code-font truncate text-xs font-medium">
               {t.route}
             </span>
             {#if isDuplicate}
@@ -296,9 +295,8 @@
                       style="color: var(--foreground);"
                     >
                       <span
-                        class="code-font shrink-0 rounded px-1 py-0.5 text-[9.5px] font-semibold uppercase"
+                        class="code-font shrink-0 text-[10.5px] font-semibold uppercase"
                         style:color={methodColor(t.method)}
-                        style:background-color="color-mix(in srgb, {methodColor(t.method)} 15%, transparent)"
                       >
                         {t.method}
                       </span>

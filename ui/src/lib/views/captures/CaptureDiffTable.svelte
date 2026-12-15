@@ -3,7 +3,6 @@
     Activity,
     AlertCircle,
     AlertTriangle,
-    CheckCircle2,
     ChevronDown,
     ChevronRight,
     Gauge,
@@ -90,7 +89,7 @@
     >
       <div class="flex flex-wrap items-center gap-3 min-w-0">
         <span class="inline-flex items-center gap-1.5 min-w-0">
-          <span class="rounded px-1.5 py-0.5 text-[10px] font-semibold bg-[var(--accent)] text-[var(--foreground)]">Before</span>
+          <span class="text-[10.5px] font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">Before</span>
           <span class="font-semibold truncate max-w-[160px]" title={beforeLabel}>{beforeLabel}</span>
           <span class="code-font num-tabular text-[var(--muted-foreground)]">
             {totals.requests.before} req · {totals.totalSql.before} SQL · {totals.findings.before} findings
@@ -99,10 +98,9 @@
             <button
               type="button"
               onclick={() => onOpenFlow(beforeFlowId, beforeId, beforeLabel)}
-              class="inline-flex h-5 items-center gap-1 rounded border px-1.5 text-[10.5px] font-medium hover:bg-[var(--accent)] transition"
-              style="border-color: var(--border); color: var(--foreground);"
+              class="inline-flex h-5 items-center gap-1 px-1 text-[10.5px] font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition"
             >
-              <Workflow class="h-2.5 w-2.5" style="color: var(--muted-foreground);" />
+              <Workflow class="h-3 w-3" />
               <span>Flow</span>
             </button>
           {/if}
@@ -111,12 +109,7 @@
         <span class="text-[var(--muted-foreground)]">&rarr;</span>
 
         <span class="inline-flex items-center gap-1.5 min-w-0">
-          <span
-            class="rounded px-1.5 py-0.5 text-[10px] font-semibold"
-            style="background-color: rgba(234, 75, 62, 0.14); color: #EA4B3E;"
-          >
-            After
-          </span>
+          <span class="text-[10.5px] font-semibold uppercase tracking-wide text-[#EA4B3E]">After</span>
           <span class="font-semibold truncate max-w-[160px]" title={afterLabel}>{afterLabel}</span>
           <span class="code-font num-tabular text-[var(--muted-foreground)]">
             {totals.requests.after} req · {totals.totalSql.after} SQL · {totals.findings.after} findings
@@ -125,10 +118,9 @@
             <button
               type="button"
               onclick={() => onOpenFlow(afterFlowId, afterId, afterLabel)}
-              class="inline-flex h-5 items-center gap-1 rounded border px-1.5 text-[10.5px] font-medium hover:bg-[var(--accent)] transition"
-              style="border-color: var(--border); color: var(--foreground);"
+              class="inline-flex h-5 items-center gap-1 px-1 text-[10.5px] font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition"
             >
-              <Workflow class="h-2.5 w-2.5" style="color: var(--muted-foreground);" />
+              <Workflow class="h-3 w-3" />
               <span>Flow</span>
             </button>
           {/if}
@@ -196,9 +188,8 @@
                     <ChevronRight class="h-3.5 w-3.5 shrink-0" style="color: var(--muted-foreground);" />
                   {/if}
                   <span
-                    class="code-font shrink-0 rounded px-1 py-0.5 text-[10px] font-semibold uppercase"
+                    class="code-font shrink-0 text-[11px] font-semibold uppercase"
                     style:color={methodColor(row.method)}
-                    style:background-color="color-mix(in srgb, {methodColor(row.method)} 14%, transparent)"
                   >
                     {row.method}
                   </span>
@@ -206,29 +197,22 @@
                     {row.route}
                   </span>
                   {#if row.presence === 'only_before'}
-                    <span class="rounded px-1.5 py-0.5 text-[10px] font-medium shrink-0 bg-[var(--accent)] text-[var(--muted-foreground)]">
-                      Tidak ada di After
+                    <span class="text-[10.5px] shrink-0 text-[var(--muted-foreground)]">
+                      &middot; Tidak ada di After
                     </span>
                   {:else if row.presence === 'only_after'}
-                    <span
-                      class="rounded px-1.5 py-0.5 text-[10px] font-medium shrink-0"
-                      style="background-color: rgba(59, 130, 246, 0.14); color: #3B82F6;"
-                    >
-                      Baru di After
+                    <span class="text-[10.5px] shrink-0 text-[var(--muted-foreground)]">
+                      &middot; Baru di After
                     </span>
                   {/if}
                   {#if bFindings.length > 0 || aFindings.length > 0}
                     <span
-                      class="code-font num-tabular shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold"
-                      style={aFindings.length === 0 && bFindings.length > 0
-                        ? 'background-color: rgba(16, 185, 129, 0.14); color: #10B981;'
-                        : 'background-color: rgba(239, 68, 68, 0.14); color: #EF4444;'}
+                      class="code-font num-tabular shrink-0 text-[10.5px] font-medium"
+                      style:color={aFindings.length === 0 && bFindings.length > 0 ? '#10B981' : '#EF4444'}
                       title={fCount > 0 ? `${bFindings.length} Before → ${aFindings.length} After` : 'Clean'}
                     >
                       {bFindings.length}&rarr;{aFindings.length}
                     </span>
-                  {:else}
-                    <CheckCircle2 class="h-3.5 w-3.5 shrink-0 text-[#10B981]" aria-label="Clean" />
                   {/if}
                 </div>
 
@@ -247,10 +231,9 @@
                         e.stopPropagation();
                         if (row.before) onOpenTrace(beforeId, row.before);
                       }}
-                      class="inline-flex h-6 shrink-0 items-center gap-1 rounded border px-1.5 text-[10.5px] font-medium transition-colors hover:bg-[var(--accent)]"
-                      style="background-color: var(--card); border-color: var(--border); color: var(--foreground);"
+                      class="inline-flex h-6 shrink-0 items-center gap-1 rounded px-1.5 text-[11px] font-medium text-[var(--muted-foreground)] transition-colors hover:bg-[var(--accent)] hover:text-[var(--foreground)]"
                     >
-                      <Activity class="h-2.5 w-2.5 shrink-0" />
+                      <Activity class="h-3 w-3 shrink-0" />
                       <span>Trace</span>
                     </button>
                   {:else}
@@ -259,11 +242,11 @@
                 </div>
 
                 <!-- Delta Cell -->
-                <div data-testid="delta-cell" class="flex flex-wrap items-center gap-1 text-[10.5px]">
+                <div data-testid="delta-cell" class="flex flex-wrap items-center gap-2 text-[11px]">
                   {#if row.presence === 'shared'}
                     {#if row.deltaSql !== null && row.deltaSql !== 0}
                       <span
-                        class="code-font num-tabular rounded px-1.5 py-0.5 font-semibold bg-[var(--accent)]"
+                        class="code-font num-tabular font-semibold"
                         style:color={deltaColor(row.deltaSql)}
                       >
                         SQL {fmtSignedNum(row.deltaSql)}
@@ -271,7 +254,7 @@
                     {/if}
                     {#if row.deltaDurationMs !== null && row.deltaDurationMs !== 0}
                       <span
-                        class="code-font num-tabular rounded px-1.5 py-0.5 font-semibold bg-[var(--accent)]"
+                        class="code-font num-tabular font-semibold"
                         style:color={deltaColor(row.deltaDurationMs)}
                       >
                         {fmtSignedMs(row.deltaDurationMs)}
@@ -279,7 +262,7 @@
                     {/if}
                     {#if row.deltaFindings !== null && row.deltaFindings !== 0}
                       <span
-                        class="code-font num-tabular rounded px-1.5 py-0.5 font-semibold bg-[var(--accent)]"
+                        class="code-font num-tabular font-semibold"
                         style:color={deltaColor(row.deltaFindings)}
                       >
                         {fmtSignedNum(row.deltaFindings)} issue
@@ -308,10 +291,10 @@
                         e.stopPropagation();
                         if (row.after) onOpenTrace(afterId, row.after);
                       }}
-                      class="inline-flex h-6 shrink-0 items-center gap-1 rounded border px-1.5 text-[10.5px] font-medium transition-colors hover:bg-[var(--accent)]"
-                      style="background-color: var(--card); border-color: var(--border); color: #EA4B3E;"
+                      class="inline-flex h-6 shrink-0 items-center gap-1 rounded px-1.5 text-[11px] font-medium transition-colors hover:bg-[var(--accent)]"
+                      style="color: #EA4B3E;"
                     >
-                      <Activity class="h-2.5 w-2.5 shrink-0" />
+                      <Activity class="h-3 w-3 shrink-0" />
                       <span>Trace</span>
                     </button>
                   {:else}

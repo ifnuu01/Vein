@@ -167,9 +167,8 @@
         <div class="flex items-center gap-1.5 min-w-0">
           {#if data.method}
             <span
-              class="code-font shrink-0 rounded px-1 py-0.5 text-[10px] font-semibold uppercase leading-none"
+              class="code-font shrink-0 text-[11px] font-semibold uppercase leading-none"
               style:color={methodColor(data.method)}
-              style:background-color="color-mix(in srgb, {methodColor(data.method)} 14%, transparent)"
             >
               {data.method}
             </span>
