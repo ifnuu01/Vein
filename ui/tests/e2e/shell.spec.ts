@@ -1,7 +1,7 @@
 import { expect, seed, test } from './fixtures';
 
 test('token leaves the address bar and the shell loads (AC#1)', async ({ app }) => {
-  await expect(app.getByTestId('findings-view')).toBeVisible();
+  await expect(app.getByTestId('map-view')).toBeVisible();
   expect(app.url()).not.toContain('token=');
 });
 

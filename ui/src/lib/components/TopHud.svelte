@@ -184,6 +184,18 @@
     <nav class="flex h-full shrink-0 items-center gap-1" aria-label="Primary views">
       <button
         type="button"
+        onclick={() => onSelectTab('map')}
+        aria-current={activeTab === 'map' ? 'page' : undefined}
+        class="hidden h-8 items-center gap-1.5 rounded-lg px-2.5 text-[12.5px] font-medium transition-colors hover:bg-[var(--accent)]/60 lg:inline-flex"
+        style:background-color={activeTab === 'map' ? 'var(--accent)' : 'transparent'}
+        style:color={activeTab === 'map' ? 'var(--foreground)' : 'var(--muted-foreground)'}
+      >
+        <Network class="h-4 w-4" style="color: {activeTab === 'map' ? 'var(--vein-primary)' : 'currentColor'};" />
+        <span>App Map</span>
+      </button>
+
+      <button
+        type="button"
         onclick={() => onSelectTab('findings')}
         aria-current={activeTab === 'findings' ? 'page' : undefined}
         class="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[12.5px] font-medium transition-colors hover:bg-[var(--accent)]/60"
@@ -198,18 +210,6 @@
         >
           {findingsCount ?? '–'}
         </span>
-      </button>
-
-      <button
-        type="button"
-        onclick={() => onSelectTab('map')}
-        aria-current={activeTab === 'map' ? 'page' : undefined}
-        class="hidden h-8 items-center gap-1.5 rounded-lg px-2.5 text-[12.5px] font-medium transition-colors hover:bg-[var(--accent)]/60 lg:inline-flex"
-        style:background-color={activeTab === 'map' ? 'var(--accent)' : 'transparent'}
-        style:color={activeTab === 'map' ? 'var(--foreground)' : 'var(--muted-foreground)'}
-      >
-        <Network class="h-4 w-4" style="color: {activeTab === 'map' ? 'var(--vein-primary)' : 'currentColor'};" />
-        <span>App Map</span>
       </button>
 
       <button

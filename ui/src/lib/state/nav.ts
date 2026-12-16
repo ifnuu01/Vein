@@ -4,7 +4,7 @@
  */
 import type { Capture, DaemonStatusResponse } from '../api/types';
 
-export type FixedTab = 'findings' | 'map' | 'captures';
+export type FixedTab = 'map' | 'findings' | 'captures';
 
 /** One 1-Endpoint Trace tab per endpoint (`METHOD route`, K11). Switching run reuses the tab. */
 export interface TraceTab {
@@ -59,7 +59,7 @@ export interface NavActions {
 }
 
 export const initialNav = (): NavState => ({
-  active: 'findings',
+  active: 'map',
   traces: [],
   flows: [],
   mapFocus: null,
@@ -110,7 +110,7 @@ export function updateFlowTab(
 
 export function closeFlow(s: NavState, key: string): NavState {
   const flows = s.flows.filter((x) => x.key !== key);
-  return { ...s, flows, active: s.active === key ? 'findings' : s.active };
+  return { ...s, flows, active: s.active === key ? 'map' : s.active };
 }
 
 export const traceKey = (endpoint: string, captureId: string | null): string =>
@@ -127,7 +127,7 @@ export function openTrace(s: NavState, t: Omit<TraceTab, 'key'>): NavState {
 
 export function closeTrace(s: NavState, key: string): NavState {
   const traces = s.traces.filter((x) => x.key !== key);
-  return { ...s, traces, active: s.active === key ? 'findings' : s.active };
+  return { ...s, traces, active: s.active === key ? 'map' : s.active };
 }
 
 /**

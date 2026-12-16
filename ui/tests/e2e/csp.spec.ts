@@ -22,9 +22,9 @@ test('embedded UI loads under the daemon CSP with no violations', async ({ page 
 
   const resp = await page.goto(`${seed.daemonUrl()}/?token=${seed.token()}`);
   expect(resp?.headers()['content-security-policy']).toContain("script-src 'self'");
-  await expect(page.getByTestId('findings-view')).toBeVisible();
+  await expect(page.getByTestId('map-view')).toBeVisible();
   expect(page.url()).not.toContain('token=');
-  await page.getByRole('button', { name: 'App Map' }).click();
+  await page.locator('nav[aria-label="Primary views"]').getByRole('button', { name: /Findings/ }).click();
   await page.getByRole('button', { name: /Captures & Diff/ }).click();
   await page.waitForTimeout(500);
 

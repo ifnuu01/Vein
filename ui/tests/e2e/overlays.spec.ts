@@ -40,7 +40,7 @@ test('Export keeps the older capture as Before even when the older one is in sco
 });
 
 test('a capture started elsewhere shows up live over the WebSocket', async ({ app, request }) => {
-  await expect(app.getByTestId('findings-view')).toBeVisible();
+  await expect(app.getByTestId('map-view')).toBeVisible();
   const auth = { Authorization: `Bearer ${seed.token()}` };
   await request.post(`${seed.daemonUrl()}/api/captures/start`, { headers: auth, data: { label: 'live-check' } });
   await expect(app.getByTestId('live-capture')).toContainText('live-check', { timeout: 10_000 });

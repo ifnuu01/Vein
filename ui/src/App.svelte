@@ -313,7 +313,16 @@
           <TraceView tab={activeTrace} {captures} {nav} />
         {/key}
       {:else if navState.active === 'map'}
-        <MapView {scope} focus={navState.mapFocus} {nav} />
+        <MapView
+          {scope}
+          focus={navState.mapFocus}
+          {nav}
+          {captures}
+          onScopeChange={(s) => {
+            scope = s;
+            scopeTouched = true;
+          }}
+        />
       {:else if navState.active === 'captures'}
         <CapturesView {captures} diffPair={navState.diffPair} {nav} onCapturesChanged={refreshWorkspace} />
       {:else}

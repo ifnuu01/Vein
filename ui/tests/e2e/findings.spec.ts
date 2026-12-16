@@ -6,12 +6,19 @@
 import { expect, test, XSS_ROUTE } from './fixtures';
 import type { Page } from '@playwright/test';
 
+async function openFindings(app: Page): Promise<void> {
+  await app.locator('nav[aria-label="Primary views"]').getByRole('button', { name: /Findings/ }).click();
+  await expect(app.getByTestId('findings-view')).toBeVisible();
+}
+
 async function pickScope(app: Page, label: string): Promise<void> {
+  await openFindings(app);
   await app.getByTestId('scope-picker').click();
   await app.getByRole('menuitem', { name: label }).click();
 }
 
-test('default scope is the newest capture and the inbox is the first tab', async ({ app }) => {
+test('default scope is the newest capture when opening the Findings inbox', async ({ app }) => {
+  await openFindings(app);
   await expect(app.getByTestId('scope-picker')).toContainText('after-fix');
   const groups = app.getByTestId('finding-group');
   await expect(groups).toHaveCount(1);
