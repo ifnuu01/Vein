@@ -23,7 +23,7 @@
     <meta property="og:image:height" content="630" />
     <meta
       property="og:image:alt"
-      content="Vein single-endpoint trace graph inspecting PostgreSQL queries, findings, and connection waterfall"
+      content="Vein single-endpoint trace graph for GET /api/products inspecting PostgreSQL N+1 queries, findings, and connection waterfall"
     />
 
     <meta name="twitter:card" content="summary_large_image" />
@@ -95,568 +95,504 @@
     </header>
 
     <main id="main-content" tabindex="-1">
-      <!-- Section 1: Hero Video Stage (1600x900 native UI capture, 3 focused chapters) -->
-      <section class="rail rail-band hero-stage" aria-label="Interactive product preview">
-        <figure class="frame-box video-frame" style="margin: 0">
-          <span class="tick tick-tl" aria-hidden="true"></span>
-          <span class="tick tick-tr" aria-hidden="true"></span>
-          <span class="tick tick-bl" aria-hidden="true"></span>
-          <span class="tick tick-br" aria-hidden="true"></span>
+      <!-- Band 1: Hero Video Stage -->
+      <section class="band" aria-label="Interactive product preview">
+        <div class="rail hero-stage">
+          <figure class="frame-box video-frame" style="margin: 0">
+            <span class="tick tick-tl" aria-hidden="true"></span>
+            <span class="tick tick-tr" aria-hidden="true"></span>
+            <span class="tick tick-bl" aria-hidden="true"></span>
+            <span class="tick tick-br" aria-hidden="true"></span>
 
-          <div class="video-aspect">
-            <video
-              id="vein-demo-video"
-              class="hero-video"
+            <div class="video-aspect">
+              <video
+                id="vein-demo-video"
+                class="hero-video"
+                width="1600"
+                height="900"
+                poster="./assets/media/vein-demo-poster.png"
+                muted
+                loop
+                playsinline
+                preload="metadata"
+              >
+                <source src="./assets/media/vein-demo.webm" type="video/webm" />
+              </video>
+            </div>
+
+            <figcaption class="visually-hidden">
+              Silent walkthrough recording of Vein inspecting a local Node and PostgreSQL application: opening the
+              kopikita-before App Map, fitting GET /api/products single-endpoint trace with expanded SQL queries and Step
+              Play across products and N+1 reviews queries, and following a multi-step journey in Feature Flow.
+            </figcaption>
+
+            <div class="video-controls">
+              <button
+                id="video-toggle"
+                type="button"
+                class="video-toggle"
+                aria-label="Pause preview"
+                title="Pause preview"
+              >
+                <svg id="icon-pause" width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                  <rect x="3.5" y="2.5" width="3" height="11" rx="0.75" />
+                  <rect x="9.5" y="2.5" width="3" height="11" rx="0.75" />
+                </svg>
+                <svg
+                  id="icon-play"
+                  width="15"
+                  height="15"
+                  viewBox="0 0 16 16"
+                  fill="currentColor"
+                  aria-hidden="true"
+                  style="display: none"
+                >
+                  <path d="M4.25 2.75L13 8L4.25 13.25V2.75Z" />
+                </svg>
+              </button>
+
+              <div class="chapter-list" role="group" aria-label="Preview chapters">
+                <button id="ch-app-map" type="button" class="chapter-btn" data-chapter-time="0" data-active="true">
+                  <span class="chapter-index">01</span>
+                  <span>App Map</span>
+                </button>
+                <button id="ch-single-trace" type="button" class="chapter-btn" data-chapter-time="1.55" data-active="false">
+                  <span class="chapter-index">02</span>
+                  <span>Single Trace</span>
+                </button>
+                <button id="ch-feature-flow" type="button" class="chapter-btn" data-chapter-time="14.61" data-active="false">
+                  <span class="chapter-index">03</span>
+                  <span>Feature Flow</span>
+                </button>
+              </div>
+            </div>
+          </figure>
+        </div>
+      </section>
+
+      <!-- Band 2: Hero Statement Split -->
+      <section class="band" aria-labelledby="hero-heading">
+        <div class="rail hero-split">
+          <h1 id="hero-heading" class="hero-h1">
+            Catch AI-introduced runtime bugs before they ship.
+          </h1>
+
+          <div class="hero-copy-col">
+            <p class="hero-lead">
+              Vein runs as a local HTTP reverse proxy and PostgreSQL wire proxy in a single Rust binary.
+              Point <code class="code-font">DATABASE_URL</code> and your app URL at Vein to trace real queries,
+              transactions, N+1 bursts, and security leaks without modifying application code.
+            </p>
+
+            <div class="hero-cta-row">
+              <div class="cmd-pill">
+                <code class="cmd-text">
+                  <span class="cmd-prompt">$</span>cargo install --git https://github.com/ifnuu01/Vein vein-cli
+                </code>
+                <button
+                  type="button"
+                  class="copy-btn"
+                  data-copy-text="cargo install --git https://github.com/ifnuu01/Vein vein-cli"
+                  data-copy-label="Copy"
+                  aria-label="Copy cargo install command"
+                >
+                  Copy
+                </button>
+              </div>
+              <a
+                class="btn btn-secondary"
+                href="https://github.com/ifnuu01/Vein"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Inspect source on GitHub
+              </a>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Band 3: Architectural 3-Column Strip -->
+      <section class="band" aria-label="Core architecture">
+        <div class="rail strip-grid">
+          <article class="strip-cell">
+            <span class="strip-icon" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+                <path d="M4 8H19" stroke="#ECEEF2" stroke-width="1.6" stroke-linecap="round" />
+                <path d="M5 16H19" stroke="#ECEEF2" stroke-width="1.6" stroke-linecap="round" />
+                <path d="M11 8V16" stroke="#EA4B3E" stroke-width="1.6" stroke-dasharray="2 2" />
+                <circle cx="11" cy="8" r="2.2" fill="#EA4B3E" />
+                <circle cx="11" cy="16" r="2.2" fill="#ECEEF2" />
+              </svg>
+            </span>
+            <h2 class="strip-title">Sits directly on the local wire</h2>
+            <p class="strip-desc">
+              Terminates PostgreSQL TLS/SNI, decodes extended queries, and pairs every SQL statement with its upstream HTTP request across any framework.
+            </p>
+          </article>
+
+          <article class="strip-cell">
+            <span class="strip-icon" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+                <rect x="3.5" y="5.5" width="17" height="13" rx="2" stroke="#ECEEF2" stroke-width="1.6" />
+                <path d="M7.5 10H13.5" stroke="#EA4B3E" stroke-width="1.8" stroke-linecap="round" />
+                <path d="M7.5 14H16.5" stroke="#8A93A5" stroke-width="1.6" stroke-linecap="round" />
+                <circle cx="17" cy="10" r="1.5" fill="#EA4B3E" />
+              </svg>
+            </span>
+            <h2 class="strip-title">Redacted before touching disk</h2>
+            <p class="strip-desc">
+              Auth headers, JSON secrets, JWT/Stripe/AWS patterns, query tokens, and bind parameters are scrubbed before SQLite WAL persistence.
+            </p>
+          </article>
+
+          <article class="strip-cell">
+            <span class="strip-icon" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+                <circle cx="5.5" cy="12" r="2.2" stroke="#ECEEF2" stroke-width="1.6" />
+                <circle cx="17.5" cy="7" r="2.2" fill="#EA4B3E" />
+                <circle cx="17.5" cy="17" r="2.2" stroke="#ECEEF2" stroke-width="1.6" />
+                <path d="M7.7 11.2L15.3 7.8M7.7 12.8L15.3 16.2" stroke="#8A93A5" stroke-width="1.5" stroke-linecap="round" />
+              </svg>
+            </span>
+            <h2 class="strip-title">Built for humans and MCP agents</h2>
+            <p class="strip-desc">
+              Explore request graphs in the embedded UI while coding agents invoke 8 MCP tools over <code class="code-font">vein mcp</code> to verify fixes.
+            </p>
+          </article>
+        </div>
+      </section>
+
+      <!-- Band 4: Editorial Full-Width Showcase with Underlined Tabs -->
+      <section id="capabilities" class="band" aria-labelledby="capabilities-heading">
+        <div class="rail showcase-section">
+          <div class="showcase-header">
+            <h2 id="capabilities-heading" class="section-title">Inspect flow from click to query</h2>
+
+            <div
+              class="showcase-tabs"
+              role="tablist"
+              aria-label="Vein inspection surfaces"
+              data-tablist="capabilities"
+            >
+              <button
+                id="cap-tab-trace"
+                type="button"
+                role="tab"
+                aria-selected="true"
+                tabindex="0"
+                class="showcase-tab"
+                data-shot-src="./assets/media/shot-single-trace.png"
+                data-shot-alt="Vein single-endpoint trace for GET /api/products showing products and reviews tables, expanded N+1 queries, findings, and connection waterfall"
+                data-shot-caption="Single-endpoint trace isolates one HTTP request end-to-end: table reads, expanded SQL fingerprints, findings, and synchronized connection waterfall playback."
+              >
+                Single Trace
+              </button>
+              <button
+                id="cap-tab-map"
+                type="button"
+                role="tab"
+                aria-selected="false"
+                tabindex="-1"
+                class="showcase-tab"
+                data-shot-src="./assets/media/shot-app-map.png"
+                data-shot-alt="Vein App Map canvas connecting normalized HTTP routes on the left to PostgreSQL tables on the right"
+                data-shot-caption="App Map visualizes every observed HTTP endpoint against PostgreSQL tables touched, latency breakdown, and active severity badges."
+              >
+                App Map
+              </button>
+              <button
+                id="cap-tab-flow"
+                type="button"
+                role="tab"
+                aria-selected="false"
+                tabindex="-1"
+                class="showcase-tab"
+                data-shot-src="./assets/media/shot-feature-flow.png"
+                data-shot-alt="Vein Feature Flow canvas tracing a multi-step checkout session across endpoints with expanded SQL lanes"
+                data-shot-caption="Feature Flow sequences multi-step journeys across endpoints with expanded SQL lanes and Step Play camera tracking."
+              >
+                Feature Flow
+              </button>
+              <button
+                id="cap-tab-diff"
+                type="button"
+                role="tab"
+                aria-selected="false"
+                tabindex="-1"
+                class="showcase-tab"
+                data-shot-src="./assets/media/shot-capture-diff.png"
+                data-shot-alt="Vein Captures and Diff view comparing kopikita-before (30 reqs, 17 findings) against kopikita-after (12 reqs, 0 findings)"
+                data-shot-caption="Capture Diff aligns shared, removed, and new endpoints between Before and After windows with exact p95 DB and finding deltas."
+              >
+                Capture Diff
+              </button>
+            </div>
+          </div>
+
+          <p id="showcase-lead" class="showcase-lead">
+            Single-endpoint trace isolates one HTTP request end-to-end: table reads, expanded SQL fingerprints, findings, and synchronized connection waterfall playback.
+          </p>
+
+          <div class="frame-box shot-stage">
+            <span class="tick tick-tl" aria-hidden="true"></span>
+            <span class="tick tick-tr" aria-hidden="true"></span>
+            <span class="tick tick-bl" aria-hidden="true"></span>
+            <span class="tick tick-br" aria-hidden="true"></span>
+            <img
+              id="showcase-shot-img"
+              class="shot-img"
+              src="./assets/media/shot-single-trace.png"
+              alt="Vein single-endpoint trace for GET /api/products showing products and reviews tables, expanded N+1 queries, findings, and connection waterfall"
               width="1600"
               height="900"
-              poster="./assets/media/vein-demo-poster.png"
-              muted
-              loop
-              playsinline
-              preload="metadata"
-            >
-              <source src="./assets/media/vein-demo.webm" type="video/webm" />
-            </video>
-          </div>
-
-          <figcaption class="visually-hidden">
-            Silent walkthrough recording of Vein inspecting a local Node and PostgreSQL application: opening the
-            kopikita-before App Map, drilling into GET /api/products single-endpoint trace with expanded SQL and Step
-            Play across products and reviews queries, and following a multi-step user journey inside Feature Flow.
-          </figcaption>
-
-          <div class="video-controls">
-            <button
-              id="video-toggle"
-              type="button"
-              class="video-toggle"
-              aria-label="Pause preview"
-              title="Pause preview"
-            >
-              <svg id="icon-pause" width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-                <rect x="3.5" y="2.5" width="3" height="11" rx="0.75" />
-                <rect x="9.5" y="2.5" width="3" height="11" rx="0.75" />
-              </svg>
-              <svg
-                id="icon-play"
-                width="15"
-                height="15"
-                viewBox="0 0 16 16"
-                fill="currentColor"
-                aria-hidden="true"
-                style="display: none"
-              >
-                <path d="M4.25 2.75L13 8L4.25 13.25V2.75Z" />
-              </svg>
-            </button>
-
-            <div class="chapter-list" role="group" aria-label="Preview chapters">
-              <button id="ch-app-map" type="button" class="chapter-btn" data-chapter-time="0" data-active="true">
-                <span class="chapter-index">01</span>
-                <span>App Map</span>
-              </button>
-              <button id="ch-single-trace" type="button" class="chapter-btn" data-chapter-time="1.55" data-active="false">
-                <span class="chapter-index">02</span>
-                <span>Single Trace</span>
-              </button>
-              <button id="ch-feature-flow" type="button" class="chapter-btn" data-chapter-time="12.56" data-active="false">
-                <span class="chapter-index">03</span>
-                <span>Feature Flow</span>
-              </button>
-            </div>
-          </div>
-        </figure>
-      </section>
-
-      <!-- Section 2: Hero Statement Split -->
-      <section class="rail rail-band hero-split" aria-labelledby="hero-heading">
-        <h1 id="hero-heading" class="hero-h1">
-          Catch AI-introduced runtime bugs before they ship.
-        </h1>
-
-        <div class="hero-copy-col">
-          <p class="hero-lead">
-            Vein runs as a local HTTP reverse proxy and PostgreSQL wire proxy in a single Rust binary.
-            Point <code class="code-font">DATABASE_URL</code> and your app URL at Vein to trace real queries,
-            transactions, N+1 bursts, and security leaks without modifying application code.
-          </p>
-
-          <div class="hero-cta-row">
-            <div class="cmd-pill">
-              <code class="cmd-text">
-                <span class="cmd-prompt">$</span>cargo install --git https://github.com/ifnuu01/Vein vein-cli
-              </code>
-              <button
-                type="button"
-                class="copy-btn"
-                data-copy-text="cargo install --git https://github.com/ifnuu01/Vein vein-cli"
-                data-copy-label="Copy"
-                aria-label="Copy cargo install command"
-              >
-                Copy
-              </button>
-            </div>
-            <a
-              class="btn btn-secondary"
-              href="https://github.com/ifnuu01/Vein"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Inspect source on GitHub
-            </a>
+              loading="lazy"
+            />
           </div>
         </div>
       </section>
 
-      <!-- Section 3: Architectural 3-Column Strip (bespoke minimal line marks, crisp prose) -->
-      <section class="rail rail-band strip-grid" aria-label="Core architecture">
-        <article class="strip-cell">
-          <span class="strip-icon" aria-hidden="true">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
-              <path d="M4 8H19" stroke="#ECEEF2" stroke-width="1.6" stroke-linecap="round" />
-              <path d="M5 16H19" stroke="#ECEEF2" stroke-width="1.6" stroke-linecap="round" />
-              <path d="M11 8V16" stroke="#EA4B3E" stroke-width="1.6" stroke-dasharray="2 2" />
-              <circle cx="11" cy="8" r="2.2" fill="#EA4B3E" />
-              <circle cx="11" cy="16" r="2.2" fill="#ECEEF2" />
-            </svg>
-          </span>
-          <h2 class="strip-title">Sits directly on the local wire</h2>
-          <p class="strip-desc">
-            Terminates PostgreSQL TLS/SNI, decodes extended queries, and pairs every SQL statement with its upstream HTTP request across any framework.
-          </p>
-        </article>
+      <!-- Band 5: Concise 5-Pack Rule Overview + Tabbed CLI/MCP Panel -->
+      <section id="rules" class="band" aria-labelledby="rules-heading">
+        <div class="rail engine-grid">
+          <div class="engine-col">
+            <h2 id="rules-heading" class="section-title">47 runtime rules across 5 packs</h2>
+            <p class="section-sub" style="margin-top: 0.65rem">
+              Evaluates live HTTP and PostgreSQL wire events as Critical, High, or Performance. Configure rules and budgets in <code class="code-font">vein.yml</code>.
+            </p>
 
-        <article class="strip-cell">
-          <span class="strip-icon" aria-hidden="true">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
-              <rect x="3.5" y="5.5" width="17" height="13" rx="2" stroke="#ECEEF2" stroke-width="1.6" />
-              <path d="M7.5 10H13.5" stroke="#EA4B3E" stroke-width="1.8" stroke-linecap="round" />
-              <path d="M7.5 14H16.5" stroke="#8A93A5" stroke-width="1.6" stroke-linecap="round" />
-              <circle cx="17" cy="10" r="1.5" fill="#EA4B3E" />
-            </svg>
-          </span>
-          <h2 class="strip-title">Redacted before touching disk</h2>
-          <p class="strip-desc">
-            Auth headers, JSON secrets, JWT/Stripe/AWS patterns, query tokens, and bind parameters are scrubbed before SQLite WAL persistence.
-          </p>
-        </article>
-
-        <article class="strip-cell">
-          <span class="strip-icon" aria-hidden="true">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
-              <circle cx="5.5" cy="12" r="2.2" stroke="#ECEEF2" stroke-width="1.6" />
-              <circle cx="17.5" cy="7" r="2.2" fill="#EA4B3E" />
-              <circle cx="17.5" cy="17" r="2.2" stroke="#ECEEF2" stroke-width="1.6" />
-              <path d="M7.7 11.2L15.3 7.8M7.7 12.8L15.3 16.2" stroke="#8A93A5" stroke-width="1.5" stroke-linecap="round" />
-            </svg>
-          </span>
-          <h2 class="strip-title">Built for humans and MCP agents</h2>
-          <p class="strip-desc">
-            Explore request graphs in the embedded UI while coding agents invoke 8 MCP tools over <code class="code-font">vein mcp</code> to verify fixes.
-          </p>
-        </article>
-      </section>
-
-      <!-- Section 4: Editorial Full-Width Showcase with Underlined Tabs -->
-      <section id="capabilities" class="rail rail-band showcase-section" aria-labelledby="capabilities-heading">
-        <div class="showcase-header">
-          <h2 id="capabilities-heading" class="section-title">Inspect flow from click to query</h2>
-
-          <div
-            class="showcase-tabs"
-            role="tablist"
-            aria-label="Vein inspection surfaces"
-            data-tablist="capabilities"
-          >
-            <button
-              id="cap-tab-trace"
-              type="button"
-              role="tab"
-              aria-selected="true"
-              tabindex="0"
-              class="showcase-tab"
-              data-shot-src="./assets/media/shot-single-trace.png"
-              data-shot-alt="Vein single-endpoint trace for GET /api/products showing products and reviews tables, expanded N+1 queries, findings, and connection waterfall"
-              data-shot-caption="Single-endpoint trace isolates one HTTP request end-to-end: table reads, expanded SQL fingerprints, findings, and synchronized connection waterfall playback."
-            >
-              Single Trace
-            </button>
-            <button
-              id="cap-tab-map"
-              type="button"
-              role="tab"
-              aria-selected="false"
-              tabindex="-1"
-              class="showcase-tab"
-              data-shot-src="./assets/media/shot-app-map.png"
-              data-shot-alt="Vein App Map canvas connecting normalized HTTP routes on the left to PostgreSQL tables on the right"
-              data-shot-caption="App Map visualizes every observed HTTP endpoint against PostgreSQL tables touched, latency breakdown, and active severity badges."
-            >
-              App Map
-            </button>
-            <button
-              id="cap-tab-flow"
-              type="button"
-              role="tab"
-              aria-selected="false"
-              tabindex="-1"
-              class="showcase-tab"
-              data-shot-src="./assets/media/shot-feature-flow.png"
-              data-shot-alt="Vein Feature Flow canvas tracing a multi-step checkout session across endpoints with expanded SQL lanes"
-              data-shot-caption="Feature Flow sequences multi-step journeys across endpoints with expanded SQL lanes and Step Play camera tracking."
-            >
-              Feature Flow
-            </button>
-            <button
-              id="cap-tab-diff"
-              type="button"
-              role="tab"
-              aria-selected="false"
-              tabindex="-1"
-              class="showcase-tab"
-              data-shot-src="./assets/media/shot-capture-diff.png"
-              data-shot-alt="Vein Captures and Diff view comparing kopikita-before (30 reqs, 17 findings) against kopikita-after (12 reqs, 0 findings)"
-              data-shot-caption="Capture Diff aligns shared, removed, and new endpoints between Before and After windows with exact p95 DB and finding deltas."
-            >
-              Capture Diff
-            </button>
-          </div>
-        </div>
-
-        <p id="showcase-lead" class="showcase-lead">
-          Single-endpoint trace isolates one HTTP request end-to-end: table reads, expanded SQL fingerprints, findings, and synchronized connection waterfall playback.
-        </p>
-
-        <div class="frame-box shot-stage">
-          <span class="tick tick-tl" aria-hidden="true"></span>
-          <span class="tick tick-tr" aria-hidden="true"></span>
-          <span class="tick tick-bl" aria-hidden="true"></span>
-          <span class="tick tick-br" aria-hidden="true"></span>
-          <img
-            id="showcase-shot-img"
-            class="shot-img"
-            src="./assets/media/shot-single-trace.png"
-            alt="Vein single-endpoint trace for GET /api/products showing products and reviews tables, expanded N+1 queries, findings, and connection waterfall"
-            width="1600"
-            height="900"
-            loading="lazy"
-          />
-        </div>
-      </section>
-
-      <!-- Section 5: Curated Flagship Rules + Balanced Tabbed CLI/MCP Panel -->
-      <section id="rules" class="rail rail-band engine-grid" aria-labelledby="rules-heading">
-        <div class="engine-col">
-          <h2 id="rules-heading" class="section-title">47 runtime rules across 5 packs</h2>
-          <p class="section-sub" style="margin-top: 0.65rem">
-            Evaluates live HTTP and SQL wire events scored as Critical, High, or Performance. Configure thresholds and packs in <code class="code-font">vein.yml</code>.
-          </p>
-
-          <div class="pack-bar" role="tablist" aria-label="Rule audit packs" data-tablist="rule-packs">
-            <button type="button" role="tab" aria-selected="true" tabindex="0" class="pack-tab" data-pack="security">
-              <span>Security</span>
-              <span class="pack-count">15</span>
-            </button>
-            <button type="button" role="tab" aria-selected="false" tabindex="-1" class="pack-tab" data-pack="integrity">
-              <span>Integrity</span>
-              <span class="pack-count">15</span>
-            </button>
-            <button type="button" role="tab" aria-selected="false" tabindex="-1" class="pack-tab" data-pack="performance">
-              <span>PG &amp; ORM</span>
-              <span class="pack-count">11</span>
-            </button>
-            <button type="button" role="tab" aria-selected="false" tabindex="-1" class="pack-tab" data-pack="hygiene">
-              <span>Hygiene</span>
-              <span class="pack-count">3</span>
-            </button>
-            <button type="button" role="tab" aria-selected="false" tabindex="-1" class="pack-tab" data-pack="ai_agentic">
-              <span>AI Agentic</span>
-              <span class="pack-count">3</span>
-            </button>
-          </div>
-
-          <ul id="rule-flagship-list" class="flagship-list" aria-label="Key rules in selected pack">
-            <li class="flagship-row">
-              <div class="flagship-top">
-                <span class="flagship-name">Client field leak</span>
-                <span class="flagship-sev sev-critical">Critical</span>
-              </div>
-              <p class="flagship-desc">Flags responses exposing internal password hashes, tokens, or unrequested sensitive attributes.</p>
-              <div class="flagship-meta">
-                <span class="flagship-id">client-field-leak</span>
-                <span>OWASP API3 / CWE-200</span>
-              </div>
-            </li>
-            <li class="flagship-row">
-              <div class="flagship-top">
-                <span class="flagship-name">Mass assignment candidate</span>
-                <span class="flagship-sev sev-critical">Critical</span>
-              </div>
-              <p class="flagship-desc">Detects request payload fields forwarded directly into SQL INSERT or UPDATE columns without allowlisting.</p>
-              <div class="flagship-meta">
-                <span class="flagship-id">mass-assignment-candidate</span>
-                <span>OWASP API3 / CWE-915</span>
-              </div>
-            </li>
-            <li class="flagship-row">
-              <div class="flagship-top">
-                <span class="flagship-name">Unparameterized SQL predicate</span>
-                <span class="flagship-sev sev-high">High</span>
-              </div>
-              <p class="flagship-desc">Catches string-interpolated WHERE literals executed on PostgreSQL instead of bound query parameters.</p>
-              <div class="flagship-meta">
-                <span class="flagship-id">unparameterized-sql</span>
-                <span>OWASP API8 / CWE-89</span>
-              </div>
-            </li>
-            <li class="flagship-row">
-              <div class="flagship-top">
-                <span class="flagship-name">Tenant filter missing</span>
-                <span class="flagship-sev sev-high">High</span>
-              </div>
-              <p class="flagship-desc">Highlights queries on multi-tenant tables executing without a scoped organization or user predicate.</p>
-              <div class="flagship-meta">
-                <span class="flagship-id">tenant-filter-missing</span>
-                <span>OWASP API1 / CWE-639</span>
-              </div>
-            </li>
-          </ul>
-
-          <details id="more-rules-box" class="more-rules">
-            <summary id="more-rules-summary" class="more-rules-summary">
-              View remaining 11 rules in Security (15 total)
-            </summary>
-            <ul id="more-rules-grid" class="more-rules-grid">
-              <li class="more-rule-item"><span class="more-rule-id">unauthenticated-admin-route</span><span class="flagship-sev sev-critical">Critical</span></li>
-              <li class="more-rule-item"><span class="more-rule-id">unauthenticated-mutation</span><span class="flagship-sev sev-high">High</span></li>
-              <li class="more-rule-item"><span class="more-rule-id">sensitive-leak</span><span class="flagship-sev sev-high">High</span></li>
-              <li class="more-rule-item"><span class="more-rule-id">db-error-leak-in-response</span><span class="flagship-sev sev-high">High</span></li>
-              <li class="more-rule-item"><span class="more-rule-id">cors-wildcard-misconfig</span><span class="flagship-sev sev-high">High</span></li>
-              <li class="more-rule-item"><span class="more-rule-id">insecure-cookie-flags</span><span class="flagship-sev sev-high">High</span></li>
-              <li class="more-rule-item"><span class="more-rule-id">mutation-on-get</span><span class="flagship-sev sev-high">High</span></li>
-              <li class="more-rule-item"><span class="more-rule-id">response-status-body-mismatch</span><span class="flagship-sev sev-high">High</span></li>
-              <li class="more-rule-item"><span class="more-rule-id">missing-rate-limit-auth</span><span class="flagship-sev sev-high">High</span></li>
-              <li class="more-rule-item"><span class="more-rule-id">missing-cache-control-sensitive</span><span class="flagship-sev sev-high">High</span></li>
-              <li class="more-rule-item"><span class="more-rule-id">missing-security-headers</span><span class="flagship-sev sev-high">High</span></li>
+            <ul class="pack-summary-list" aria-label="Rule audit packs overview">
+              <li class="pack-summary-row">
+                <span class="pack-summary-name">Security <span class="pack-summary-count">15</span></span>
+                <span class="pack-summary-desc">Field leaks, mass assignment, unparameterized SQL, missing tenant filters</span>
+              </li>
+              <li class="pack-summary-row">
+                <span class="pack-summary-name">Integrity <span class="pack-summary-count">15</span></span>
+                <span class="pack-summary-desc">Unbounded writes, swallowed SQL errors, split transactions, lock contention</span>
+              </li>
+              <li class="pack-summary-row">
+                <span class="pack-summary-name">PG &amp; ORM <span class="pack-summary-count">11</span></span>
+                <span class="pack-summary-desc">N+1 query bursts, leading-wildcard LIKE, deep OFFSET, unbounded selects</span>
+              </li>
+              <li class="pack-summary-row">
+                <span class="pack-summary-name">Hygiene <span class="pack-summary-count">3</span></span>
+                <span class="pack-summary-desc">Response payload bloat, empty transactions, oversized request bodies</span>
+              </li>
+              <li class="pack-summary-row">
+                <span class="pack-summary-name">AI Agentic <span class="pack-summary-count">3</span></span>
+                <span class="pack-summary-desc">Unscoped agent writes, PII context exfiltration, raw SQL generation risks</span>
+              </li>
             </ul>
-          </details>
-        </div>
-
-        <div class="engine-col">
-          <h3 class="section-title" style="font-size: 1.7rem">CLI gates &amp; MCP workflow</h3>
-          <p class="section-sub" style="margin-top: 0.65rem">
-            Fail CI on regressions, generate standalone diff reports or OTLP/JSON traces, and wire your coding agent straight to live captures.
-          </p>
-
-          <div class="cli-tabs" role="tablist" aria-label="CLI workflow recipes" data-tablist="cli-workflows">
-            <button
-              id="cli-tab-check"
-              type="button"
-              role="tab"
-              aria-selected="true"
-              tabindex="0"
-              aria-controls="cli-panel-check"
-              class="pack-btn"
-            >
-              CI Gate
-            </button>
-            <button
-              id="cli-tab-report"
-              type="button"
-              role="tab"
-              aria-selected="false"
-              tabindex="-1"
-              aria-controls="cli-panel-report"
-              class="pack-btn"
-            >
-              Report &amp; OTLP
-            </button>
-            <button
-              id="cli-tab-mcp"
-              type="button"
-              role="tab"
-              aria-selected="false"
-              tabindex="-1"
-              aria-controls="cli-panel-mcp"
-              class="pack-btn"
-            >
-              MCP Bridge
-            </button>
           </div>
 
-          <div id="cli-panel-check" role="tabpanel" aria-labelledby="cli-tab-check" class="cli-block">
-            <div class="cli-head">
-              <span>Exit non-zero when new findings or p95 budgets regress</span>
-              <button
-                type="button"
-                class="copy-btn"
-                data-copy-text="vein check --capture after --baseline before --fail-on high"
-                data-copy-label="Copy"
-                aria-label="Copy vein check command"
-              >
-                Copy
-              </button>
-            </div>
-            <pre class="cli-pre"><code>vein check --capture after --baseline before --fail-on high</code></pre>
-          </div>
+          <div class="engine-col">
+            <h3 class="section-title" style="font-size: 1.7rem">CLI gates &amp; MCP workflow</h3>
+            <p class="section-sub" style="margin-top: 0.65rem">
+              Fail CI on regressions, generate standalone diff reports or OTLP/JSON traces, and wire your coding agent straight to live captures.
+            </p>
 
-          <div id="cli-panel-report" role="tabpanel" aria-labelledby="cli-tab-report" class="cli-block" hidden>
-            <div class="cli-head">
-              <span>Export standalone HTML diff report or OTLP spans</span>
+            <div class="cli-tabs" role="tablist" aria-label="CLI workflow recipes" data-tablist="cli-workflows">
               <button
+                id="cli-tab-check"
                 type="button"
-                class="copy-btn"
-                data-copy-text="vein report before --vs after --format html --output diff.html"
-                data-copy-label="Copy"
-                aria-label="Copy vein report command"
+                role="tab"
+                aria-selected="true"
+                tabindex="0"
+                aria-controls="cli-panel-check"
+                class="pack-btn"
               >
-                Copy
+                CI Gate
+              </button>
+              <button
+                id="cli-tab-report"
+                type="button"
+                role="tab"
+                aria-selected="false"
+                tabindex="-1"
+                aria-controls="cli-panel-report"
+                class="pack-btn"
+              >
+                Report &amp; OTLP
+              </button>
+              <button
+                id="cli-tab-mcp"
+                type="button"
+                role="tab"
+                aria-selected="false"
+                tabindex="-1"
+                aria-controls="cli-panel-mcp"
+                class="pack-btn"
+              >
+                MCP Bridge
               </button>
             </div>
-            <pre class="cli-pre"><code>vein report before --vs after --format html --output diff.html
+
+            <div id="cli-panel-check" role="tabpanel" aria-labelledby="cli-tab-check" class="cli-block">
+              <div class="cli-head">
+                <span>Exit non-zero when new findings or p95 budgets regress</span>
+                <button
+                  type="button"
+                  class="copy-btn"
+                  data-copy-text="vein check --capture after --baseline before --fail-on high"
+                  data-copy-label="Copy"
+                  aria-label="Copy vein check command"
+                >
+                  Copy
+                </button>
+              </div>
+              <pre class="cli-pre"><code>vein check --capture after --baseline before --fail-on high</code></pre>
+            </div>
+
+            <div id="cli-panel-report" role="tabpanel" aria-labelledby="cli-tab-report" class="cli-block" hidden>
+              <div class="cli-head">
+                <span>Export standalone HTML diff report or OTLP spans</span>
+                <button
+                  type="button"
+                  class="copy-btn"
+                  data-copy-text="vein report before --vs after --format html --output diff.html"
+                  data-copy-label="Copy"
+                  aria-label="Copy vein report command"
+                >
+                  Copy
+                </button>
+              </div>
+              <pre class="cli-pre"><code>vein report before --vs after --format html --output diff.html
 vein export-otlp after --output trace.json</code></pre>
-          </div>
-
-          <div id="cli-panel-mcp" role="tabpanel" aria-labelledby="cli-tab-mcp" class="cli-block" hidden>
-            <div class="cli-head">
-              <span>Generate config for Claude Code, Cursor, or Antigravity</span>
-              <button
-                type="button"
-                class="copy-btn"
-                data-copy-text="vein mcp --print-config"
-                data-copy-label="Copy"
-                aria-label="Copy vein mcp command"
-              >
-                Copy
-              </button>
             </div>
-            <pre class="cli-pre"><code>vein mcp --print-config</code></pre>
-          </div>
 
-          <div class="mcp-card">
-            <h4 class="mcp-heading">8 MCP tools exposed by <code class="code-font">vein mcp</code></h4>
-            <ul class="mcp-grid">
-              <li class="mcp-tool">get_status</li>
-              <li class="mcp-tool">start_capture</li>
-              <li class="mcp-tool">stop_capture</li>
-              <li class="mcp-tool">list_captures</li>
-              <li class="mcp-tool">get_findings</li>
-              <li class="mcp-tool">get_request</li>
-              <li class="mcp-tool">compare_captures</li>
-              <li class="mcp-tool">verify_fix</li>
-            </ul>
+            <div id="cli-panel-mcp" role="tabpanel" aria-labelledby="cli-tab-mcp" class="cli-block" hidden>
+              <div class="cli-head">
+                <span>Generate config for Claude Code, Cursor, or Antigravity</span>
+                <button
+                  type="button"
+                  class="copy-btn"
+                  data-copy-text="vein mcp --print-config"
+                  data-copy-label="Copy"
+                  aria-label="Copy vein mcp command"
+                >
+                  Copy
+                </button>
+              </div>
+              <pre class="cli-pre"><code>vein mcp --print-config</code></pre>
+            </div>
+
+            <p class="mcp-note">
+              Connect Claude Code, Cursor, or Antigravity via <code class="code-font">vein mcp</code> (8 tools covering capture windows, findings, request traces, diffs, and fix verification).
+            </p>
           </div>
         </div>
       </section>
 
-      <!-- Section 6: Install & Quickstart Band -->
-      <section id="install" class="rail rail-band install-section" aria-labelledby="install-heading">
-        <div class="frame-box install-box">
-          <span class="tick tick-tl" aria-hidden="true"></span>
-          <span class="tick tick-tr" aria-hidden="true"></span>
-          <span class="tick tick-bl" aria-hidden="true"></span>
-          <span class="tick tick-br" aria-hidden="true"></span>
+      <!-- Band 6: Install & Quickstart -->
+      <section id="install" class="band" aria-labelledby="install-heading">
+        <div class="rail install-section">
+          <div class="frame-box install-box">
+            <span class="tick tick-tl" aria-hidden="true"></span>
+            <span class="tick tick-tr" aria-hidden="true"></span>
+            <span class="tick tick-bl" aria-hidden="true"></span>
+            <span class="tick tick-br" aria-hidden="true"></span>
 
-          <div class="install-header">
-            <div>
-              <h2 id="install-heading" class="section-title">Run Vein locally in two minutes</h2>
-              <p class="section-sub" style="margin-top: 0.5rem">
-                Cross-platform single binary for Windows, macOS, and Linux. MIT licensed.
-              </p>
+            <div class="install-header">
+              <div>
+                <h2 id="install-heading" class="section-title">Run Vein locally in two minutes</h2>
+                <p class="section-sub" style="margin-top: 0.5rem">
+                  Cross-platform single binary for Windows, macOS, and Linux. MIT licensed.
+                </p>
+              </div>
             </div>
-          </div>
 
-          <div class="install-tabs" role="tablist" aria-label="Installation options" data-tablist="install-methods">
-            <button
-              id="tab-cargo"
-              type="button"
-              role="tab"
-              aria-selected="true"
-              tabindex="0"
-              aria-controls="panel-cargo"
-              class="pack-btn"
-            >
-              Build with Cargo
-            </button>
-            <button
-              id="tab-run"
-              type="button"
-              role="tab"
-              aria-selected="false"
-              tabindex="-1"
-              aria-controls="panel-run"
-              class="pack-btn"
-            >
-              Start Proxy
-            </button>
-            <button
-              id="tab-release"
-              type="button"
-              role="tab"
-              aria-selected="false"
-              tabindex="-1"
-              aria-controls="panel-release"
-              class="pack-btn"
-            >
-              GitHub Releases
-            </button>
-          </div>
-
-          <div id="panel-cargo" role="tabpanel" aria-labelledby="tab-cargo" class="install-panel">
-            <div class="install-panel-head">
-              <p class="install-note">Requires Rust toolchain and Node.js (to bundle the embedded UI once during build).</p>
+            <div class="install-tabs" role="tablist" aria-label="Installation options" data-tablist="install-methods">
               <button
+                id="tab-cargo"
                 type="button"
-                class="copy-btn"
-                data-copy-text="cargo install --git https://github.com/ifnuu01/Vein vein-cli"
-                data-copy-label="Copy"
+                role="tab"
+                aria-selected="true"
+                tabindex="0"
+                aria-controls="panel-cargo"
+                class="pack-btn"
               >
-                Copy
+                Build with Cargo
+              </button>
+              <button
+                id="tab-run"
+                type="button"
+                role="tab"
+                aria-selected="false"
+                tabindex="-1"
+                aria-controls="panel-run"
+                class="pack-btn"
+              >
+                Start Proxy
+              </button>
+              <button
+                id="tab-release"
+                type="button"
+                role="tab"
+                aria-selected="false"
+                tabindex="-1"
+                aria-controls="panel-release"
+                class="pack-btn"
+              >
+                GitHub Releases
               </button>
             </div>
-            <pre class="cli-pre"><code>cargo install --git https://github.com/ifnuu01/Vein vein-cli</code></pre>
-          </div>
 
-          <div id="panel-run" role="tabpanel" aria-labelledby="tab-run" class="install-panel" hidden>
-            <div class="install-panel-head">
-              <p class="install-note">Start the workspace daemon and point your app URL and <code class="code-font">DATABASE_URL</code> at its local ports.</p>
-              <button
-                type="button"
-                class="copy-btn"
-                data-copy-text="vein start"
-                data-copy-label="Copy"
-              >
-                Copy
-              </button>
+            <div id="panel-cargo" role="tabpanel" aria-labelledby="tab-cargo" class="install-panel">
+              <div class="install-panel-head">
+                <p class="install-note">Requires Rust toolchain and Node.js (to bundle the embedded UI once during build).</p>
+                <button
+                  type="button"
+                  class="copy-btn"
+                  data-copy-text="cargo install --git https://github.com/ifnuu01/Vein vein-cli"
+                  data-copy-label="Copy"
+                >
+                  Copy
+                </button>
+              </div>
+              <pre class="cli-pre"><code>cargo install --git https://github.com/ifnuu01/Vein vein-cli</code></pre>
             </div>
-            <pre class="cli-pre"><code>vein start
+
+            <div id="panel-run" role="tabpanel" aria-labelledby="tab-run" class="install-panel" hidden>
+              <div class="install-panel-head">
+                <p class="install-note">Start the workspace daemon and point your app URL and <code class="code-font">DATABASE_URL</code> at its local ports.</p>
+                <button
+                  type="button"
+                  class="copy-btn"
+                  data-copy-text="vein start"
+                  data-copy-label="Copy"
+                >
+                  Copy
+                </button>
+              </div>
+              <pre class="cli-pre"><code>vein start
 vein status</code></pre>
-          </div>
-
-          <div id="panel-release" role="tabpanel" aria-labelledby="tab-release" class="install-panel" hidden>
-            <div class="install-panel-head">
-              <p class="install-note">Prebuilt archives target x86_64 Windows, aarch64 macOS, and x86_64 Linux via GitHub Releases.</p>
             </div>
-            <pre class="cli-pre"><code>https://github.com/ifnuu01/Vein/releases</code></pre>
-          </div>
 
-          <div class="install-actions">
-            <a
-              class="btn btn-primary"
-              href="https://github.com/ifnuu01/Vein"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              View repository on GitHub
-            </a>
-            <a
-              class="btn btn-secondary"
-              href="https://github.com/ifnuu01/Vein/releases"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Open GitHub Releases
-            </a>
+            <div id="panel-release" role="tabpanel" aria-labelledby="tab-release" class="install-panel" hidden>
+              <div class="install-panel-head">
+                <p class="install-note">Prebuilt archives target x86_64 Windows, aarch64 macOS, and x86_64 Linux via GitHub Releases.</p>
+              </div>
+              <pre class="cli-pre"><code>https://github.com/ifnuu01/Vein/releases</code></pre>
+            </div>
+
+            <div class="install-actions">
+              <a
+                class="btn btn-primary"
+                href="https://github.com/ifnuu01/Vein"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                View repository on GitHub
+              </a>
+              <a
+                class="btn btn-secondary"
+                href="https://github.com/ifnuu01/Vein/releases"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Open GitHub Releases
+              </a>
+            </div>
           </div>
         </div>
       </section>
