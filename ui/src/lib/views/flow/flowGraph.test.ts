@@ -300,4 +300,94 @@ describe('buildFlowGraph (3-column Feature Flow)', () => {
     expect(gStep2.edges.find((e) => e.id === 'flow-seq:step-1->step-2')?.data?.playFlow).toBe('active');
     expect(gStep2.edges.find((e) => e.id === 'flow-fe:fe-origin:fe_2->step-2')?.data?.playFlow).toBe('active');
   });
+
+  it('deduplicates same-page click+submit FE origins and activates only the matching trace during play', () => {
+    const startTs = beforeFlow.steps[0].start_ts_ms ?? 1000;
+    const origins: FeOrigin[] = [
+      {
+        id: 'fe_dup_click',
+        trace_id: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        capture_id: beforeFlow.capture_id,
+        page: '/admin',
+        action: 'click',
+        element: 'button Create Product',
+        component: null,
+        call_site: null,
+        dom_effect: '+1/-0 nodes',
+        ts_ms: startTs - 10
+      },
+      {
+        id: 'fe_dup_submit',
+        trace_id: '00000000000000000000000000000002',
+        capture_id: beforeFlow.capture_id,
+        page: '/admin',
+        action: 'submit',
+        element: 'form Create Product',
+        component: null,
+        call_site: null,
+        dom_effect: '+1/-0 nodes',
+        ts_ms: startTs
+      },
+      {
+        id: 'fe_later_click',
+        trace_id: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+        capture_id: beforeFlow.capture_id,
+        page: '/admin',
+        action: 'click',
+        element: 'button Reload',
+        component: null,
+        call_site: null,
+        dom_effect: null,
+        ts_ms: startTs + 500
+      }
+    ];
+    const traceMap = new Map<string, string | null>([
+      ['b_products', '00000000000000000000000000000002']
+    ]);
+
+    const matched = matchFeOriginsToSteps(origins, beforeFlow.steps, traceMap);
+    const step1Origins = matched.byStepOrder.get(1) ?? [];
+    expect(step1Origins.map((o) => o.id)).toEqual(['fe_dup_submit', 'fe_later_click']);
+    expect(matched.byNodeId.has('fe-origin:fe_dup_click')).toBe(false);
+
+    const g = buildFlowGraph({
+      steps: beforeFlow.steps,
+      findings: findingsBefore,
+      captureMap: mapBefore,
+      layoutNodes: {},
+      collapseClean: false,
+      selectedNodeId: null,
+      playStepKey: 'step-1',
+      playHop: 0,
+      playTarget: {
+        stepKey: 'step-1',
+        lanePrefix: 'step-1',
+        requestId: 'b_products',
+        endpoint: 'GET /api/products',
+        table: 'products',
+        fingerprint: 'fp',
+        queryId: 'q1',
+        tx: 'I',
+        durationMs: 10,
+        repeatIndex: 1,
+        repeatTotal: 1,
+        queryIndexInStep: 1,
+        queryCountInStep: 1,
+        isFirstInStep: true,
+        isLastInLane: true,
+        isLastInStep: true
+      },
+      isPlaying: true,
+      isManual: false,
+      interactive: true,
+      feOrigins: origins,
+      requestTraceIds: traceMap
+    });
+
+    const activeFeEdge = g.edges.find((e) => e.id === 'flow-fe:fe-origin:fe_dup_submit->step-1');
+    const inactiveFeEdge = g.edges.find((e) => e.id === 'flow-fe:fe-origin:fe_later_click->step-1');
+    expect(activeFeEdge?.data?.playFlow).toBe('active');
+    expect(inactiveFeEdge?.data?.playFlow).toBeUndefined();
+    expect(inactiveFeEdge?.data?.dimmed).toBe(true);
+  });
 });

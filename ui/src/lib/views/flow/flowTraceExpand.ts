@@ -92,17 +92,13 @@ function buildLaneSubgraph(params: {
   const patternX = isMultiLane ? 1120 : 800;
 
   const playCtx = createLanePlayContext({
-    isPlayActive: params.isPlayActive,
-    isPlaying: params.isPlaying,
-    playHop: params.playHop,
-    hasFe: params.hasFe,
-    hasTables: lane.tables.length > 0,
-    lanePrefix: prefix,
-    playTarget: params.playTarget,
-    expandedSubIds: params.expandedSubIds,
-    playDurationMs: params.playDurationMs,
-    playPulseKey: params.playPulseKey
+    isPlayActive: params.isPlayActive, isPlaying: params.isPlaying, playHop: params.playHop,
+    hasFe: params.hasFe, hasTables: lane.tables.length > 0, lanePrefix: prefix,
+    playTarget: params.playTarget, expandedSubIds: params.expandedSubIds,
+    playDurationMs: params.playDurationMs, playPulseKey: params.playPulseKey
   });
+  const laneDimmed = params.dimmed || (playCtx.seqActive && !playCtx.lanePlayActive);
+  const edgeHighlight = !laneDimmed && !playCtx.seqActive;
 
   const tableIndexByName = new Map(lane.tables.map((t, idx) => [t.table, idx]));
   const rawLaneFindings = lane.findingIds
@@ -161,8 +157,8 @@ function buildLaneSubgraph(params: {
         findingCount: laneFindings.length,
         severity: highestLaneSev,
         selected: params.selectedNodeId === prefix,
-        highlighted: !params.dimmed && params.selectedNodeId === prefix,
-        dimmed: params.dimmed,
+        highlighted: !laneDimmed && params.selectedNodeId === prefix,
+        dimmed: laneDimmed,
         playActive: playCtx.lanePlayActive
       }
     });
@@ -179,8 +175,8 @@ function buildLaneSubgraph(params: {
           : {}),
       data: {
         kind: 'trace_flow',
-        dimmed: params.dimmed,
-        highlighted: !params.dimmed,
+        dimmed: laneDimmed,
+        highlighted: edgeHighlight,
         ...playCtx.epEdge
       }
     });
@@ -220,8 +216,8 @@ function buildLaneSubgraph(params: {
         expanded: visiblePatterns.length > 0,
         findingCount: tableFindingCounts.get(tbl.table) ?? 0,
         selected: params.selectedNodeId === tId,
-        highlighted: !params.dimmed && params.selectedNodeId === tId,
-        dimmed: params.dimmed,
+        highlighted: !laneDimmed && params.selectedNodeId === tId,
+        dimmed: laneDimmed,
         playActive: playCtx.isTableActive(tbl.table),
         playArrived: playCtx.isTableArrived(tbl.table)
       }
@@ -237,8 +233,8 @@ function buildLaneSubgraph(params: {
         kind: 'endpoint_table',
         sqlCount: tbl.sqlCount,
         hasAmbiguous: tbl.hasAmbiguous,
-        dimmed: params.dimmed,
-        highlighted: !params.dimmed,
+        dimmed: laneDimmed,
+        highlighted: edgeHighlight,
         ...playCtx.tableEdge(tbl.table)
       }
     });
@@ -269,8 +265,8 @@ function buildLaneSubgraph(params: {
           expanded: isPatExpanded,
           queryRuns: pat.runs,
           selected: params.selectedNodeId === pId,
-          highlighted: !params.dimmed && params.selectedNodeId === pId,
-          dimmed: params.dimmed,
+          highlighted: !laneDimmed && params.selectedNodeId === pId,
+          dimmed: laneDimmed,
           playActive: playCtx.isPatternActive(tbl.table, pat.sqlFingerprint),
           playArrived: playCtx.isPatternArrived(tbl.table, pat.sqlFingerprint)
         }
@@ -284,8 +280,8 @@ function buildLaneSubgraph(params: {
         data: {
           kind: 'pattern_link',
           hasAmbiguous: pat.hasAmbiguous,
-          dimmed: params.dimmed,
-          highlighted: !params.dimmed,
+          dimmed: laneDimmed,
+          highlighted: edgeHighlight,
           ...playCtx.patternEdge(tbl.table, pat.sqlFingerprint)
         }
       });
@@ -328,8 +324,8 @@ function buildLaneSubgraph(params: {
         severity: topSev,
         findingCount: laneFindings.length,
         selected: params.selectedNodeId === respId,
-        highlighted: !params.dimmed && params.selectedNodeId === respId,
-        dimmed: params.dimmed,
+        highlighted: !laneDimmed && params.selectedNodeId === respId,
+        dimmed: laneDimmed,
         playActive: playCtx.isRespActive(),
         playArrived: playCtx.isRespArrived()
       }
@@ -345,8 +341,8 @@ function buildLaneSubgraph(params: {
         target: respId,
         data: {
           kind: 'trace_flow',
-          dimmed: params.dimmed,
-          highlighted: !params.dimmed,
+          dimmed: laneDimmed,
+          highlighted: edgeHighlight,
           ...playCtx.respEdge(src, activeRespSources, lane.response.status)
         }
       });
@@ -377,8 +373,8 @@ function buildLaneSubgraph(params: {
         ruleId: item.ruleId,
         endpointNodeId: sourceId,
         selected: params.selectedNodeId === fId,
-        highlighted: !params.dimmed && params.selectedNodeId === fId,
-        dimmed: params.dimmed,
+        highlighted: !laneDimmed && params.selectedNodeId === fId,
+        dimmed: laneDimmed,
         playActive: playCtx.isFindingActive(ownerFp, hasTableOwners),
         playArrived: playCtx.isFindingArrived(ownerFp, hasTableOwners)
       }
@@ -395,8 +391,8 @@ function buildLaneSubgraph(params: {
           kind: 'endpoint_finding',
           severity: item.severity,
           dashed: true,
-          dimmed: params.dimmed,
-          highlighted: !params.dimmed,
+          dimmed: laneDimmed,
+          highlighted: edgeHighlight,
           ...playCtx.findingEdge({ findingId: item.id, severityColor: fColor, fp: ownerFp })
         }
       });
@@ -420,8 +416,8 @@ function buildLaneSubgraph(params: {
             kind: 'table_finding',
             severity: item.severity,
             dashed: true,
-            dimmed: params.dimmed,
-            highlighted: !params.dimmed,
+            dimmed: laneDimmed,
+            highlighted: edgeHighlight,
             ...playCtx.findingEdge({
               findingId: item.id,
               severityColor: fColor,

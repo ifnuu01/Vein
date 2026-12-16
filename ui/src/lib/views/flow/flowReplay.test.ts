@@ -422,5 +422,67 @@ describe('flowReplay sequential Step Play', () => {
     expect(gLane0.edges.find((e) => e.id === 'flow-exp:step-1->step-1:lane:1')?.data?.playFlow).toBeUndefined();
     expect(gLane0.edges.find((e) => e.id === 'flow-exp:step-1:lane:0->step-1:lane:0:table:settings')?.data?.playFlow).toBe('active');
     expect(gLane0.edges.find((e) => e.id === 'flow-exp:step-1:lane:1->step-1:lane:1:table:products')?.data?.playFlow).toBeUndefined();
+
+    // Inactive lane nodes & edges are dimmed and have highlighted=false (no false red clutter)
+    const lane1Node = gLane0.nodes.find((n) => n.id === 'step-1:lane:1');
+    const lane1Edge = gLane0.edges.find((e) => e.id === 'flow-exp:step-1->step-1:lane:1');
+    expect(lane1Node?.data.dimmed).toBe(true);
+    expect(lane1Edge?.data?.dimmed).toBe(true);
+    expect(lane1Edge?.data?.highlighted).toBe(false);
+  });
+
+  it('ignores non-matching SQL-specific findings on isLastInLane while firing HTTP-level findings', () => {
+    const { queries, steps, playable, details, findings, model } = makeStep2Fixture();
+    const extraFindings: Finding[] = [
+      ...findings,
+      {
+        ...findings[0],
+        id: 'f-unparam-other',
+        rule_id: 'unparameterized-sql',
+        sql_fingerprint: 'fp-other-sql',
+        summary: 'Literal predicate on another query'
+      },
+      {
+        ...findings[0],
+        id: 'f-http-auth',
+        rule_id: 'unauthenticated-mutation',
+        sql_fingerprint: '',
+        summary: 'HTTP-level finding'
+      }
+    ];
+    const res = buildFlowPlayFrames({
+      steps,
+      playable,
+      model,
+      expandedStepKeys: new Set(['step-2']),
+      queries,
+      requestDetails: details,
+      captureMap: null,
+      findings: extraFindings
+    });
+    const lastReviewsTarget = res.targets[6];
+    expect(lastReviewsTarget?.isLastInLane).toBe(true);
+
+    const gLast = buildFlowGraph({
+      steps,
+      findings: extraFindings,
+      captureMap: null,
+      layoutNodes: {},
+      collapseClean: false,
+      selectedNodeId: null,
+      playStepKey: 'step-2',
+      playHop: 1,
+      playTarget: lastReviewsTarget,
+      isPlaying: true,
+      isManual: false,
+      interactive: true,
+      expandedStepKeys: new Set(['step-2']),
+      expandedSubIds: new Set(),
+      requestDetails: details
+    });
+
+    expect(gLast.edges.find((e) => e.id === 'flow-exp:step-2:table:reviews->step-2:finding:f-n1')?.data?.playFlow).toBe('active');
+    expect(gLast.edges.find((e) => e.id === 'flow-exp:step-2->step-2:finding:f-unparam-other')?.data?.playFlow).toBeUndefined();
+    expect(gLast.edges.find((e) => e.id === 'flow-exp:step-2->step-2:finding:f-http-auth')?.data?.playFlow).toBe('active');
   });
 });

@@ -182,6 +182,8 @@ export function matchFeOriginsToSteps(
     stepTraceSets.set(step.order, traces);
   }
 
+  const groupedRaw = new Map<number, { origin: FeOrigin; step: FlowStep }[]>();
+
   for (const origin of feOrigins) {
     const traceLower = origin.trace_id.trim().toLowerCase();
     let matchedStep: FlowStep | undefined = traceLower
@@ -206,14 +208,33 @@ export function matchFeOriginsToSteps(
     }
 
     if (!matchedStep) continue;
-    const list = byStepOrder.get(matchedStep.order) ?? [];
-    list.push(origin);
-    byStepOrder.set(matchedStep.order, list);
-    byNodeId.set(feOriginNodeKey(origin.id), { origin, step: matchedStep });
+    const list = groupedRaw.get(matchedStep.order) ?? [];
+    list.push({ origin, step: matchedStep });
+    groupedRaw.set(matchedStep.order, list);
   }
 
-  for (const list of byStepOrder.values()) {
-    if (list.length > 1) list.sort((a, b) => a.ts_ms - b.ts_ms);
+  for (const [order, entries] of groupedRaw) {
+    if (entries.length > 1) entries.sort((a, b) => a.origin.ts_ms - b.origin.ts_ms);
+    const submits = entries.filter((e) => e.origin.action === 'submit');
+    const kept =
+      submits.length === 0
+        ? entries
+        : entries.filter(
+            (e) =>
+              e.origin.action !== 'click' ||
+              !submits.some(
+                (s) =>
+                  s.origin.page === e.origin.page &&
+                  Math.abs(s.origin.ts_ms - e.origin.ts_ms) <= 150
+              )
+          );
+    byStepOrder.set(
+      order,
+      kept.map((e) => e.origin)
+    );
+    for (const e of kept) {
+      byNodeId.set(feOriginNodeKey(e.origin.id), e);
+    }
   }
 
   return { byStepOrder, byNodeId };
@@ -389,11 +410,23 @@ export function buildFlowGraph(params: {
     const hasFe = stepOrigins.length > 0;
     const hop: FlowPlayHop = params.playHop ?? 2;
 
+    const activeReqId = params.playTarget?.stepKey === stepKey ? params.playTarget.requestId : null;
+    const activeReqTrace = activeReqId
+      ? params.requestTraceIds?.get(activeReqId)?.trim().toLowerCase()
+      : undefined;
+    const activeOriginId: string | null = !isPlayActive || stepOrigins.length === 0
+      ? null
+      : activeReqTrace
+        ? (stepOrigins.find((o) => o.trace_id.trim().toLowerCase() === activeReqTrace)?.id ?? null)
+        : (stepOrigins[0]?.id ?? null);
+
     stepOrigins.forEach((origin, idx) => {
       const feId = feOriginNodeKey(origin.id);
       const fePos =
         params.layoutNodes[feId] ??
         defaultPos[feId] ?? { x: FLOW_FE_X, y: pos.y + idx * FE_STACK_GAP_Y };
+      const isOriginPlayActive = isPlayActive && origin.id === activeOriginId;
+      const feDimmed = dimmed || (isPlayActive && !isOriginPlayActive);
       nodes.push({
         id: feId,
         type: 'fe_origin',
@@ -404,16 +437,16 @@ export function buildFlowGraph(params: {
           stepOrder: step.order,
           stepKey,
           selected: params.selectedNodeId === feId,
-          dimmed,
+          dimmed: feDimmed,
           interactive: params.interactive,
-          playActive: isPlayActive
+          playActive: isOriginPlayActive
         }
       });
       const feIntroDone =
         params.playTarget?.stepKey === stepKey &&
         params.playTarget.lanePrefix !== null &&
         !params.playTarget.isFirstInStep;
-      const fePlayFlow: 'active' | 'done' | undefined = isPlayActive
+      const fePlayFlow: 'active' | 'done' | undefined = isOriginPlayActive
         ? !params.isPlaying || hop >= 1 || feIntroDone
           ? 'done'
           : 'active'
@@ -428,8 +461,8 @@ export function buildFlowGraph(params: {
         label: origin.action,
         data: {
           kind: 'fe_origin',
-          dimmed,
-          highlighted: isRowHighlighted,
+          dimmed: feDimmed,
+          highlighted: isRowHighlighted && (!isPlayActive || isOriginPlayActive),
           playFlow: fePlayFlow,
           playColor: fePlayFlow ? '#60A5FA' : undefined,
           playDurationMs: fePlayFlow === 'active' ? params.playDurationMs : undefined,
