@@ -364,11 +364,25 @@ export function buildFlowGraph(params: {
     const stepSev = highestSeverityOf(
       lanes.flatMap((l) => (l.highestSeverity ? [{ class: l.highestSeverity }] : []))
     );
+    const expandedSummary = isStepExpanded
+      ? extractStepTraceSummary(
+          step,
+          requestDetails,
+          params.captureMap,
+          params.findings,
+          params.flatRequestsById
+        )
+      : null;
+
     const firstEndpoint =
       lanes[0]?.endpoint ?? formatEndpoint(step.method, step.normalized_route);
     const laneSqlSum = lanes.reduce((sum, l) => sum + (l.sqlCount ?? 0), 0);
     const tableSqlSum = tables.reduce((sum, t) => sum + t.sqlCount, 0);
-    const totalSql = Math.max(laneSqlSum, tableSqlSum);
+    const stepExpandedSqlSum = expandedSummary
+      ? expandedSummary.lanes.reduce((sum, l) => sum + l.totalSql, 0)
+      : 0;
+    const totalSql =
+      expandedSummary?.hasDetail ? stepExpandedSqlSum : Math.max(laneSqlSum, tableSqlSum);
     const avgDbMs = lanes.reduce((sum, l) => sum + (l.avgDbMs ?? 0), 0);
     const hasFe = stepOrigins.length > 0;
     const hop: FlowPlayHop = params.playHop ?? 2;
@@ -447,19 +461,12 @@ export function buildFlowGraph(params: {
     nodes.push(stepNode);
     stepNodes.push({ node: stepNode, step, highlighted: isRowHighlighted });
 
-    if (isStepExpanded) {
-      const summary = extractStepTraceSummary(
-        step,
-        requestDetails,
-        params.captureMap,
-        params.findings,
-        params.flatRequestsById
-      );
+    if (expandedSummary) {
       const sub = buildExpandedStepSubgraph({
         step,
         stepKey,
         baseY: pos.y,
-        summary,
+        summary: expandedSummary,
         stepFindings,
         allStepRawFindings: params.findings,
         expandedSubIds,

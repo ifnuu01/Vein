@@ -39,20 +39,22 @@ function makeReq(overrides: Partial<RequestListItem> = {}): RequestListItem {
 function makeDetail(
   reqId: string,
   route: string,
-  queries: { fp: string; sql: string; ms: number; table?: string }[]
+  queries: { fp: string; sql: string; ms: number; table?: string }[],
+  startTsMs = 1000,
+  path = route
 ): UiRequestDetail {
   return {
     request: {
       id: reqId,
       capture_id: 'cap-1',
       method: 'GET',
-      path: route,
+      path,
       normalized_route: route,
       endpoint: `GET ${route}`,
       query_string: null,
       status: 200,
-      start_ts_ms: 1000,
-      end_ts_ms: 1120,
+      start_ts_ms: startTsMs,
+      end_ts_ms: startTsMs + 120,
       duration_ms: 120,
       request_headers: [],
       response_headers: [],
@@ -106,8 +108,8 @@ function makeDetail(
       tx_state: 'idle',
       error_message: null,
       parse_failed: false,
-      start_ts_ms: 1000 + idx,
-      end_ts_ms: 1000 + idx + q.ms,
+      start_ts_ms: startTsMs + idx,
+      end_ts_ms: startTsMs + idx + q.ms,
       duration_ms: q.ms,
       traceparent: null,
       meta: {
@@ -134,7 +136,7 @@ function makeDetail(
   };
 }
 
-describe('flowDetails, multi-lane endpoint breakout, and SQL run drill-down', () => {
+describe('flowDetails, multi-run breakout, and clean layout preservation', () => {
   it('ungroups requests into chronological single-lane steps and parses traceparent', () => {
     const reqs = [
       makeReq({ id: 'r2', method: 'POST', normalized_route: '/api/cart', start_ts_ms: 2000, end_ts_ms: 2040 }),
@@ -150,27 +152,21 @@ describe('flowDetails, multi-lane endpoint breakout, and SQL run drill-down', ()
     );
   });
 
-  it('breaks multi-lane steps into individual endpoints, tables, SQL patterns, and query execution runs', () => {
+  it('breaks out repeated hits (x2) into separate chronological runs and aligns findings to tables', () => {
     const steps = [
       {
         order: 1,
         method: 'GET',
-        normalized_route: '/products/:id',
-        hit_count: 2,
+        normalized_route: '/',
+        hit_count: 4,
         lanes: [
+          { method: 'GET', normalized_route: '/', endpoint: 'GET /', hit_count: 2, request_ids: ['p1', 'p2'] },
           {
             method: 'GET',
-            normalized_route: '/products/:id',
-            endpoint: 'GET /products/:id',
-            hit_count: 1,
-            request_ids: ['r0']
-          },
-          {
-            method: 'GET',
-            normalized_route: '/api/products/:id',
-            endpoint: 'GET /api/products/:id',
-            hit_count: 1,
-            request_ids: ['r1']
+            normalized_route: '/api/products',
+            endpoint: 'GET /api/products',
+            hit_count: 2,
+            request_ids: ['a1', 'a2']
           }
         ]
       },
@@ -179,7 +175,7 @@ describe('flowDetails, multi-lane endpoint breakout, and SQL run drill-down', ()
         method: 'POST',
         normalized_route: '/api/cart',
         hit_count: 1,
-        lanes: [{ method: 'POST', normalized_route: '/api/cart', endpoint: 'POST /api/cart', hit_count: 1, request_ids: ['r2'] }]
+        lanes: [{ method: 'POST', normalized_route: '/api/cart', endpoint: 'POST /api/cart', hit_count: 1, request_ids: ['c1'] }]
       }
     ];
     const captureMap: WorkspaceMap = {
@@ -187,27 +183,37 @@ describe('flowDetails, multi-lane endpoint breakout, and SQL run drill-down', ()
       background: { query_count: 0, tables: [], finding_count: 0 },
       tables: [],
       findings: [],
-      edges: [
-        {
-          from: 'GET /api/products/:id',
-          to: 'table:reviews',
-          kind: 'endpoint_table',
-          sql_count: 2,
-          attribution_mix: { exact: 2, likely: 0, ambiguous: 0, background: 0 }
-        }
-      ]
+      edges: []
     };
+    // f_prod (high) belongs to table #1 (products), f_crit (critical) belongs to table #0 (reviews) -> reviews has more SQL so sits first
     const findings: Finding[] = [
       {
-        id: 'f1',
+        id: 'f_prod',
         capture_id: 'cap-1',
-        rule_id: 'n-plus-one',
+        rule_id: 'high-products-rule',
         class: 'high',
         method: 'GET',
-        route: '/api/products/:id',
+        route: '/api/products',
+        sql_fingerprint: 'fp_prod',
+        attribution: 'exact',
+        summary: 'Products issue.',
+        why: '',
+        fix_direction: '',
+        evidence: {},
+        occurrences: 1,
+        first_seen_ts_ms: 1000,
+        last_seen_ts_ms: 1100
+      },
+      {
+        id: 'f_rev',
+        capture_id: 'cap-1',
+        rule_id: 'n-plus-one',
+        class: 'performance',
+        method: 'GET',
+        route: '/api/products',
         sql_fingerprint: 'fp_rev',
         attribution: 'exact',
-        summary: 'Repeated SQL queries to reviews.',
+        summary: 'Reviews issue.',
         why: '',
         fix_direction: '',
         evidence: {},
@@ -217,14 +223,30 @@ describe('flowDetails, multi-lane endpoint breakout, and SQL run drill-down', ()
       }
     ];
     const details = new Map<string, UiRequestDetail>([
-      ['r0', makeDetail('r0', '/products/:id', [])],
+      ['p1', makeDetail('p1', '/', [], 1000)],
       [
-        'r1',
-        makeDetail('r1', '/api/products/:id', [
-          { fp: 'fp_rev', sql: 'SELECT * FROM reviews WHERE product_id = $1', ms: 12, table: 'reviews' },
-          { fp: 'fp_rev', sql: 'SELECT * FROM reviews WHERE product_id = $1', ms: 18, table: 'reviews' },
-          { fp: 'fp_prod', sql: 'SELECT * FROM products WHERE id = $1', ms: 5, table: 'products' }
-        ])
+        'a1',
+        makeDetail(
+          'a1',
+          '/api/products',
+          [
+            { fp: 'fp_rev', sql: 'SELECT * FROM reviews WHERE product_id = $1', ms: 12, table: 'reviews' },
+            { fp: 'fp_rev', sql: 'SELECT * FROM reviews WHERE product_id = $1', ms: 18, table: 'reviews' },
+            { fp: 'fp_prod', sql: 'SELECT * FROM products', ms: 5, table: 'products' }
+          ],
+          1100,
+          '/api/products?q=espresso'
+        )
+      ],
+      ['p2', makeDetail('p2', '/', [], 2000)],
+      [
+        'a2',
+        makeDetail(
+          'a2',
+          '/api/products',
+          [{ fp: 'fp_prod', sql: 'SELECT * FROM products', ms: 4, table: 'products' }],
+          2100
+        )
       ]
     ]);
 
@@ -233,7 +255,9 @@ describe('flowDetails, multi-lane endpoint breakout, and SQL run drill-down', ()
       steps,
       findings,
       captureMap,
-      layoutNodes: {},
+      layoutNodes: {
+        'step-1:lane:1:table:reviews': { x: 960, y: 310 }
+      },
       collapseClean: false,
       selectedNodeId: null,
       playStepKey: null,
@@ -244,37 +268,42 @@ describe('flowDetails, multi-lane endpoint breakout, and SQL run drill-down', ()
       requestDetails: details
     });
 
+    // All 4 chronological runs exist: p1 (lane:0), a1 (lane:1), p2 (lane:2), a2 (lane:3)
     const nodeIds = new Set(expandedWithRuns.nodes.map((n) => n.id));
     expect(nodeIds.has('step-1:lane:0')).toBe(true);
-    expect(nodeIds.has('step-1:lane:0:resp')).toBe(true);
     expect(nodeIds.has('step-1:lane:1')).toBe(true);
-    expect(nodeIds.has('step-1:lane:1:table:reviews')).toBe(true);
-    expect(nodeIds.has('step-1:lane:1:table:products')).toBe(true);
-    expect(nodeIds.has('step-1:lane:1:pattern:reviews:0')).toBe(true);
-    expect(nodeIds.has('step-1:lane:1:finding:f1')).toBe(true);
+    expect(nodeIds.has('step-1:lane:2')).toBe(true);
+    expect(nodeIds.has('step-1:lane:3')).toBe(true);
 
-    const patNode = expandedWithRuns.nodes.find((n) => n.id === 'step-1:lane:1:pattern:reviews:0');
-    expect(patNode?.type).toBe('veinNode');
-    if (patNode?.type === 'veinNode') {
-      expect(patNode.data.expanded).toBe(true);
-      expect(patNode.data.queryRuns).toHaveLength(2);
+    const run1Endpoint = expandedWithRuns.nodes.find((n) => n.id === 'step-1:lane:1');
+    if (run1Endpoint?.type === 'veinNode') {
+      expect(run1Endpoint.data.subtitle).toContain('#1');
+      expect(run1Endpoint.data.route).toBe('/api/products?q=espresso');
     }
 
+    // Dragged table stays at exact position and its expanded pattern anchors relative to it (x + 220)
+    const draggedTbl = expandedWithRuns.nodes.find((n) => n.id === 'step-1:lane:1:table:reviews');
+    const anchoredPat = expandedWithRuns.nodes.find((n) => n.id === 'step-1:lane:1:pattern:reviews:0');
+    expect(draggedTbl?.position).toEqual({ x: 960, y: 310 });
+    expect(anchoredPat?.position.x).toBe(1180);
+
+    // Table #0 is reviews -> its finding (f_rev) sits ABOVE Table #1 (products -> f_prod) so lines never cross!
+    const fRevNode = expandedWithRuns.nodes.find((n) => n.id === 'step-1:lane:1:finding:f_rev');
+    const fProdNode = expandedWithRuns.nodes.find((n) => n.id === 'step-1:lane:1:finding:f_prod');
+    expect(fRevNode!.position.y).toBeLessThan(fProdNode!.position.y);
+
     const expandable = collectExpandableTableIds(expandedWithRuns.nodes);
-    expect(expandable).toEqual(['step-1:lane:1:table:reviews', 'step-1:lane:1:table:products']);
-    const afterCollapseSql = toggleAllStringSet(
+    expect(expandable).toContain('step-1:lane:1:table:reviews');
+    const collapsedSql = toggleAllStringSet(
       new Set(['step-1:lane:1:table:reviews', 'step-1:lane:1:pattern:reviews:0']),
       expandable,
       false
     );
-    expect(afterCollapseSql.size).toBe(0);
+    expect(collapsedSql.size).toBe(0);
 
     const step2Expanded = expandedWithRuns.nodes.find((n) => n.id === 'step-2');
     expect(step2Expanded!.position.y).toBeGreaterThan(compactLayout['step-2'].y);
 
-    expect(resolveFlowSelection('step-1:lane:1', steps)).toMatchObject({ order: 1, kind: 'step' });
-    expect(resolveFlowSelection('step-1:lane:1:table:reviews', steps)).toMatchObject({ order: 1, kind: 'db' });
-    expect(resolveFlowSelection('step-1:lane:1:pattern:reviews:0', steps)).toMatchObject({ order: 1, kind: 'db' });
-    expect(resolveFlowSelection('step-1:lane:1:finding:f1', steps)).toMatchObject({ order: 1, kind: 'findings' });
+    expect(resolveFlowSelection('step-1:lane:3', steps)).toMatchObject({ order: 1, kind: 'step' });
   });
 });

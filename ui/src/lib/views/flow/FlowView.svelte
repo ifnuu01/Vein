@@ -93,6 +93,7 @@
   let flatLoadedCaptureId = $state<string | null>(null);
   let expandedStepKeys = $state.raw<Set<string>>(createEmptyStringSet());
   let expandedSubIds = $state.raw<Set<string>>(createEmptyStringSet());
+  let ephemeralPositions = $state<Record<string, { x: number; y: number }>>({});
   let detailsLoading = $state(false);
   let requestDetails = $state.raw<Map<string, UiRequestDetail>>(createEmptyDetailsMap());
   let showFeOrigins = $state(false);
@@ -106,6 +107,7 @@
   interface TidySnapshot {
     nodes: Record<string, { x: number; y: number }>;
     canvasTexts: CanvasTextAnnotation[];
+    ephemeral?: boolean;
   }
   let tidyUndoSnapshot = $state<TidySnapshot | null>(null);
 
@@ -175,7 +177,7 @@
   function resetViewModes(): void {
     tidyUndoSnapshot = null; selectedNodeId = null; selectedTextId = null; editingTextId = null; addTextMode = false;
     groupingMode = 'grouped'; groupingLoading = false; flatRequests = []; flatLoadedCaptureId = null;
-    expandedStepKeys = createEmptyStringSet(); expandedSubIds = createEmptyStringSet();
+    expandedStepKeys = createEmptyStringSet(); expandedSubIds = createEmptyStringSet(); ephemeralPositions = {};
     detailsLoading = false; requestDetails = createEmptyDetailsMap();
     feOriginsCtrl.reset();
   }
@@ -233,7 +235,7 @@
     const hopDur = activePlayHasFe ? Math.round(stepMs * 0.33) : Math.round(stepMs * 0.46);
     const graph = buildFlowGraph({
       steps: displaySteps, findings, captureMap,
-      layoutNodes: groupingMode === 'flat' || anyStepExpanded ? {} : layoutNodes,
+      layoutNodes: groupingMode === 'flat' || anyStepExpanded ? ephemeralPositions : layoutNodes,
       collapseClean, selectedNodeId, playStepKey, playHop, playPulseKey: `${playPulseSeq}`, playDurationMs: hopDur,
       isPlaying: playPlaying, isManual, interactive: !addTextMode,
       feOrigins: showFeOrigins ? feOrigins : [], requestTraceIds,
@@ -283,26 +285,29 @@
   }
 
   function handleNodeDragStop(nodeId: string, position: { x: number; y: number }): void {
-    if (groupingMode === 'flat' || anyStepExpanded) return;
-    layoutNodes = { ...layoutNodes, [nodeId]: { x: Math.round(position.x), y: Math.round(position.y) } };
+    const pos = { x: Math.round(position.x), y: Math.round(position.y) };
+    if (groupingMode === 'flat' || anyStepExpanded) {
+      ephemeralPositions = { ...ephemeralPositions, [nodeId]: pos };
+      return;
+    }
+    layoutNodes = { ...layoutNodes, [nodeId]: pos };
     saver.schedule(true);
   }
 
   function handleTidy(): void {
-    if (groupingMode === 'flat' || anyStepExpanded) return;
-    tidyUndoSnapshot = {
-      nodes: snapshotNodePositions(flowNodes),
-      canvasTexts: canvasTexts.map((t) => ({ ...t }))
-    };
-    layoutNodes = computeColumnLayout(displaySteps, findings, captureMap, showFeOrigins ? feOrigins : [], requestTraceIds);
+    const isEphemeral = groupingMode === 'flat' || anyStepExpanded;
+    tidyUndoSnapshot = { nodes: snapshotNodePositions(flowNodes), canvasTexts: canvasTexts.map((t) => ({ ...t })), ephemeral: isEphemeral };
     canvasTexts = resetDefaultHeaderPositions(canvasTexts);
+    if (isEphemeral) { ephemeralPositions = {}; return; }
+    layoutNodes = computeColumnLayout(displaySteps, findings, captureMap, showFeOrigins ? feOrigins : [], requestTraceIds);
     saver.schedule(true);
   }
 
   function handleUndo(): void {
     if (!tidyUndoSnapshot) return;
-    layoutNodes = tidyUndoSnapshot.nodes;
     canvasTexts = tidyUndoSnapshot.canvasTexts;
+    if (tidyUndoSnapshot.ephemeral) { ephemeralPositions = tidyUndoSnapshot.nodes; tidyUndoSnapshot = null; return; }
+    layoutNodes = tidyUndoSnapshot.nodes;
     tidyUndoSnapshot = null;
     saver.schedule(true);
   }
@@ -404,7 +409,7 @@
       }
     }
     groupingMode = nextMode; selectedNodeId = null; layoutVersion += 1;
-    expandedStepKeys = createEmptyStringSet(); expandedSubIds = createEmptyStringSet();
+    expandedStepKeys = createEmptyStringSet(); expandedSubIds = createEmptyStringSet(); ephemeralPositions = {};
   }
   function handleToggleStepExpand(stepKey: string): void {
     const turningOn = !expandedStepKeys.has(stepKey);

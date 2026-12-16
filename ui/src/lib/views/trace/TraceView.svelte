@@ -88,6 +88,7 @@
   let layoutSeq = 0;
   let lastLayoutRequestId: string | null = null;
   let savedPositions: Record<string, { x: number; y: number }> = {};
+  const userDraggedIds = new SvelteSet<string>();
 
   function matchesEndpoint(r: RequestListItem, t: TraceTab): boolean {
     return r.endpoint === t.endpoint || (r.method === t.method && r.normalized_route === t.route);
@@ -495,6 +496,7 @@
     if (reqId !== lastLayoutRequestId) {
       lastLayoutRequestId = reqId;
       savedPositions = {};
+      userDraggedIds.clear();
       const seq = ++layoutSeq;
       void runTraceLayout(nextBase, augmented, seq);
       return;
@@ -506,7 +508,7 @@
       savedPositions[node.id] = { x: Math.round(node.position.x), y: Math.round(node.position.y) };
     }
 
-    // Place only newly expanded pattern nodes beside their parent table
+    // Place only newly expanded pattern nodes cleanly beside their parent table without overlapping
     const patternsByTable = new SvelteMap<string, CanvasNode[]>();
     for (const node of augmented.nodes) {
       if (node.data.kind === 'pattern' && node.data.tableNodeId && !savedPositions[node.id]) {
@@ -515,26 +517,31 @@
         patternsByTable.set(node.data.tableNodeId, list);
       }
     }
+    const sortedPatternEntries = Array.from(patternsByTable.entries()).sort(
+      ([a], [b]) => (savedPositions[a]?.y ?? 120) - (savedPositions[b]?.y ?? 120)
+    );
     let maxPatternRight = -Infinity;
-    for (const [tableId, patNodes] of patternsByTable.entries()) {
+    let nextMinPatY = -Infinity;
+    for (const [tableId, patNodes] of sortedPatternEntries) {
       const tablePos = savedPositions[tableId] ?? { x: 400, y: 120 };
       const offsetCenter = (patNodes.length - 1) / 2;
-      const patX = Math.round(tablePos.x + 185);
-      maxPatternRight = Math.max(maxPatternRight, patX + 240);
+      const patX = Math.round(tablePos.x + 220);
+      maxPatternRight = Math.max(maxPatternRight, patX + 260);
       patNodes.forEach((patNode, idx) => {
-        savedPositions[patNode.id] = {
-          x: patX,
-          y: Math.round(tablePos.y + (idx - offsetCenter) * 78)
-        };
+        const idealY = Math.round(tablePos.y + (idx - offsetCenter) * 78);
+        const y = Math.max(idealY, nextMinPatY);
+        nextMinPatY = y + 78;
+        savedPositions[patNode.id] = { x: patX, y };
       });
     }
 
-    // Shift downstream response/finding nodes if newly placed pattern nodes would overlap them.
-    if (patternsByTable.size > 0 && Number.isFinite(maxPatternRight)) {
+    // Shift only auto-placed downstream response/finding nodes; never override user-dragged nodes.
+    if (sortedPatternEntries.length > 0 && Number.isFinite(maxPatternRight)) {
       const minTableX = Math.min(
-        ...[...patternsByTable.keys()].map((id) => savedPositions[id]?.x ?? 400)
+        ...sortedPatternEntries.map(([id]) => savedPositions[id]?.x ?? 400)
       );
       const needsShift = Object.entries(savedPositions).some(([id, pos]) => {
+        if (userDraggedIds.has(id)) return false;
         const node = augmented.nodes.find((n) => n.id === id);
         return (
           node &&
@@ -544,10 +551,12 @@
         );
       });
       if (needsShift) {
+        const shiftX = Math.max(260, Math.round(maxPatternRight + 60 - minTableX));
         for (const [id, pos] of Object.entries(savedPositions)) {
+          if (userDraggedIds.has(id)) continue;
           const node = augmented.nodes.find((n) => n.id === id);
           if (node && node.data.kind !== 'pattern' && pos.x > minTableX + 60) {
-            savedPositions[id] = { x: pos.x + 260, y: pos.y };
+            savedPositions[id] = { x: Math.max(pos.x, minTableX + shiftX), y: pos.y };
           }
         }
       }
@@ -1168,6 +1177,7 @@
       onNodeClick={selectNode}
       onPaneClick={clearSelection}
       onNodeDragStop={(nodeId, position) => {
+        userDraggedIds.add(nodeId);
         savedPositions[nodeId] = { x: Math.round(position.x), y: Math.round(position.y) };
       }}
       onToggleExpand={toggleTableExpand}
