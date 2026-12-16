@@ -92,48 +92,4 @@
       </div>
     {/each}
   </div>
-
-  {#if data.expanded}
-    <div
-      data-testid="flow-db-patterns"
-      class="space-y-1.5 border-t px-3 py-2"
-      style="border-color: var(--border);"
-    >
-      {#if data.sqlPatterns && data.sqlPatterns.length > 0}
-        <div class="text-[10px] font-medium uppercase tracking-wide" style="color: var(--muted-foreground);">
-          SQL Patterns
-        </div>
-        {#each data.sqlPatterns.slice(0, 5) as pattern (pattern.fingerprint)}
-          <div class="space-y-0.5">
-            <div
-              class="code-font truncate text-[10.5px]"
-              style:color={pattern.failed ? '#EF4444' : 'var(--foreground)'}
-              title={pattern.sql}
-            >
-              {pattern.sql}
-            </div>
-            <div class="code-font num-tabular flex items-center justify-between text-[10px]" style="color: var(--muted-foreground);">
-              <span>{pattern.table ?? 'sql'}</span>
-              <span>
-                {#if pattern.count > 1}{pattern.count}x &middot; {/if}{Math.round(pattern.totalMs)} ms
-              </span>
-            </div>
-          </div>
-        {/each}
-        {#if data.sqlPatterns.length > 5}
-          <div class="text-[10px]" style="color: var(--muted-foreground);">
-            +{data.sqlPatterns.length - 5} more patterns
-          </div>
-        {/if}
-      {:else if data.detailsLoading}
-        <div class="text-[10px]" style="color: var(--muted-foreground);">
-          Loading SQL queries&hellip;
-        </div>
-      {:else}
-        <div class="text-[10px]" style="color: var(--muted-foreground);">
-          No SQL details for this step
-        </div>
-      {/if}
-    </div>
-  {/if}
 </div>

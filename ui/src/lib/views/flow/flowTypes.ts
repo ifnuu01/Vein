@@ -1,25 +1,8 @@
 import type { Node } from '@xyflow/svelte';
 import type { CanvasTextAnnotation, FeOrigin, Finding, FlowStep, RuleClass } from '../../api/types';
+import type { CanvasNode } from '../../canvas/types';
 import { formatEndpoint, severityRank } from '../../domain/severity';
 import { stepLanes } from '../../flow/steps';
-
-export interface FlowStepRequestView {
-  id: string;
-  path: string;
-  status: number;
-  durationMs: number;
-  queryCount: number;
-  dbTotalMs: number;
-}
-
-export interface FlowDbSqlPatternView {
-  fingerprint: string;
-  sql: string;
-  count: number;
-  totalMs: number;
-  table: string | null;
-  failed: boolean;
-}
 
 export interface FlowStepLaneView {
   method: string;
@@ -30,7 +13,6 @@ export interface FlowStepLaneView {
   avgDbMs?: number;
   findingCount: number;
   highestSeverity: RuleClass | null;
-  requests?: FlowStepRequestView[];
 }
 
 export interface FlowStepNodeData extends Record<string, unknown> {
@@ -51,8 +33,8 @@ export interface FlowStepNodeData extends Record<string, unknown> {
   /** Step Play: the step of the active frame. */
   playActive?: boolean;
   expanded?: boolean;
-  detailsLoading?: boolean;
   onRemoveStep?: (order: number) => void;
+  onToggleStepExpand?: (stepKey: string) => void;
 }
 
 export type FlowStepCanvasNode = Node<FlowStepNodeData, 'flowStep'>;
@@ -75,9 +57,6 @@ export interface FlowDbNodeData extends Record<string, unknown> {
   dimmed?: boolean;
   interactive: boolean;
   playActive?: boolean;
-  expanded?: boolean;
-  detailsLoading?: boolean;
-  sqlPatterns?: FlowDbSqlPatternView[];
 }
 
 export type FlowDbCanvasNode = Node<FlowDbNodeData, 'flowDb'>;
@@ -100,7 +79,6 @@ export interface FlowFindingNodeData extends Record<string, unknown> {
   dimmed?: boolean;
   interactive: boolean;
   playActive?: boolean;
-  expanded?: boolean;
 }
 
 export type FlowFindingCanvasNode = Node<FlowFindingNodeData, 'flowFinding'>;
@@ -122,7 +100,8 @@ export type FlowCanvasNode =
   | FlowStepCanvasNode
   | FlowDbCanvasNode
   | FlowFindingCanvasNode
-  | FlowFeOriginCanvasNode;
+  | FlowFeOriginCanvasNode
+  | CanvasNode;
 
 export const FONT_SIZE_STEPS = [10, 11, 12, 13, 15, 18, 22, 28, 36, 48] as const;
 
@@ -165,11 +144,16 @@ export function resolveFlowSelection(
         }
       : null;
   }
-  const m = /^step-(\d+)(?::(db|findings))?$/.exec(nodeId);
+  const m = /^step-(\d+)(?::(db|findings|table|pattern|resp|finding))?(?::.*)?$/.exec(nodeId);
   if (!m) return null;
   const order = Number(m[1]);
+  const sub = m[2];
   const kind: FlowSelectionTarget['kind'] =
-    m[2] === 'db' ? 'db' : m[2] === 'findings' ? 'findings' : 'step';
+    sub === 'db' || sub === 'table' || sub === 'pattern'
+      ? 'db'
+      : sub === 'findings' || sub === 'finding'
+        ? 'findings'
+        : 'step';
   const step = steps.find((s) => s.order === order);
   return step ? { nodeId, order, kind, step } : null;
 }

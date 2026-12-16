@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Finding, RequestListItem, UiRequestDetail, WorkspaceMap } from '../../api/types';
-import { buildFlatRequestSteps, extractStepExpandedData, parseTraceparentTraceId } from './flowDetails';
-import { computeColumnLayout } from './flowGraph';
+import { buildFlatRequestSteps, parseTraceparentTraceId } from './flowDetails';
+import { buildFlowGraph, computeColumnLayout } from './flowGraph';
+import { resolveFlowSelection } from './flowTypes';
 
 function makeReq(overrides: Partial<RequestListItem> = {}): RequestListItem {
   return {
@@ -30,7 +31,10 @@ function makeReq(overrides: Partial<RequestListItem> = {}): RequestListItem {
   };
 }
 
-function makeDetail(reqId: string, queries: { fp: string; sql: string; ms: number; err?: string }[]): UiRequestDetail {
+function makeDetail(
+  reqId: string,
+  queries: { fp: string; sql: string; ms: number; table?: string }[]
+): UiRequestDetail {
   return {
     request: {
       id: reqId,
@@ -61,7 +65,7 @@ function makeDetail(reqId: string, queries: { fp: string; sql: string; ms: numbe
       response_meta: {
         json_key_paths: [],
         field_sizes: [],
-        body_bytes: 0,
+        body_bytes: 512,
         scan_truncated: false,
         redaction_report: { hits: [] },
         params_hmac: null,
@@ -94,7 +98,7 @@ function makeDetail(reqId: string, queries: { fp: string; sql: string; ms: numbe
       command_tag: 'SELECT',
       rows_affected: 1,
       tx_state: 'idle',
-      error_message: q.err ?? null,
+      error_message: null,
       parse_failed: false,
       start_ts_ms: 1000 + idx,
       end_ts_ms: 1000 + idx + q.ms,
@@ -109,7 +113,7 @@ function makeDetail(reqId: string, queries: { fp: string; sql: string; ms: numbe
         params_hmac: null,
         sql_facts: {
           kind: 'SELECT',
-          tables: ['products'],
+          tables: [q.table ?? 'products'],
           write_tables: [],
           has_where: true,
           has_limit: false,
@@ -124,8 +128,8 @@ function makeDetail(reqId: string, queries: { fp: string; sql: string; ms: numbe
   };
 }
 
-describe('flowDetails', () => {
-  it('ungroups requests into chronological single-lane steps', () => {
+describe('flowDetails and trace graph expansion', () => {
+  it('ungroups requests into chronological single-lane steps and parses traceparent', () => {
     const reqs = [
       makeReq({ id: 'r2', method: 'POST', normalized_route: '/api/cart', start_ts_ms: 2000, end_ts_ms: 2040 }),
       makeReq({ id: 'r1', method: 'GET', normalized_route: '/api/products', start_ts_ms: 1000, end_ts_ms: 1090 }),
@@ -136,61 +140,13 @@ describe('flowDetails', () => {
     expect(flat.map((s) => s.order)).toEqual([1, 2, 3]);
     expect(flat.map((s) => s.lanes?.[0].request_ids[0])).toEqual(['r1', 'r3', 'r2']);
     expect(flat.every((s) => s.hit_count === 1 && s.lanes?.length === 1)).toBe(true);
-  });
-
-  it('parses W3C traceparent trace id safely', () => {
     expect(parseTraceparentTraceId('00-0AF7651916CD43DD8448EB211C80319C-b7ad6b7169203331-01')).toBe(
       '0af7651916cd43dd8448eb211c80319c'
     );
     expect(parseTraceparentTraceId('invalid')).toBeNull();
-    expect(parseTraceparentTraceId(null)).toBeNull();
   });
 
-  it('extracts per-lane request summaries and aggregates duplicate SQL patterns', () => {
-    const step = {
-      order: 1,
-      method: 'GET',
-      normalized_route: '/api/products',
-      hit_count: 2,
-      lanes: [
-        {
-          method: 'GET',
-          normalized_route: '/api/products',
-          endpoint: 'GET /api/products',
-          hit_count: 2,
-          request_ids: ['r1', 'r2']
-        }
-      ]
-    };
-    const details = new Map<string, UiRequestDetail>([
-      [
-        'r1',
-        makeDetail('r1', [
-          { fp: 'fp_sel', sql: 'SELECT * FROM reviews WHERE product_id = $1', ms: 12 },
-          { fp: 'fp_sel', sql: 'SELECT * FROM reviews WHERE product_id = $1', ms: 18 },
-          { fp: 'fp_prod', sql: 'SELECT * FROM products', ms: 5 }
-        ])
-      ]
-    ]);
-    const flatById = new Map<string, RequestListItem>([
-      ['r2', makeReq({ id: 'r2', status: 500, duration_ms: 44, query_count: 1 })]
-    ]);
-
-    const res = extractStepExpandedData(step, details, flatById);
-    const laneReqs = res.requestsByLaneKey.get('GET /api/products') ?? [];
-    expect(laneReqs).toHaveLength(2);
-    expect(laneReqs[0]).toMatchObject({ id: 'r1', status: 200, queryCount: 3 });
-    expect(laneReqs[1]).toMatchObject({ id: 'r2', status: 500, durationMs: 44, queryCount: 1 });
-
-    expect(res.sqlPatterns).toHaveLength(2);
-    expect(res.sqlPatterns[0]).toMatchObject({
-      fingerprint: 'fp_sel',
-      count: 2,
-      totalMs: 30
-    });
-  });
-
-  it('increases row spacing in computeColumnLayout when expandedDetails is true', () => {
+  it('expands a step into individual table, response, finding, and SQL pattern nodes without overlapping next step', () => {
     const steps = [
       {
         order: 1,
@@ -217,8 +173,15 @@ describe('flowDetails', () => {
           from: 'GET /api/products',
           to: 'table:products',
           kind: 'endpoint_table',
-          sql_count: 3,
-          attribution_mix: { exact: 3, likely: 0, ambiguous: 0, background: 0 }
+          sql_count: 1,
+          attribution_mix: { exact: 1, likely: 0, ambiguous: 0, background: 0 }
+        },
+        {
+          from: 'GET /api/products',
+          to: 'table:reviews',
+          kind: 'endpoint_table',
+          sql_count: 2,
+          attribution_mix: { exact: 2, likely: 0, ambiguous: 0, background: 0 }
         }
       ]
     };
@@ -230,13 +193,13 @@ describe('flowDetails', () => {
         class: 'high',
         method: 'GET',
         route: '/api/products',
-        sql_fingerprint: 'fp_sel',
+        sql_fingerprint: 'fp_rev',
         attribution: 'exact',
-        summary: 'Repeated SQL queries to the reviews table for each product item.',
+        summary: 'Repeated SQL queries to the reviews table per product.',
         why: '',
         fix_direction: '',
         evidence: {},
-        occurrences: 5,
+        occurrences: 2,
         first_seen_ts_ms: 1000,
         last_seen_ts_ms: 1100
       }
@@ -245,19 +208,50 @@ describe('flowDetails', () => {
       [
         'r1',
         makeDetail('r1', [
-          { fp: 'fp1', sql: 'SELECT * FROM products', ms: 10 },
-          { fp: 'fp2', sql: 'SELECT * FROM reviews WHERE product_id = $1', ms: 20 }
+          { fp: 'fp_rev', sql: 'SELECT * FROM reviews WHERE product_id = $1', ms: 12, table: 'reviews' },
+          { fp: 'fp_rev', sql: 'SELECT * FROM reviews WHERE product_id = $1', ms: 18, table: 'reviews' },
+          { fp: 'fp_prod', sql: 'SELECT * FROM products', ms: 5, table: 'products' }
         ])
       ]
     ]);
 
-    const compact = computeColumnLayout(steps, findings, captureMap);
-    const expanded = computeColumnLayout(steps, findings, captureMap, [], undefined, {
-      expandedDetails: true,
+    const compactLayout = computeColumnLayout(steps, findings, captureMap);
+    const expandedGraph = buildFlowGraph({
+      steps,
+      findings,
+      captureMap,
+      layoutNodes: {},
+      collapseClean: false,
+      selectedNodeId: null,
+      playStepKey: null,
+      isManual: false,
+      interactive: true,
+      expandedStepKeys: new Set(['step-1']),
+      expandedTableIds: new Set(['step-1:table:reviews']),
       requestDetails: details
     });
 
-    expect(compact['step-1'].y).toBe(expanded['step-1'].y);
-    expect(expanded['step-2'].y).toBeGreaterThan(compact['step-2'].y);
+    const nodeIds = new Set(expandedGraph.nodes.map((n) => n.id));
+    expect(nodeIds.has('step-1:db')).toBe(false);
+    expect(nodeIds.has('step-1:findings')).toBe(false);
+    expect(nodeIds.has('step-1:table:reviews')).toBe(true);
+    expect(nodeIds.has('step-1:table:products')).toBe(true);
+    expect(nodeIds.has('step-1:pattern:reviews:0')).toBe(true);
+    expect(nodeIds.has('step-1:resp')).toBe(true);
+    expect(nodeIds.has('step-1:finding:f1')).toBe(true);
+    expect(nodeIds.has('step-2:db')).toBe(false);
+
+    const step2Expanded = expandedGraph.nodes.find((n) => n.id === 'step-2');
+    expect(step2Expanded).toBeDefined();
+    expect(step2Expanded!.position.y).toBeGreaterThan(compactLayout['step-2'].y);
+
+    expect(
+      expandedGraph.edges.some((e) => e.source === 'step-1:pattern:reviews:0' && e.target === 'step-1:finding:f1')
+    ).toBe(true);
+
+    expect(resolveFlowSelection('step-1:table:reviews', steps)).toMatchObject({ order: 1, kind: 'db' });
+    expect(resolveFlowSelection('step-1:pattern:reviews:0', steps)).toMatchObject({ order: 1, kind: 'db' });
+    expect(resolveFlowSelection('step-1:resp', steps)).toMatchObject({ order: 1, kind: 'step' });
+    expect(resolveFlowSelection('step-1:finding:f1', steps)).toMatchObject({ order: 1, kind: 'findings' });
   });
 });

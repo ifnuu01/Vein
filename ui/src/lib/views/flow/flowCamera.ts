@@ -1,36 +1,28 @@
 import type { FeOrigin, FlowStep } from '../../api/types';
 import { matchFeOriginsToSteps } from './flowGraph';
-import { stepDbNodeKey, stepFindingNodeKey, stepNodeKey, type FlowCanvasNode } from './flowTypes';
+import { stepNodeKey, type FlowCanvasNode } from './flowTypes';
 
 export const LONG_FLOW_THRESHOLD = 5;
 
 /** Collects all canvas node IDs belonging to one step row in left-to-right causal order. */
 export function rowNodeIdsForStep(stepKey: string, nodes: readonly FlowCanvasNode[]): string[] {
-  const order = Number(stepKey.replace(/^step-/, ''));
-  const dbId = Number.isFinite(order) ? stepDbNodeKey(order) : `${stepKey}:db`;
-  const findingId = Number.isFinite(order) ? stepFindingNodeKey(order) : `${stepKey}:findings`;
-
   const feIds: string[] = [];
   let hasStep = false;
-  let hasDb = false;
-  let hasFinding = false;
+  const subIds: string[] = [];
 
   for (const n of nodes) {
     if (n.type === 'fe_origin' && n.data.stepKey === stepKey) {
       feIds.push(n.id);
     } else if (n.id === stepKey) {
       hasStep = true;
-    } else if (n.id === dbId) {
-      hasDb = true;
-    } else if (n.id === findingId) {
-      hasFinding = true;
+    } else if (n.id.startsWith(`${stepKey}:`)) {
+      subIds.push(n.id);
     }
   }
 
   const out = [...feIds];
   if (hasStep) out.push(stepKey);
-  if (hasDb) out.push(dbId);
-  if (hasFinding) out.push(findingId);
+  out.push(...subIds);
   return out;
 }
 
