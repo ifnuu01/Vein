@@ -202,10 +202,11 @@
       {/if}
     </div>
   {:else if data.kind === 'pattern'}
+    {@const runs = data.queryRuns ?? []}
     <div
-      class="node-surface relative flex items-center gap-2.5 rounded-xl border px-3 py-2"
-      style:width="{PATTERN_WIDTH}px"
-      style:height="{PATTERN_HEIGHT}px"
+      class="node-surface relative rounded-xl border px-3 py-2"
+      style:width="{data.expanded ? 276 : PATTERN_WIDTH}px"
+      style:min-height="{PATTERN_HEIGHT}px"
       style:background-color="var(--card)"
       style:border-color={toneBorder}
       style:box-shadow={surfaceShadow}
@@ -223,26 +224,84 @@
         isConnectable={false}
         style="width:8px;height:8px;background:var(--card);border:1px solid var(--muted-foreground);pointer-events:none;"
       />
-      <Code2
-        class="h-4 w-4 shrink-0"
-        style="color: {data.hasAmbiguous ? '#F59E0B' : 'var(--muted-foreground)'};"
-      />
-      <div class="min-w-0 flex-1">
-        <div
-          class="code-font truncate text-[11px] font-medium"
-          style:color="var(--foreground)"
-          title={data.label}
+
+      {#if data.canExpand && runs.length > 0}
+        <button
+          type="button"
+          data-testid="pattern-expand-btn"
+          class="nopan nodrag code-font absolute -top-2 -right-2 z-10 rounded border px-1.5 py-0.5 text-[10px] font-medium transition-colors"
+          style="background-color: var(--background); border-color: var(--border); color: var(--foreground);"
+          title={data.expanded ? 'Collapse query executions' : 'Expand query executions'}
+          onpointerdown={(e) => e.stopPropagation()}
+          onclick={(e) => {
+            e.stopPropagation();
+            callbacks.onToggleExpand?.(id);
+          }}
         >
-          {data.label}
-        </div>
-        <div
-          class="code-font num-tabular mt-0.5 truncate text-[10.5px]"
-          style:color="var(--muted-foreground)"
-          title={data.subtitle}
-        >
-          {data.subtitle}
+          {runs.length} {data.expanded ? '▾' : '▸'}
+        </button>
+      {/if}
+
+      <div class="flex items-start gap-2.5">
+        <Code2
+          class="mt-0.5 h-4 w-4 shrink-0"
+          style="color: {data.hasAmbiguous ? '#F59E0B' : 'var(--muted-foreground)'};"
+        />
+        <div class="min-w-0 flex-1">
+          <div
+            class="code-font text-[11px] font-medium {data.expanded
+              ? 'whitespace-pre-wrap break-words line-clamp-3'
+              : 'truncate'}"
+            style:color="var(--foreground)"
+            title={data.label}
+          >
+            {data.label}
+          </div>
+          <div
+            class="code-font num-tabular mt-0.5 truncate text-[10.5px]"
+            style:color="var(--muted-foreground)"
+            title={data.subtitle}
+          >
+            {data.subtitle}
+          </div>
         </div>
       </div>
+
+      {#if data.expanded && runs.length > 0}
+        <div
+          data-testid="pattern-runs-list"
+          class="mt-2 space-y-1 border-t pt-1.5"
+          style="border-color: var(--border);"
+        >
+          {#each runs.slice(0, 5) as run, runIdx (run.id)}
+            <div class="space-y-0.5 text-[10px] leading-tight">
+              <div class="code-font num-tabular flex items-center justify-between gap-2">
+                <span style="color: var(--foreground);">
+                  #{runIdx + 1} &middot; {Math.round(run.durationMs)} ms{#if run.rowsAffected !== null} &middot; {run.rowsAffected} rows{/if}
+                </span>
+                <span class="truncate" style="color: var(--muted-foreground);">
+                  {run.attribution} &middot; {run.connectionId.slice(0, 8)}
+                </span>
+              </div>
+              {#if run.paramsSummary}
+                <div class="code-font truncate text-[9.5px]" style="color: var(--muted-foreground);" title={run.paramsSummary}>
+                  params: {run.paramsSummary}
+                </div>
+              {/if}
+              {#if run.errorMessage}
+                <div class="truncate text-[9.5px]" style="color: #EF4444;" title={run.errorMessage}>
+                  {run.errorMessage}
+                </div>
+              {/if}
+            </div>
+          {/each}
+          {#if runs.length > 5}
+            <div class="text-[9.5px]" style="color: var(--muted-foreground);">
+              +{runs.length - 5} more runs
+            </div>
+          {/if}
+        </div>
+      {/if}
     </div>
   {:else if data.kind === 'table'}
     <div

@@ -1,39 +1,35 @@
 import type { Finding, FlowStep, RuleClass } from '../../api/types';
 import type { CanvasEdge, CanvasNode } from '../../canvas/types';
 import { severityRank } from '../../domain/severity';
-import { stepLanes } from '../../flow/steps';
 import {
   computeExpandedStepHeight,
+  expandedPatternHeight,
   extractStepTraceSummary,
+  LANE_GAP_Y,
+  laneBandHeight,
   MAX_PATTERNS_PER_TABLE,
   stepTableNodeId,
+  type LaneTraceSummary,
   type StepTraceSummary
 } from './flowDetails';
 import type { FlowFindingItemView } from './flowTypes';
 
 export { computeExpandedStepHeight, extractStepTraceSummary, MAX_PATTERNS_PER_TABLE, stepTableNodeId };
 
+export const FLOW_EXP_ENDPOINT_X = 480;
 export const FLOW_EXP_TABLE_X = 560;
 export const FLOW_EXP_PATTERN_X = 760;
 export const FLOW_EXP_RIGHT_X = 860;
 export const FLOW_EXP_RIGHT_WIDE_X = 1120;
+export const FLOW_EXP_RIGHT_EXEC_X = 1160;
 const TABLE_SLOT_H = 118;
-const PATTERN_SLOT_H = 72;
 const RIGHT_SLOT_H = 118;
 
-export const stepPatternNodeId = (stepKey: string, table: string, idx: number): string =>
-  `${stepKey}:pattern:${table}:${idx}`;
-export const stepRespNodeId = (stepKey: string): string => `${stepKey}:resp`;
-export const stepExpandedFindingNodeId = (stepKey: string, findingId: string): string =>
-  `${stepKey}:finding:${findingId}`;
-
-function stepEndpointKeySet(step: FlowStep): Set<string> {
-  const keys = new Set<string>();
-  for (const lane of stepLanes(step)) {
-    keys.add(`${lane.method.trim().toUpperCase()} ${lane.normalized_route.trim()}`);
-  }
-  return keys;
-}
+export const stepPatternNodeId = (prefix: string, table: string, idx: number): string =>
+  `${prefix}:pattern:${table}:${idx}`;
+export const stepRespNodeId = (prefix: string): string => `${prefix}:resp`;
+export const stepExpandedFindingNodeId = (prefix: string, findingId: string): string =>
+  `${prefix}:finding:${findingId}`;
 
 function severityColorHex(sev: RuleClass): string {
   if (sev === 'critical') return '#EF4444';
@@ -41,14 +37,14 @@ function severityColorHex(sev: RuleClass): string {
   return '#EA4B3E';
 }
 
-export function buildExpandedStepSubgraph(params: {
-  step: FlowStep;
+function buildLaneSubgraph(params: {
   stepKey: string;
+  isMultiLane: boolean;
+  lane: LaneTraceSummary;
   baseY: number;
-  summary: StepTraceSummary;
-  stepFindings: readonly FlowFindingItemView[];
-  allStepRawFindings: readonly Finding[];
-  expandedTableIds: ReadonlySet<string>;
+  findingById: ReadonlyMap<string, FlowFindingItemView>;
+  rawFindingById: ReadonlyMap<string, Finding>;
+  expandedSubIds: ReadonlySet<string>;
   selectedNodeId: string | null;
   dimmed: boolean;
   isPlayActive: boolean;
@@ -59,32 +55,46 @@ export function buildExpandedStepSubgraph(params: {
   playDurationMs?: number;
   layoutNodes: Readonly<Record<string, { x: number; y: number }>>;
 }): { nodes: CanvasNode[]; edges: CanvasEdge[] } {
-  const { stepKey, baseY, summary, stepFindings } = params;
+  const { stepKey, isMultiLane, lane, baseY } = params;
   const nodes: CanvasNode[] = [];
   const edges: CanvasEdge[] = [];
+  const prefix = lane.prefix;
+  const laneFindings = lane.findingIds
+    .map((id) => params.findingById.get(id))
+    .filter((f): f is FlowFindingItemView => Boolean(f));
 
-  const stepKeys = stepEndpointKeySet(params.step);
-  const rawFindingById = new Map<string, Finding>();
-  for (const f of params.allStepRawFindings) {
-    if (stepKeys.has(`${f.method.trim().toUpperCase()} ${f.route.trim()}`)) {
-      rawFindingById.set(f.id, f);
-    }
-  }
+  const tableX = isMultiLane ? 840 : FLOW_EXP_TABLE_X;
+  const patternX = isMultiLane ? 1040 : FLOW_EXP_PATTERN_X;
 
   let anyTableExpanded = false;
-  for (const tbl of summary.tables) {
-    if (tbl.patterns.length > 0 && params.expandedTableIds.has(stepTableNodeId(stepKey, tbl.table))) {
+  let hasExpandedPatternCard = false;
+  for (const tbl of lane.tables) {
+    const tId = stepTableNodeId(prefix, tbl.table);
+    if (tbl.patterns.length > 0 && params.expandedSubIds.has(tId)) {
       anyTableExpanded = true;
-      break;
+      const visible = tbl.patterns.slice(0, MAX_PATTERNS_PER_TABLE);
+      visible.forEach((pat, idx) => {
+        if (pat.runs.length > 0 && params.expandedSubIds.has(stepPatternNodeId(prefix, tbl.table, idx))) {
+          hasExpandedPatternCard = true;
+        }
+      });
     }
   }
-  const rightX = anyTableExpanded ? FLOW_EXP_RIGHT_WIDE_X : FLOW_EXP_RIGHT_X;
+  const rightX = isMultiLane
+    ? hasExpandedPatternCard
+      ? 1420
+      : anyTableExpanded
+        ? 1380
+        : 1140
+    : hasExpandedPatternCard
+      ? FLOW_EXP_RIGHT_EXEC_X
+      : anyTableExpanded
+        ? FLOW_EXP_RIGHT_WIDE_X
+        : FLOW_EXP_RIGHT_X;
 
-  const respId = stepRespNodeId(stepKey);
-  const hasTables = summary.tables.length > 0;
+  const hasTables = lane.tables.length > 0;
   const dbHopTarget = params.hasFe ? 1 : 0;
   const findingHopTarget = (params.hasFe ? 1 : 0) + (hasTables ? 1 : 0);
-
   const dbPlayFlow: 'active' | 'done' | undefined = params.isPlayActive
     ? !params.isPlaying || params.playHop > dbHopTarget
       ? 'done'
@@ -100,14 +110,63 @@ export function buildExpandedStepSubgraph(params: {
         : undefined
     : undefined;
 
+  const sourceId = isMultiLane ? prefix : stepKey;
+  const sourceHandle = isMultiLane ? undefined : 'right';
+
+  if (isMultiLane) {
+    const epPos = params.layoutNodes[prefix] ?? { x: FLOW_EXP_ENDPOINT_X, y: baseY };
+    const highestLaneSev = laneFindings.length > 0 ? laneFindings[0].severity : null;
+    const subParts: string[] = [];
+    if (lane.durationMs > 0) subParts.push(`${lane.durationMs} ms`);
+    subParts.push(`${lane.totalSql} SQL`);
+    if (lane.hitCount > 1) subParts.push(`${lane.hitCount}x`);
+
+    nodes.push({
+      id: prefix,
+      type: 'veinNode',
+      position: { x: epPos.x, y: epPos.y },
+      data: {
+        kind: 'endpoint',
+        label: lane.endpoint,
+        subtitle: subParts.join(' · '),
+        method: lane.method,
+        route: lane.normalizedRoute,
+        queryCount: lane.totalSql,
+        findingCount: laneFindings.length,
+        severity: highestLaneSev,
+        selected: params.selectedNodeId === prefix,
+        highlighted: !params.dimmed && params.selectedNodeId === prefix,
+        dimmed: params.dimmed,
+        playActive: params.isPlayActive
+      }
+    });
+    edges.push({
+      id: `flow-exp:${stepKey}->${prefix}`,
+      type: 'veinEdge',
+      source: stepKey,
+      sourceHandle: 'right',
+      target: prefix,
+      ...(lane.hitCount > 1 ? { label: `${lane.hitCount}x` } : {}),
+      data: {
+        kind: 'trace_flow',
+        dimmed: params.dimmed,
+        highlighted: !params.dimmed,
+        playFlow: dbPlayFlow,
+        playColor: dbPlayFlow ? '#EA4B3E' : undefined,
+        playDurationMs: dbPlayFlow === 'active' ? params.playDurationMs : undefined,
+        playPulseKey:
+          dbPlayFlow === 'active' && params.playPulseKey ? `${params.playPulseKey}-${prefix}` : undefined
+      }
+    });
+  }
+
   const tableFindingCounts = new Map<string, number>();
   const findingOwners = new Map<string, { tables: string[]; fp: string }>();
-  for (const item of stepFindings) {
-    const raw = rawFindingById.get(item.id);
-    const fp = raw?.sql_fingerprint ?? '';
+  for (const item of laneFindings) {
+    const fp = params.rawFindingById.get(item.id)?.sql_fingerprint ?? '';
     const owners: string[] = [];
     if (fp) {
-      for (const tbl of summary.tables) {
+      for (const tbl of lane.tables) {
         if (tbl.patterns.some((p) => p.sqlFingerprint === fp)) {
           owners.push(tbl.table);
           tableFindingCounts.set(tbl.table, (tableFindingCounts.get(tbl.table) ?? 0) + 1);
@@ -118,16 +177,14 @@ export function buildExpandedStepSubgraph(params: {
   }
 
   let cursorY = baseY;
-  const tableTargetsForResp: { id: string; playColor?: string }[] = [];
+  const tableTargetsForResp: string[] = [];
 
-  for (const tbl of summary.tables) {
-    const tId = stepTableNodeId(stepKey, tbl.table);
-    const visiblePatterns = params.expandedTableIds.has(tId)
+  for (const tbl of lane.tables) {
+    const tId = stepTableNodeId(prefix, tbl.table);
+    const visiblePatterns = params.expandedSubIds.has(tId)
       ? tbl.patterns.slice(0, MAX_PATTERNS_PER_TABLE)
       : [];
-    const slotH = Math.max(TABLE_SLOT_H, visiblePatterns.length * PATTERN_SLOT_H);
-    const tPos = params.layoutNodes[tId] ?? { x: FLOW_EXP_TABLE_X, y: cursorY };
-    const fCount = tableFindingCounts.get(tbl.table) ?? 0;
+    const tPos = params.layoutNodes[tId] ?? { x: tableX, y: cursorY };
 
     nodes.push({
       id: tId,
@@ -143,19 +200,18 @@ export function buildExpandedStepSubgraph(params: {
         patternCount: tbl.patterns.length,
         canExpand: tbl.patterns.length > 0,
         expanded: visiblePatterns.length > 0,
-        findingCount: fCount,
+        findingCount: tableFindingCounts.get(tbl.table) ?? 0,
         selected: params.selectedNodeId === tId,
         highlighted: !params.dimmed && params.selectedNodeId === tId,
         dimmed: params.dimmed,
         playActive: params.isPlayActive
       }
     });
-
     edges.push({
-      id: `flow-exp:${stepKey}->${tId}`,
+      id: `flow-exp:${sourceId}->${tId}`,
       type: 'veinEdge',
-      source: stepKey,
-      sourceHandle: 'right',
+      source: sourceId,
+      ...(sourceHandle ? { sourceHandle } : {}),
       target: tId,
       label: `${tbl.sqlCount} SQL`,
       data: {
@@ -168,77 +224,78 @@ export function buildExpandedStepSubgraph(params: {
         playColor: dbPlayFlow ? '#EA4B3E' : undefined,
         playDurationMs: dbPlayFlow === 'active' ? params.playDurationMs : undefined,
         playPulseKey:
-          dbPlayFlow === 'active' && params.playPulseKey ? `${params.playPulseKey}-db-${tbl.table}` : undefined
+          dbPlayFlow === 'active' && params.playPulseKey ? `${params.playPulseKey}-db-${prefix}-${tbl.table}` : undefined
       }
     });
 
-    if (visiblePatterns.length > 0) {
-      visiblePatterns.forEach((pat, idx) => {
-        const pId = stepPatternNodeId(stepKey, tbl.table, idx);
-        const pPos = params.layoutNodes[pId] ?? {
-          x: FLOW_EXP_PATTERN_X,
-          y: cursorY + idx * PATTERN_SLOT_H
-        };
-        nodes.push({
-          id: pId,
-          type: 'veinNode',
-          position: { x: pPos.x, y: pPos.y },
-          data: {
-            kind: 'pattern',
-            label: pat.sqlNormalized,
-            subtitle: `${pat.count}x · ${Math.round(pat.totalMs)} ms`,
-            tableNodeId: tId,
-            tableName: tbl.table,
-            sqlFingerprint: pat.sqlFingerprint,
-            totalMs: pat.totalMs,
-            hasAmbiguous: pat.hasAmbiguous,
-            selected: params.selectedNodeId === pId,
-            highlighted: !params.dimmed && params.selectedNodeId === pId,
-            dimmed: params.dimmed,
-            playActive: params.isPlayActive
-          }
-        });
-        edges.push({
-          id: `flow-exp:${tId}->${pId}`,
-          type: 'veinEdge',
-          source: tId,
-          target: pId,
-          label: `${pat.count}x`,
-          data: {
-            kind: 'pattern_link',
-            hasAmbiguous: pat.hasAmbiguous,
-            dimmed: params.dimmed,
-            highlighted: !params.dimmed,
-            playFlow: dbPlayFlow,
-            playColor: dbPlayFlow ? '#EA4B3E' : undefined
-          }
-        });
-        tableTargetsForResp.push({ id: pId });
+    let patY = cursorY;
+    visiblePatterns.forEach((pat, idx) => {
+      const pId = stepPatternNodeId(prefix, tbl.table, idx);
+      const isPatExpanded = params.expandedSubIds.has(pId);
+      const pPos = params.layoutNodes[pId] ?? { x: patternX, y: patY };
+      nodes.push({
+        id: pId,
+        type: 'veinNode',
+        position: { x: pPos.x, y: pPos.y },
+        data: {
+          kind: 'pattern',
+          label: pat.sqlNormalized,
+          subtitle: `${pat.count}x · ${Math.round(pat.totalMs)} ms`,
+          tableNodeId: tId,
+          tableName: tbl.table,
+          sqlFingerprint: pat.sqlFingerprint,
+          totalMs: pat.totalMs,
+          hasAmbiguous: pat.hasAmbiguous,
+          canExpand: pat.runs.length > 0,
+          expanded: isPatExpanded,
+          queryRuns: pat.runs,
+          selected: params.selectedNodeId === pId,
+          highlighted: !params.dimmed && params.selectedNodeId === pId,
+          dimmed: params.dimmed,
+          playActive: params.isPlayActive
+        }
       });
-    } else {
-      tableTargetsForResp.push({ id: tId });
-    }
+      edges.push({
+        id: `flow-exp:${tId}->${pId}`,
+        type: 'veinEdge',
+        source: tId,
+        target: pId,
+        label: `${pat.count}x`,
+        data: {
+          kind: 'pattern_link',
+          hasAmbiguous: pat.hasAmbiguous,
+          dimmed: params.dimmed,
+          highlighted: !params.dimmed,
+          playFlow: dbPlayFlow,
+          playColor: dbPlayFlow ? '#EA4B3E' : undefined
+        }
+      });
+      tableTargetsForResp.push(pId);
+      patY += expandedPatternHeight(pat, isPatExpanded);
+    });
 
-    cursorY += slotH;
+    if (visiblePatterns.length === 0) tableTargetsForResp.push(tId);
+    cursorY += Math.max(TABLE_SLOT_H, patY - cursorY);
   }
 
   let rightY = baseY;
-  if (summary.response) {
+  const respId = stepRespNodeId(prefix);
+  if (lane.response) {
     const rPos = params.layoutNodes[respId] ?? { x: rightX, y: rightY };
-    const topSev = stepFindings.length > 0 ? stepFindings[0].severity : null;
+    const topSev = laneFindings.length > 0 ? laneFindings[0].severity : null;
     nodes.push({
       id: respId,
       type: 'veinNode',
       position: { x: rPos.x, y: rPos.y },
       data: {
         kind: 'response',
-        label: `HTTP ${summary.response.status}`,
+        label: `HTTP ${lane.response.status}`,
         subtitle:
-          summary.response.requestCount > 1
-            ? `${summary.response.durationMs} ms · ${summary.response.requestCount} reqs`
-            : `${summary.response.durationMs} ms · tx: ${summary.response.txState}`,
+          lane.response.requestCount > 1
+            ? `${lane.response.durationMs} ms · ${lane.response.requestCount} reqs`
+            : `${lane.response.durationMs} ms · tx: ${lane.response.txState}`,
         severity: topSev,
-        findingCount: stepFindings.length,
+        findingCount: laneFindings.length,
         selected: params.selectedNodeId === respId,
         highlighted: !params.dimmed && params.selectedNodeId === respId,
         dimmed: params.dimmed,
@@ -246,46 +303,31 @@ export function buildExpandedStepSubgraph(params: {
       }
     });
 
-    if (tableTargetsForResp.length > 0) {
-      for (const src of tableTargetsForResp) {
-        edges.push({
-          id: `flow-exp:${src.id}->${respId}`,
-          type: 'veinEdge',
-          source: src.id,
-          target: respId,
-          data: {
-            kind: 'trace_flow',
-            dimmed: params.dimmed,
-            highlighted: !params.dimmed,
-            playFlow: rightPlayFlow,
-            playColor: rightPlayFlow ? '#10B981' : undefined,
-            playDurationMs: rightPlayFlow === 'active' ? params.playDurationMs : undefined,
-            playPulseKey:
-              rightPlayFlow === 'active' && params.playPulseKey ? `${params.playPulseKey}-resp` : undefined
-          }
-        });
-      }
-    } else {
+    const respSources = tableTargetsForResp.length > 0 ? tableTargetsForResp : [sourceId];
+    for (const src of respSources) {
       edges.push({
-        id: `flow-exp:${stepKey}->${respId}`,
+        id: `flow-exp:${src}->${respId}`,
         type: 'veinEdge',
-        source: stepKey,
-        sourceHandle: 'right',
+        source: src,
+        ...(src === stepKey && !isMultiLane ? { sourceHandle: 'right' } : {}),
         target: respId,
         data: {
           kind: 'trace_flow',
           dimmed: params.dimmed,
           highlighted: !params.dimmed,
           playFlow: rightPlayFlow,
-          playColor: rightPlayFlow ? '#10B981' : undefined
+          playColor: rightPlayFlow ? '#10B981' : undefined,
+          playDurationMs: rightPlayFlow === 'active' ? params.playDurationMs : undefined,
+          playPulseKey:
+            rightPlayFlow === 'active' && params.playPulseKey ? `${params.playPulseKey}-resp-${prefix}` : undefined
         }
       });
     }
     rightY += RIGHT_SLOT_H;
   }
 
-  for (const item of stepFindings) {
-    const fId = stepExpandedFindingNodeId(stepKey, item.id);
+  for (const item of laneFindings) {
+    const fId = stepExpandedFindingNodeId(prefix, item.id);
     const fPos = params.layoutNodes[fId] ?? { x: rightX, y: rightY };
     const fColor = severityColorHex(item.severity);
     let worst = item.severity;
@@ -302,7 +344,7 @@ export function buildExpandedStepSubgraph(params: {
         severity: worst,
         findingId: item.id,
         ruleId: item.ruleId,
-        endpointNodeId: stepKey,
+        endpointNodeId: sourceId,
         selected: params.selectedNodeId === fId,
         highlighted: !params.dimmed && params.selectedNodeId === fId,
         dimmed: params.dimmed,
@@ -313,10 +355,10 @@ export function buildExpandedStepSubgraph(params: {
     const ownerInfo = findingOwners.get(item.id);
     if (!ownerInfo || ownerInfo.tables.length === 0) {
       edges.push({
-        id: `flow-exp:${stepKey}->${fId}`,
+        id: `flow-exp:${sourceId}->${fId}`,
         type: 'veinEdge',
-        source: stepKey,
-        sourceHandle: 'right',
+        source: sourceId,
+        ...(sourceHandle ? { sourceHandle } : {}),
         target: fId,
         data: {
           kind: 'endpoint_finding',
@@ -330,19 +372,19 @@ export function buildExpandedStepSubgraph(params: {
       });
     } else {
       for (const tblName of ownerInfo.tables) {
-        const tId = stepTableNodeId(stepKey, tblName);
-        const tblSummary = summary.tables.find((t) => t.table === tblName);
-        let sourceId = tId;
-        if (tblSummary && params.expandedTableIds.has(tId) && ownerInfo.fp) {
+        const tId = stepTableNodeId(prefix, tblName);
+        const tblSummary = lane.tables.find((t) => t.table === tblName);
+        let ownerSrc = tId;
+        if (tblSummary && params.expandedSubIds.has(tId) && ownerInfo.fp) {
           const pIdx = tblSummary.patterns
             .slice(0, MAX_PATTERNS_PER_TABLE)
             .findIndex((p) => p.sqlFingerprint === ownerInfo.fp);
-          if (pIdx >= 0) sourceId = stepPatternNodeId(stepKey, tblName, pIdx);
+          if (pIdx >= 0) ownerSrc = stepPatternNodeId(prefix, tblName, pIdx);
         }
         edges.push({
-          id: `flow-exp:${sourceId}->${fId}`,
+          id: `flow-exp:${ownerSrc}->${fId}`,
           type: 'veinEdge',
-          source: sourceId,
+          source: ownerSrc,
           target: fId,
           data: {
             kind: 'table_finding',
@@ -354,13 +396,64 @@ export function buildExpandedStepSubgraph(params: {
             playColor: rightPlayFlow ? fColor : undefined,
             playDurationMs: rightPlayFlow === 'active' ? params.playDurationMs : undefined,
             playPulseKey:
-              rightPlayFlow === 'active' && params.playPulseKey ? `${params.playPulseKey}-f-${item.id}` : undefined
+              rightPlayFlow === 'active' && params.playPulseKey ? `${params.playPulseKey}-f-${prefix}-${item.id}` : undefined
           }
         });
       }
     }
-
     rightY += RIGHT_SLOT_H;
+  }
+
+  return { nodes, edges };
+}
+
+export function buildExpandedStepSubgraph(params: {
+  step: FlowStep;
+  stepKey: string;
+  baseY: number;
+  summary: StepTraceSummary;
+  stepFindings: readonly FlowFindingItemView[];
+  allStepRawFindings: readonly Finding[];
+  expandedSubIds: ReadonlySet<string>;
+  selectedNodeId: string | null;
+  dimmed: boolean;
+  isPlayActive: boolean;
+  isPlaying?: boolean;
+  playHop: 0 | 1 | 2;
+  hasFe: boolean;
+  playPulseKey?: string;
+  playDurationMs?: number;
+  layoutNodes: Readonly<Record<string, { x: number; y: number }>>;
+}): { nodes: CanvasNode[]; edges: CanvasEdge[] } {
+  const nodes: CanvasNode[] = [];
+  const edges: CanvasEdge[] = [];
+
+  const findingById = new Map(params.stepFindings.map((f) => [f.id, f]));
+  const rawFindingById = new Map(params.allStepRawFindings.map((f) => [f.id, f]));
+
+  let laneY = params.baseY;
+  for (const lane of params.summary.lanes) {
+    const laneOut = buildLaneSubgraph({
+      stepKey: params.stepKey,
+      isMultiLane: params.summary.isMultiLane,
+      lane,
+      baseY: laneY,
+      findingById,
+      rawFindingById,
+      expandedSubIds: params.expandedSubIds,
+      selectedNodeId: params.selectedNodeId,
+      dimmed: params.dimmed,
+      isPlayActive: params.isPlayActive,
+      isPlaying: params.isPlaying,
+      playHop: params.playHop,
+      hasFe: params.hasFe,
+      playPulseKey: params.playPulseKey,
+      playDurationMs: params.playDurationMs,
+      layoutNodes: params.layoutNodes
+    });
+    nodes.push(...laneOut.nodes);
+    edges.push(...laneOut.edges);
+    laneY += laneBandHeight(lane, params.expandedSubIds) + LANE_GAP_Y;
   }
 
   return { nodes, edges };
