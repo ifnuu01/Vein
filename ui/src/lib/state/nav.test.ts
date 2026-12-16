@@ -33,13 +33,13 @@ describe('nav model', () => {
     expect(s.active).toBe(s.traces[0]?.key);
   });
 
-  it('the same endpoint in another capture is a different tab; closing falls back to Findings', () => {
+  it('the same endpoint in another capture is a different tab; closing falls back to App Map', () => {
     const t = { endpoint: 'GET /api/products', method: 'GET', route: '/api/products', requestId: null };
     let s = openTrace(initialNav(), { ...t, captureId: 'c1' });
     s = openTrace(s, { ...t, captureId: 'c2' });
     expect(s.traces).toHaveLength(2);
     s = closeTrace(s, s.active);
-    expect(s.active).toBe('findings');
+    expect(s.active).toBe('map');
   });
 
   it('default scope: active capture, else newest capture, else rolling buffer', () => {
@@ -83,8 +83,9 @@ describe('flow tabs (07b-2)', () => {
     expect(s.flows).toHaveLength(2);
     s = updateFlowTab(s, draft, { flowId: 'f2', title: 'Refund' });
     expect(s.flows[1]).toMatchObject({ key: draft, flowId: 'f2', title: 'Refund' });
+    expect(initialNav().active).toBe('map');
     s = closeFlow(s, draft);
-    expect(s.active).toBe('findings');
+    expect(s.active).toBe('map');
     expect(s.flows).toHaveLength(1);
   });
 });

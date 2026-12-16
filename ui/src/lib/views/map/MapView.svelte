@@ -2,11 +2,12 @@
   import { untrack } from 'svelte';
   import { Filter, HelpCircle, RefreshCw, Search, ShieldAlert, X } from 'lucide-svelte';
   import { apiClient } from '../../api/client';
-  import type { WorkspaceMap } from '../../api/types';
+  import type { Capture, WorkspaceMap } from '../../api/types';
   import type { CanvasApi } from '../../canvas/CanvasControls.svelte';
   import FlowCanvas from '../../canvas/FlowCanvas.svelte';
   import { layoutGraphWithElk } from '../../canvas/elkLayout';
   import type { CanvasEdge, CanvasNode } from '../../canvas/types';
+  import ScopePicker from '../../components/ScopePicker.svelte';
   import { computeConnectedSubgraph } from '../../graph/highlight';
   import {
     buildAppMapGraph,
@@ -21,9 +22,11 @@
     scope: Scope;
     focus: string | null;
     nav: NavActions;
+    captures?: Capture[];
+    onScopeChange?: (next: Scope) => void;
   }
 
-  let { scope, focus, nav }: Props = $props();
+  let { scope, focus, nav, captures = [], onScopeChange }: Props = $props();
 
   let loading = $state(true);
   let loadError = $state<string | null>(null);
@@ -269,6 +272,11 @@
         <p class="mt-1" style="color: var(--muted-foreground);">
           Send requests through the Vein HTTP proxy or start a capture to build the endpoint-to-table map.
         </p>
+        {#if captures.length > 0 && onScopeChange}
+          <div class="mt-3 flex justify-center">
+            <ScopePicker {scope} {captures} onSelect={onScopeChange} />
+          </div>
+        {/if}
       </div>
     </div>
   {:else if mapData}
@@ -298,6 +306,10 @@
             class="flex h-9 items-center gap-1.5 rounded-[10px] border px-2 text-xs shadow-sm"
             style="background-color: var(--card); border-color: var(--border);"
           >
+            {#if onScopeChange}
+              <ScopePicker {scope} {captures} onSelect={onScopeChange} />
+              <div class="h-4 w-px" style="background-color: var(--border);"></div>
+            {/if}
             <Search class="ml-0.5 h-3.5 w-3.5 shrink-0" style="color: var(--muted-foreground);" />
             <input
               id="map-search-input"
