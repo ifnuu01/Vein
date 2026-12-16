@@ -237,7 +237,7 @@ export function createLanePlayContext(params: {
   const plan = expandedPlayHopPlan(seqTarget, hasFe, expandedSubIds);
   const reachedFinal = !isPlaying || playHop >= plan.finalHop;
   const findingMatches = (fp: string, hasTableOwners: boolean): boolean =>
-    (fp !== '' && fp === seqTarget.fingerprint) || (!hasTableOwners && seqTarget.isLastInLane);
+    (fp !== '' && fp === seqTarget.fingerprint) || (fp === '' && !hasTableOwners && seqTarget.isLastInLane);
 
   return {
     seqActive: true,

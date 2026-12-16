@@ -27,7 +27,7 @@
     handleFlowPointerDown, moveCanvasText, removeCanvasText,
     updateCanvasTextStyle, type FlowWindowHandlersContext
   } from './canvasTextController';
-  import { initialFocusIdsForFlow, rowNodeIdsForStep } from './flowCamera';
+  import { focusIdsForPlayTarget, initialFocusIdsForFlow, rowNodeIdsForStep } from './flowCamera';
   import {
     buildFlatRequestSteps, collectExpandableTableIds, createEmptyDetailsMap, createEmptyStringSet,
     dropStringSetPrefix, fetchCaptureFlatRequests, fetchFlowRequestDetails,
@@ -222,9 +222,7 @@
   function removeManualStep(order: number): void {
     const next = removeStepAndRenumber(steps, layoutNodes, order);
     if (selectedNodeId === stepNodeKey(order)) selectedNodeId = null;
-    steps = next.steps;
-    layoutNodes = next.layoutNodes;
-    saver.schedule(true);
+    steps = next.steps; layoutNodes = next.layoutNodes; saver.schedule(true);
   }
 
   $effect(() => {
@@ -422,25 +420,24 @@
     expandedStepKeys = createEmptyStringSet(displaySteps.map((s) => stepNodeKey(s.order)));
     void ensureExpandedDetails(displaySteps);
   }
-  function focusStepRow(stepKey: string, duration = 460): void {
-    const ids = rowNodeIdsForStep(stepKey, flowNodes);
+  function focusStepRow(stepKey: string, duration = 460, target: FlowActivePlayTarget | null = null): void {
+    const ids = target ? focusIdsForPlayTarget(stepKey, target, flowNodes) : rowNodeIdsForStep(stepKey, flowNodes);
+    const isExp = Boolean(target && target.lanePrefix !== null);
     void canvasApi?.focusNodes(ids.length > 0 ? ids : [stepKey], {
-      inspectorOpen: selectedTarget !== null, leftOffset: outlineOpen ? 276 : 24,
-      bottomOffset: waterfallOpen ? 240 : 88, minZoom: 0.56, maxZoom: 0.9, duration
+      inspectorOpen: selectedTarget !== null, leftOffset: outlineOpen ? 276 : 24, topOffset: 176,
+      bottomOffset: waterfallOpen ? 268 : 96, minZoom: isExp ? 0.78 : 0.68, maxZoom: isExp ? 1.05 : 0.96, duration
     });
   }
   $effect(() => {
-    const key = playStepKey;
+    const key = playStepKey; void playTarget?.lanePrefix; void playTarget?.table;
     if (!key || !followPlay || !canvasApi || untrack(() => flowNodes.length) === 0) return;
-    requestAnimationFrame(() => focusStepRow(key, 480));
+    const target = untrack(() => playTarget);
+    requestAnimationFrame(() => focusStepRow(key, 440, target));
   });
   async function handleToggleStepPlay(): Promise<void> {
     if (!stepPlayActive) {
       followPlay = true;
-      if (captureId && captureStatus !== 'expired') {
-        await feOriginsCtrl.ensureLoadedForPlay();
-        await tick();
-      }
+      if (captureId && captureStatus !== 'expired') { await feOriginsCtrl.ensureLoadedForPlay(); await tick(); }
     }
     await waterfallRef?.toggleStepPlay();
   }
@@ -471,7 +468,7 @@
         {/snippet}
         {#snippet subbar()}{@render renderSubbar()}{/snippet}
         {#snippet dockExtra()}
-          <FlowDockActions {canPlay} stepPlaying={stepPlayActive} {followPlay} {waterfallOpen} {collapseClean} expandedDetails={allStepsExpanded} {detailsLoading} hasExpandableSql={expandableTableIds.length > 0} {allSqlExpanded} {addTextMode} {showFeOrigins} {outlineOpen} stepCount={displaySteps.length} canUndoTidy={tidyUndoSnapshot !== null} onToggleStepPlay={() => void handleToggleStepPlay()} onToggleFollowPlay={() => { followPlay = !followPlay; if (followPlay && playStepKey) focusStepRow(playStepKey, 420); }} onToggleWaterfall={() => void waterfallRef?.toggleWaterfall()} onToggleCollapseClean={() => (collapseClean = !collapseClean)} onToggleExpandDetails={captureId !== null && captureStatus !== 'expired' ? handleToggleExpandAll : undefined} onToggleExpandSql={handleToggleExpandSql} onToggleAddText={toggleAddTextMode} onToggleFeOrigins={() => void feOriginsCtrl.toggle()} onToggleOutline={() => (outlineOpen = !outlineOpen)} onTidy={handleTidy} onUndo={handleUndo} />
+          <FlowDockActions {canPlay} stepPlaying={stepPlayActive} {followPlay} {waterfallOpen} {collapseClean} expandedDetails={allStepsExpanded} {detailsLoading} hasExpandableSql={expandableTableIds.length > 0} {allSqlExpanded} {addTextMode} {showFeOrigins} {outlineOpen} stepCount={displaySteps.length} canUndoTidy={tidyUndoSnapshot !== null} onToggleStepPlay={() => void handleToggleStepPlay()} onToggleFollowPlay={() => { followPlay = !followPlay; if (followPlay && playStepKey) focusStepRow(playStepKey, 420, playTarget); }} onToggleWaterfall={() => void waterfallRef?.toggleWaterfall()} onToggleCollapseClean={() => (collapseClean = !collapseClean)} onToggleExpandDetails={captureId !== null && captureStatus !== 'expired' ? handleToggleExpandAll : undefined} onToggleExpandSql={handleToggleExpandSql} onToggleAddText={toggleAddTextMode} onToggleFeOrigins={() => void feOriginsCtrl.toggle()} onToggleOutline={() => (outlineOpen = !outlineOpen)} onTidy={handleTidy} onUndo={handleUndo} />
         {/snippet}
         {#snippet inspector()}
           {#if selectedTarget}

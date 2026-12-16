@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { FeOrigin, FlowStep } from '../../api/types';
-import { groupStepsByPage, initialFocusIdsForFlow, rowNodeIdsForStep } from './flowCamera';
+import { focusIdsForPlayTarget, groupStepsByPage, initialFocusIdsForFlow, rowNodeIdsForStep } from './flowCamera';
 import { buildFlowGraph } from './flowGraph';
+import type { FlowActivePlayTarget } from './flowReplay';
 
 function makeSteps(count: number): FlowStep[] {
   return Array.from({ length: count }, (_, idx) => ({
@@ -140,6 +141,50 @@ describe('flowCamera helpers', () => {
       { page: '/', orders: [1] },
       { page: '/cart', orders: [2, 3] },
       { page: '/admin', orders: [4] }
+    ]);
+  });
+
+  it('focusIdsForPlayTarget narrows multi-lane expanded rows to the active lane only', () => {
+    const nodes = [
+      { id: 'step-1', type: 'flowStep', position: { x: 60, y: 100 }, data: { kind: 'endpoint' } },
+      { id: 'step-1:lane:0', type: 'veinNode', position: { x: 500, y: 100 }, data: { kind: 'endpoint' } },
+      { id: 'step-1:lane:0:resp', type: 'veinNode', position: { x: 900, y: 100 }, data: { kind: 'response' } },
+      { id: 'step-1:lane:1', type: 'veinNode', position: { x: 500, y: 240 }, data: { kind: 'endpoint' } },
+      { id: 'step-1:lane:1:table:reviews', type: 'veinNode', position: { x: 900, y: 240 }, data: { kind: 'table' } },
+      { id: 'step-1:lane:1:resp', type: 'veinNode', position: { x: 1220, y: 240 }, data: { kind: 'response' } }
+    ] as unknown as Parameters<typeof focusIdsForPlayTarget>[2];
+
+    const target: FlowActivePlayTarget = {
+      stepKey: 'step-1',
+      lanePrefix: 'step-1:lane:1',
+      requestId: 'req_2',
+      endpoint: 'GET /api/products',
+      table: 'reviews',
+      fingerprint: 'fp_rev',
+      queryId: 'q1',
+      tx: 'I',
+      durationMs: 12,
+      repeatIndex: 1,
+      repeatTotal: 6,
+      queryIndexInStep: 2,
+      queryCountInStep: 7,
+      isFirstInStep: false,
+      isLastInLane: false,
+      isLastInStep: false
+    };
+
+    expect(focusIdsForPlayTarget('step-1', target, nodes)).toEqual([
+      'step-1:lane:1',
+      'step-1:lane:1:table:reviews',
+      'step-1:lane:1:resp'
+    ]);
+    expect(focusIdsForPlayTarget('step-1', null, nodes)).toEqual([
+      'step-1',
+      'step-1:lane:0',
+      'step-1:lane:0:resp',
+      'step-1:lane:1',
+      'step-1:lane:1:table:reviews',
+      'step-1:lane:1:resp'
     ]);
   });
 });

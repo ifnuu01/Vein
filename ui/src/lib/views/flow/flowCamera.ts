@@ -1,5 +1,7 @@
 import type { FeOrigin, FlowStep } from '../../api/types';
 import { matchFeOriginsToSteps } from './flowGraph';
+import type { FlowActivePlayTarget } from './flowReplay';
+import { stepTableNodeId } from './flowTraceExpand';
 import { stepNodeKey, type FlowCanvasNode } from './flowTypes';
 
 export const LONG_FLOW_THRESHOLD = 5;
@@ -24,6 +26,58 @@ export function rowNodeIdsForStep(stepKey: string, nodes: readonly FlowCanvasNod
   if (hasStep) out.push(stepKey);
   out.push(...subIds);
   return out;
+}
+
+/** Picks readable focus nodes for Step Play, narrowing multi-lane or SQL-expanded rows to the active lane. */
+export function focusIdsForPlayTarget(
+  stepKey: string,
+  playTarget: FlowActivePlayTarget | null,
+  nodes: readonly FlowCanvasNode[]
+): string[] {
+  if (!playTarget || playTarget.lanePrefix === null) {
+    return rowNodeIdsForStep(stepKey, nodes);
+  }
+
+  const prefix = playTarget.lanePrefix;
+  const isMultiLane = prefix !== stepKey;
+  const subNodes = nodes.filter((n) => n.id === prefix || n.id.startsWith(`${prefix}:`));
+  const tableCount = subNodes.filter((n) => n.data.kind === 'table').length;
+  const hasExpandedPatternCard = subNodes.some((n) => n.data.kind === 'pattern' && n.data.expanded);
+
+  const ids: string[] = [];
+  if (!isMultiLane && playTarget.isFirstInStep) {
+    for (const n of nodes) {
+      if (n.type === 'fe_origin' && n.data.stepKey === stepKey && n.data.playActive) {
+        ids.push(n.id);
+      }
+    }
+  }
+  if (!isMultiLane) ids.push(stepKey);
+
+  if (hasExpandedPatternCard || tableCount > 2) {
+    if (isMultiLane) ids.push(prefix);
+    if (playTarget.table) {
+      const activeTblId = stepTableNodeId(prefix, playTarget.table);
+      ids.push(activeTblId);
+      for (const n of subNodes) {
+        if (
+          n.data.kind === 'pattern' &&
+          n.data.tableNodeId === activeTblId &&
+          n.data.sqlFingerprint === playTarget.fingerprint
+        ) {
+          ids.push(n.id);
+        }
+      }
+    }
+    const resp = subNodes.find((n) => n.data.kind === 'response');
+    if (resp) ids.push(resp.id);
+    return ids.length > 0 ? ids : rowNodeIdsForStep(stepKey, nodes);
+  }
+
+  for (const n of subNodes) {
+    if (!ids.includes(n.id)) ids.push(n.id);
+  }
+  return ids.length > 0 ? ids : rowNodeIdsForStep(stepKey, nodes);
 }
 
 /**

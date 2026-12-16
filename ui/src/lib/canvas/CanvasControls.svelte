@@ -12,6 +12,7 @@
   export interface CanvasFocusOpts {
     inspectorOpen?: boolean;
     leftOffset?: number;
+    topOffset?: number;
     bottomOffset?: number;
     minZoom?: number;
     maxZoom?: number;
@@ -178,7 +179,7 @@
     const h = containerHeight > 0 ? containerHeight : 720;
     const leftSafe = opts?.leftOffset ?? 24;
     const rightSafe = opts?.inspectorOpen ? Math.max(leftSafe + 280, w - 420) : w - 24;
-    const topSafe = 148;
+    const topSafe = opts?.topOffset ?? 148;
     const bottomSafe = Math.max(topSafe + 160, h - (opts?.bottomOffset ?? 84));
 
     const boxW = Math.max(1, maxX - minX);
@@ -256,13 +257,13 @@
 <!-- Bottom-Center Dock -->
 <nav
   id="bottom-dock"
-  class="hud-overlay nowheel nopan canvas-noselect overscroll-contain pointer-events-auto fixed bottom-3 left-1/2 z-30 -translate-x-1/2"
+  class="hud-overlay nowheel nopan canvas-noselect overscroll-contain pointer-events-auto fixed bottom-3 left-1/2 z-30 max-w-[calc(100vw-24px)] -translate-x-1/2"
   aria-label="Canvas controls"
   onwheel={stopCanvasEvent}
   onpointerdown={stopCanvasEvent}
 >
   <div
-    class="flex h-11 items-center gap-1 rounded-2xl border px-2 shadow-md"
+    class="flex h-11 items-center gap-1 overflow-x-auto rounded-2xl border px-2 shadow-md"
     style="background-color: var(--card); border-color: var(--border);"
   >
     {@render dockExtra?.()}

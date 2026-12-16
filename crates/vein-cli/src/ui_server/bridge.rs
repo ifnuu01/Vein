@@ -124,7 +124,12 @@ if(window.XMLHttpRequest){
     return xs.apply(this,arguments);
   };
 }
+var pendingClick=null;
 function emitOrigin(action,target){
+  if(action==="submit"&&pendingClick&&Date.now()-pendingClick.ts<80){
+    clearTimeout(pendingClick.timer);
+    pendingClick=null;
+  }
   var tid=hex(16);
   activeTrace={id:tid,ts:Date.now()};
   mutStats={add:0,rem:0,attr:""};
@@ -132,7 +137,8 @@ function emitOrigin(action,target){
   var elLabel=describeEl(target);
   var page=scrub(location.pathname||"/",200);
   var ts=Date.now();
-  setTimeout(function(){
+  var timer=setTimeout(function(){
+    if(pendingClick&&pendingClick.timer===timer)pendingClick=null;
     var eff="";
     if(mutStats.add||mutStats.rem)eff="+"+mutStats.add+"/-"+mutStats.rem+" nodes";
     else if(mutStats.attr)eff="attr:"+mutStats.attr;
@@ -150,6 +156,7 @@ function emitOrigin(action,target){
       origFetch(ep,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload),keepalive:true}).catch(function(){});
     }
   },40);
+  if(action==="click")pendingClick={timer:timer,ts:ts};
 }
 document.addEventListener("click",function(e){var t=(e.target&&e.target.closest)?(e.target.closest("button,a,[role='button'],input,form")||e.target):e.target;emitOrigin("click",t);},true);
 document.addEventListener("submit",function(e){emitOrigin("submit",e.target);},true);
