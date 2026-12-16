@@ -9,7 +9,11 @@ import type {
 import type { CanvasEdge } from '../../canvas/types';
 import { formatEndpoint, severityRank } from '../../domain/severity';
 import { stepLanes } from '../../flow/steps';
-import { computeExpandedRowExtras, extractStepExpandedData } from './flowDetails';
+import {
+  buildExpandedStepSubgraph,
+  computeExpandedStepHeight,
+  extractStepTraceSummary
+} from './flowTraceExpand';
 import {
   buildLaneViews,
   feOriginNodeKey,
@@ -19,7 +23,6 @@ import {
   stepFindingNodeKey,
   stepNodeKey,
   type FlowCanvasNode,
-  type FlowDbSqlPatternView,
   type FlowDbTableView,
   type FlowFindingItemView,
   type FlowStepCanvasNode
@@ -216,7 +219,8 @@ export function matchFeOriginsToSteps(
 }
 
 export interface FlowColumnExpandOptions {
-  expandedDetails?: boolean;
+  expandedStepKeys?: ReadonlySet<string>;
+  expandedTableIds?: ReadonlySet<string>;
   requestDetails?: ReadonlyMap<string, UiRequestDetail>;
   flatRequestsById?: ReadonlyMap<string, RequestListItem>;
 }
@@ -231,11 +235,12 @@ export function computeColumnLayout(
 ): Record<string, { x: number; y: number }> {
   const out: Record<string, { x: number; y: number }> = {};
   const { byStepOrder } = matchFeOriginsToSteps(feOrigins, steps, requestTraceIds);
-  const expanded = Boolean(expandOpts?.expandedDetails);
+  const expandedStepKeys = expandOpts?.expandedStepKeys;
   const emptyDetails = new Map<string, UiRequestDetail>();
   let y = STEP_TOP_Y;
 
   for (const step of steps) {
+    const stepKey = stepNodeKey(step.order);
     const lanes = stepLanes(step);
     const tables = stepTablesFor(step, captureMap);
     const stepFindings = stepFindingsFor(step, findings);
@@ -244,7 +249,7 @@ export function computeColumnLayout(
     stepOrigins.forEach((origin, idx) => {
       out[feOriginNodeKey(origin.id)] = { x: FLOW_FE_X, y: y + idx * FE_STACK_GAP_Y };
     });
-    out[stepNodeKey(step.order)] = { x: FLOW_STEP_X, y };
+    out[stepKey] = { x: FLOW_STEP_X, y };
     if (tables.length > 0) {
       out[stepDbNodeKey(step.order)] = { x: FLOW_DB_X, y };
     }
@@ -252,28 +257,28 @@ export function computeColumnLayout(
       out[stepFindingNodeKey(step.order)] = { x: FLOW_FINDING_X, y };
     }
 
-    let stepH = 54 + Math.max(1, lanes.length) * 40;
-    let dbH = tables.length > 0 ? 42 + tables.length * 32 : 0;
-    let findingH = stepFindings.length > 0 ? 40 + stepFindings.length * 46 : 0;
+    const stepH = 54 + Math.max(1, lanes.length) * 40;
+    const dbH = tables.length > 0 ? 42 + tables.length * 32 : 0;
+    const findingH = stepFindings.length > 0 ? 40 + stepFindings.length * 46 : 0;
+    const feH = stepOrigins.length > 0 ? stepOrigins.length * FE_STACK_GAP_Y - 16 : 0;
 
-    if (expanded) {
-      const expandedData = extractStepExpandedData(
+    if (expandedStepKeys?.has(stepKey)) {
+      const summary = extractStepTraceSummary(
         step,
         expandOpts?.requestDetails ?? emptyDetails,
+        tables,
         expandOpts?.flatRequestsById
       );
-      const laneViews = buildLaneViews(step, findings).map((l) => ({
-        ...l,
-        requests: expandedData.requestsByLaneKey.get(normalizeEndpointKey(l.method, l.normalized_route))
-      }));
-      const extras = computeExpandedRowExtras(laneViews, expandedData.sqlPatterns.length);
-      stepH += extras.stepExtraH;
-      if (tables.length > 0) dbH += extras.dbExtraH;
-      if (stepFindings.length > 0) findingH = 40 + stepFindings.length * extras.findingRowH;
+      const expandedH = computeExpandedStepHeight(
+        stepKey,
+        summary,
+        stepFindings.length,
+        expandOpts?.expandedTableIds
+      );
+      y += Math.max(stepH, expandedH, feH) + STEP_GAP_Y;
+    } else {
+      y += Math.max(stepH, dbH, findingH, feH) + STEP_GAP_Y;
     }
-
-    const feH = stepOrigins.length > 0 ? stepOrigins.length * FE_STACK_GAP_Y - 16 : 0;
-    y += Math.max(stepH, dbH, findingH, feH) + STEP_GAP_Y;
   }
 
   return out;
@@ -297,21 +302,26 @@ export function buildFlowGraph(params: {
   interactive: boolean;
   feOrigins?: readonly FeOrigin[];
   requestTraceIds?: ReadonlyMap<string, string | null>;
-  expandedDetails?: boolean;
-  detailsLoading?: boolean;
+  expandedStepKeys?: ReadonlySet<string>;
+  expandedTableIds?: ReadonlySet<string>;
   requestDetails?: ReadonlyMap<string, UiRequestDetail>;
   flatRequestsById?: ReadonlyMap<string, RequestListItem>;
   onRemoveStep?: (order: number) => void;
+  onToggleStepExpand?: (stepKey: string) => void;
 }): { nodes: FlowCanvasNode[]; edges: CanvasEdge[] } {
   const feOrigins = params.feOrigins ?? [];
-  const expanded = Boolean(params.expandedDetails);
-  const expandOpts: FlowColumnExpandOptions | undefined = expanded
-    ? {
-        expandedDetails: true,
-        requestDetails: params.requestDetails,
-        flatRequestsById: params.flatRequestsById
-      }
-    : undefined;
+  const expandedStepKeys = params.expandedStepKeys ?? new Set<string>();
+  const expandedTableIds = params.expandedTableIds ?? new Set<string>();
+  const requestDetails = params.requestDetails ?? new Map<string, UiRequestDetail>();
+  const expandOpts: FlowColumnExpandOptions | undefined =
+    expandedStepKeys.size > 0
+      ? {
+          expandedStepKeys,
+          expandedTableIds,
+          requestDetails,
+          flatRequestsById: params.flatRequestsById
+        }
+      : undefined;
   const defaultPos = computeColumnLayout(
     params.steps,
     params.findings,
@@ -333,22 +343,7 @@ export function buildFlowGraph(params: {
 
   for (const step of params.steps) {
     const stepKey = stepNodeKey(step.order);
-    let lanes = buildLaneViews(step, params.findings, endpointMetrics);
-    let sqlPatterns: FlowDbSqlPatternView[] | undefined;
-    if (expanded) {
-      const expandedData = extractStepExpandedData(
-        step,
-        params.requestDetails ?? new Map<string, UiRequestDetail>(),
-        params.flatRequestsById
-      );
-      lanes = lanes.map((lane) => ({
-        ...lane,
-        requests: expandedData.requestsByLaneKey.get(
-          normalizeEndpointKey(lane.method, lane.normalized_route)
-        )
-      }));
-      sqlPatterns = expandedData.sqlPatterns;
-    }
+    const lanes = buildLaneViews(step, params.findings, endpointMetrics);
     if (params.collapseClean && isStepClean(lanes)) continue;
 
     const dbId = stepDbNodeKey(step.order);
@@ -356,11 +351,14 @@ export function buildFlowGraph(params: {
     const tables = stepTablesFor(step, params.captureMap);
     const stepFindings = stepFindingsFor(step, params.findings);
     const stepOrigins = originsByStep.get(step.order) ?? [];
+    const isStepExpanded = expandedStepKeys.has(stepKey);
     const isFeSelected = stepOrigins.some((o) => feOriginNodeKey(o.id) === params.selectedNodeId);
+    const isSubNodeSelected = Boolean(params.selectedNodeId?.startsWith(`${stepKey}:`));
     const isPlayActive = params.playStepKey === stepKey;
     const isRowHighlighted =
       isPlayActive ||
       isFeSelected ||
+      isSubNodeSelected ||
       params.selectedNodeId === stepKey ||
       params.selectedNodeId === dbId ||
       params.selectedNodeId === findingId;
@@ -445,13 +443,38 @@ export function buildFlowGraph(params: {
         highestSeverity: stepSev,
         interactive: params.interactive,
         playActive: isPlayActive,
-        expanded,
-        detailsLoading: Boolean(params.detailsLoading),
-        onRemoveStep: params.onRemoveStep
+        expanded: isStepExpanded,
+        onRemoveStep: params.onRemoveStep,
+        onToggleStepExpand: params.onToggleStepExpand
       }
     };
     nodes.push(stepNode);
     stepNodes.push({ node: stepNode, step, highlighted: isRowHighlighted });
+
+    if (isStepExpanded) {
+      const summary = extractStepTraceSummary(step, requestDetails, tables, params.flatRequestsById);
+      const sub = buildExpandedStepSubgraph({
+        step,
+        stepKey,
+        baseY: pos.y,
+        summary,
+        stepFindings,
+        allStepRawFindings: params.findings,
+        expandedTableIds,
+        selectedNodeId: params.selectedNodeId,
+        dimmed,
+        isPlayActive,
+        isPlaying: params.isPlaying,
+        playHop: hop,
+        hasFe,
+        playPulseKey: params.playPulseKey,
+        playDurationMs: params.playDurationMs,
+        layoutNodes: params.layoutNodes
+      });
+      nodes.push(...sub.nodes);
+      edges.push(...sub.edges);
+      continue;
+    }
 
     if (tables.length > 0) {
       const dbPos = params.layoutNodes[dbId] ?? defaultPos[dbId] ?? { x: FLOW_DB_X, y: pos.y };
@@ -472,10 +495,7 @@ export function buildFlowGraph(params: {
           selected: params.selectedNodeId === dbId,
           dimmed,
           interactive: params.interactive,
-          playActive: isPlayActive,
-          expanded,
-          detailsLoading: Boolean(params.detailsLoading),
-          ...(sqlPatterns ? { sqlPatterns } : {})
+          playActive: isPlayActive
         }
       });
       const dbHopTarget = hasFe ? 1 : 0;
@@ -541,8 +561,7 @@ export function buildFlowGraph(params: {
           selected: params.selectedNodeId === findingId,
           dimmed,
           interactive: params.interactive,
-          playActive: isPlayActive,
-          expanded
+          playActive: isPlayActive
         }
       });
       edges.push({

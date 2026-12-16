@@ -123,7 +123,7 @@
     data-testid="flow-expand-details-btn"
     aria-pressed={expandedDetails}
     onclick={onToggleExpandDetails}
-    title="Expand or collapse SQL, request status, and finding summaries across all cards"
+    title="Expand or collapse all steps into table, SQL, and finding nodes"
     class="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-xl px-3 text-[12.5px] font-medium whitespace-nowrap transition-colors hover:bg-[var(--accent)]"
     style:background-color={expandedDetails ? 'var(--accent)' : 'transparent'}
     style:color={expandedDetails ? 'var(--foreground)' : 'var(--muted-foreground)'}

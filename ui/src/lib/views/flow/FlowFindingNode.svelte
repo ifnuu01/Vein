@@ -69,36 +69,25 @@
   <div class="divide-y" style="border-color: var(--border);">
     {#each data.findings as item (item.id)}
       {@const meta = severityMeta(item.severity)}
-      <div class="px-3 {data.expanded ? 'py-2' : 'py-1.5'}" title={item.summary}>
-        <div class="flex items-center justify-between gap-2">
-          <div class="flex min-w-0 items-center gap-1.5">
-            <span
-              class="shrink-0 text-[10px] font-semibold uppercase leading-none"
-              style:color={meta.color}
-            >
-              {meta.label}
-            </span>
-            <span class="code-font truncate text-[11px] font-semibold" style="color: var(--foreground);">
-              {item.ruleId}
-            </span>
-          </div>
-          {#if item.occurrences > 1}
-            <span
-              class="code-font num-tabular shrink-0 text-[10.5px] font-medium"
-              style="color: var(--muted-foreground);"
-            >
-              {item.occurrences}x
-            </span>
-          {/if}
+      <div class="flex items-center justify-between gap-2 px-3 py-1.5" title={item.summary}>
+        <div class="flex min-w-0 items-center gap-1.5">
+          <span
+            class="shrink-0 text-[10px] font-semibold uppercase leading-none"
+            style:color={meta.color}
+          >
+            {meta.label}
+          </span>
+          <span class="code-font truncate text-[11px] font-semibold" style="color: var(--foreground);">
+            {item.ruleId}
+          </span>
         </div>
-        {#if data.expanded && item.summary}
-          <p
-            data-testid="flow-finding-summary"
-            class="mt-1 line-clamp-2 text-[10.5px] leading-snug"
+        {#if item.occurrences > 1}
+          <span
+            class="code-font num-tabular shrink-0 text-[10.5px] font-medium"
             style="color: var(--muted-foreground);"
           >
-            {item.summary}
-          </p>
+            {item.occurrences}x
+          </span>
         {/if}
       </div>
     {/each}
