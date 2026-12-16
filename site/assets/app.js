@@ -11,14 +11,20 @@ function announce(message) {
   });
 }
 
-// 1. Hero Video Player + Chapter Seeking
+// 1. Hero Video Player (icon-only Pause/Play toggle + 3 chapter bookmarks)
 const videoEl = document.getElementById('vein-demo-video');
 const videoToggleBtn = document.getElementById('video-toggle');
+const iconPause = document.getElementById('icon-pause');
+const iconPlay = document.getElementById('icon-play');
 const chapterButtons = Array.from(document.querySelectorAll('[data-chapter-time]'));
 
-function syncToggleLabel(isPlaying) {
+function syncToggleVisual(isPlaying) {
   if (!videoToggleBtn) return;
-  videoToggleBtn.textContent = isPlaying ? 'Pause preview' : 'Play preview';
+  const label = isPlaying ? 'Pause preview' : 'Play preview';
+  videoToggleBtn.setAttribute('aria-label', label);
+  videoToggleBtn.setAttribute('title', label);
+  if (iconPause) iconPause.style.display = isPlaying ? 'block' : 'none';
+  if (iconPlay) iconPlay.style.display = isPlaying ? 'none' : 'block';
 }
 
 function updateActiveChapter(currentTime) {
@@ -39,16 +45,16 @@ if (videoEl instanceof HTMLVideoElement) {
   const startPlayback = () => {
     if (prefersReducedMotion.matches) {
       videoEl.pause();
-      syncToggleLabel(false);
+      syncToggleVisual(false);
       return;
     }
     const playPromise = videoEl.play();
     if (playPromise && typeof playPromise.then === 'function') {
       playPromise
-        .then(() => syncToggleLabel(true))
-        .catch(() => syncToggleLabel(false));
+        .then(() => syncToggleVisual(true))
+        .catch(() => syncToggleVisual(false));
     } else {
-      syncToggleLabel(!videoEl.paused);
+      syncToggleVisual(!videoEl.paused);
     }
   };
 
@@ -57,14 +63,14 @@ if (videoEl instanceof HTMLVideoElement) {
       if (videoEl.paused) {
         const p = videoEl.play();
         if (p && typeof p.then === 'function') {
-          p.then(() => syncToggleLabel(true)).catch(() => syncToggleLabel(false));
+          p.then(() => syncToggleVisual(true)).catch(() => syncToggleVisual(false));
         } else {
-          syncToggleLabel(true);
+          syncToggleVisual(true);
         }
         announce('Demo preview playing.');
       } else {
         videoEl.pause();
-        syncToggleLabel(false);
+        syncToggleVisual(false);
         announce('Demo preview paused.');
       }
     });
@@ -78,7 +84,7 @@ if (videoEl instanceof HTMLVideoElement) {
       if (videoEl.paused) {
         const p = videoEl.play();
         if (p && typeof p.then === 'function') {
-          p.then(() => syncToggleLabel(true)).catch(() => syncToggleLabel(false));
+          p.then(() => syncToggleVisual(true)).catch(() => syncToggleVisual(false));
         }
       }
       announce(`Jumped preview to ${btn.textContent.trim()}.`);
@@ -86,20 +92,20 @@ if (videoEl instanceof HTMLVideoElement) {
   }
 
   videoEl.addEventListener('timeupdate', () => updateActiveChapter(videoEl.currentTime));
-  videoEl.addEventListener('play', () => syncToggleLabel(true));
-  videoEl.addEventListener('pause', () => syncToggleLabel(false));
+  videoEl.addEventListener('play', () => syncToggleVisual(true));
+  videoEl.addEventListener('pause', () => syncToggleVisual(false));
 
   prefersReducedMotion.addEventListener('change', (ev) => {
     if (ev.matches) {
       videoEl.pause();
-      syncToggleLabel(false);
+      syncToggleVisual(false);
     }
   });
 
   startPlayback();
 }
 
-// 2. Generic WAI-ARIA Tablist Helper (Capability Showcase + Rule Packs + Install Tabs)
+// 2. WAI-ARIA Tablist Helper
 function initTabGroup(tablistSelector, onSelect) {
   const tablist = document.querySelector(tablistSelector);
   if (!tablist) return;
@@ -142,121 +148,316 @@ function initTabGroup(tablistSelector, onSelect) {
   }
 }
 
-// Capability screenshot swapper
+// 3. Section 4 Editorial Screenshot Switcher
 const showcaseImg = document.getElementById('showcase-shot-img');
-const showcaseCaption = document.getElementById('showcase-shot-caption');
+const showcaseLead = document.getElementById('showcase-lead');
 
 initTabGroup('[data-tablist="capabilities"]', (tab) => {
-  if (!showcaseImg || !showcaseCaption) return;
+  if (!showcaseImg || !showcaseLead) return;
   const src = tab.dataset.shotSrc;
   const alt = tab.dataset.shotAlt;
-  const caption = tab.dataset.shotCaption;
+  const desc = tab.dataset.shotCaption;
   if (src) showcaseImg.src = src;
   if (alt) showcaseImg.alt = alt;
-  if (caption) showcaseCaption.textContent = caption;
+  if (desc) showcaseLead.textContent = desc;
 });
 
-// Audit packs explorer (47 real Vein rules from crates/vein-core/src/rules/meta.rs)
+// 4. Section 5 Curated 47 Rules Explorer (flagship rows + disclosure for remaining rules)
 const RULE_PACKS = {
-  security: [
-    { id: 'client-field-leak', sev: 'Critical', cls: 'sev-critical', std: 'OWASP API3 / CWE-200' },
-    { id: 'mass-assignment-candidate', sev: 'Critical', cls: 'sev-critical', std: 'OWASP API3 / CWE-915' },
-    { id: 'unauthenticated-admin-route', sev: 'Critical', cls: 'sev-critical', std: 'OWASP API5 / CWE-306' },
-    { id: 'tenant-filter-missing', sev: 'High', cls: 'sev-high', std: 'OWASP API1 / CWE-639' },
-    { id: 'unauthenticated-mutation', sev: 'High', cls: 'sev-high', std: 'OWASP API2 / CWE-306' },
-    { id: 'sensitive-leak', sev: 'High', cls: 'sev-high', std: 'CWE-200 / CWE-532' },
-    { id: 'db-error-leak-in-response', sev: 'High', cls: 'sev-high', std: 'CWE-209' },
-    { id: 'unparameterized-sql', sev: 'High', cls: 'sev-high', std: 'OWASP API8 / CWE-89' },
-    { id: 'cors-wildcard-misconfig', sev: 'High', cls: 'sev-high', std: 'CWE-942' },
-    { id: 'insecure-cookie-flags', sev: 'High', cls: 'sev-high', std: 'CWE-614 / CWE-1004' },
-    { id: 'mutation-on-get', sev: 'High', cls: 'sev-high', std: 'RFC 9110 / CWE-352' },
-    { id: 'response-status-body-mismatch', sev: 'High', cls: 'sev-high', std: 'CWE-390' },
-    { id: 'missing-rate-limit-auth', sev: 'High', cls: 'sev-high', std: 'OWASP API4 / CWE-307' },
-    { id: 'missing-cache-control-sensitive', sev: 'High', cls: 'sev-high', std: 'CWE-524 (opt-in)' },
-    { id: 'missing-security-headers', sev: 'High', cls: 'sev-high', std: 'CWE-693 (opt-in)' }
-  ],
-  integrity: [
-    { id: 'mass-write', sev: 'Critical', cls: 'sev-critical', std: 'PG Safety / CWE-89' },
-    { id: 'side-effect-then-fail', sev: 'Critical', cls: 'sev-critical', std: 'ACID / Reliability' },
-    { id: 'swallowed-error', sev: 'Critical', cls: 'sev-critical', std: 'A10:2025 / CWE-390' },
-    { id: 'cached-5xx-on-idempotent-retry', sev: 'Critical', cls: 'sev-critical', std: 'Idempotency' },
-    { id: 'write-without-tx', sev: 'High', cls: 'sev-high', std: 'ACID / PG MVCC' },
-    { id: 'double-submit', sev: 'High', cls: 'sev-high', std: 'Idempotency / CWE-362' },
-    { id: 'tx-left-open', sev: 'High', cls: 'sev-high', std: 'PG MVCC / CWE-404' },
-    { id: 'runtime-ddl', sev: 'High', cls: 'sev-high', std: 'PG DDL / Schema Safety' },
-    { id: 'idle-in-transaction-gap', sev: 'High', cls: 'sev-high', std: 'PG MVCC / CWE-404' },
-    { id: 'cross-connection-tx-split', sev: 'High', cls: 'sev-high', std: 'ACID / CWE-362' },
-    { id: 'connection-fanout-per-request', sev: 'High', cls: 'sev-high', std: 'PG Pool / CWE-400' },
-    { id: 'missing-idempotency-key', sev: 'High', cls: 'sev-high', std: 'Idempotency (opt-in)' },
-    { id: 'sync-heavy-webhook-handler', sev: 'High', cls: 'sev-high', std: 'Webhook / CWE-400' },
-    { id: 'rollback-storm', sev: 'High', cls: 'sev-high', std: 'PG MVCC / Reliability' },
-    { id: 'select-for-update-contention', sev: 'High', cls: 'sev-high', std: 'Lock Contention' }
-  ],
-  performance: [
-    { id: 'n-plus-one', sev: 'Perf', cls: 'sev-perf', std: 'PG & ORM' },
-    { id: 'duplicate-fetch', sev: 'Perf', cls: 'sev-perf', std: 'Query Hygiene' },
-    { id: 'slow-db', sev: 'Perf', cls: 'sev-perf', std: 'PG Performance' },
-    { id: 'app-overhead', sev: 'Perf', cls: 'sev-perf', std: 'App Latency' },
-    { id: 'unbounded-select', sev: 'Perf', cls: 'sev-perf', std: 'OWASP API4' },
-    { id: 'chatty-endpoint', sev: 'Perf', cls: 'sev-perf', std: 'Round-Trip Latency' },
-    { id: 'large-in-clause-params', sev: 'Perf', cls: 'sev-perf', std: 'Query Plan Cache' },
-    { id: 'select-star', sev: 'Perf', cls: 'sev-perf', std: 'Query Hygiene (opt-in)' },
-    { id: 'deep-offset-pagination', sev: 'Perf', cls: 'sev-perf', std: 'Keyset Pagination' },
-    { id: 'leading-wildcard-like', sev: 'Perf', cls: 'sev-perf', std: 'Indexability' },
-    { id: 'unindexed-jsonb-filter', sev: 'Perf', cls: 'sev-perf', std: 'GIN Index' }
-  ],
-  hygiene: [
-    { id: 'payload-bloat', sev: 'Perf', cls: 'sev-perf', std: 'OWASP API4' },
-    { id: 'empty-transaction-noop', sev: 'Perf', cls: 'sev-perf', std: 'Tx Hygiene' },
-    { id: 'oversized-request-body', sev: 'Perf', cls: 'sev-perf', std: 'CWE-770' }
-  ],
-  ai_agentic: [
-    { id: 'excessive-agency-unscoped-write', sev: 'Critical', cls: 'sev-critical', std: 'OWASP LLM06:2025' },
-    { id: 'agent-pii-context-exfiltration', sev: 'Critical', cls: 'sev-critical', std: 'OWASP LLM02 / CWE-200' },
-    { id: 'ai-generated-raw-sql-risk', sev: 'Critical', cls: 'sev-critical', std: 'OWASP LLM05 / CWE-89' }
-  ]
+  security: {
+    label: 'Security',
+    flagship: [
+      {
+        title: 'Client field leak',
+        desc: 'Flags responses exposing internal password hashes, tokens, or unrequested sensitive attributes.',
+        id: 'client-field-leak',
+        std: 'OWASP API3 / CWE-200',
+        sev: 'Critical',
+        cls: 'sev-critical'
+      },
+      {
+        title: 'Mass assignment candidate',
+        desc: 'Detects request payload fields forwarded directly into SQL INSERT or UPDATE columns without allowlisting.',
+        id: 'mass-assignment-candidate',
+        std: 'OWASP API3 / CWE-915',
+        sev: 'Critical',
+        cls: 'sev-critical'
+      },
+      {
+        title: 'Unparameterized SQL predicate',
+        desc: 'Catches string-interpolated WHERE literals executed on PostgreSQL instead of bound query parameters.',
+        id: 'unparameterized-sql',
+        std: 'OWASP API8 / CWE-89',
+        sev: 'High',
+        cls: 'sev-high'
+      },
+      {
+        title: 'Tenant filter missing',
+        desc: 'Highlights queries on multi-tenant tables executing without a scoped organization or user predicate.',
+        id: 'tenant-filter-missing',
+        std: 'OWASP API1 / CWE-639',
+        sev: 'High',
+        cls: 'sev-high'
+      }
+    ],
+    rest: [
+      { id: 'unauthenticated-admin-route', sev: 'Critical', cls: 'sev-critical' },
+      { id: 'unauthenticated-mutation', sev: 'High', cls: 'sev-high' },
+      { id: 'sensitive-leak', sev: 'High', cls: 'sev-high' },
+      { id: 'db-error-leak-in-response', sev: 'High', cls: 'sev-high' },
+      { id: 'cors-wildcard-misconfig', sev: 'High', cls: 'sev-high' },
+      { id: 'insecure-cookie-flags', sev: 'High', cls: 'sev-high' },
+      { id: 'mutation-on-get', sev: 'High', cls: 'sev-high' },
+      { id: 'response-status-body-mismatch', sev: 'High', cls: 'sev-high' },
+      { id: 'missing-rate-limit-auth', sev: 'High', cls: 'sev-high' },
+      { id: 'missing-cache-control-sensitive', sev: 'High', cls: 'sev-high' },
+      { id: 'missing-security-headers', sev: 'High', cls: 'sev-high' }
+    ]
+  },
+  integrity: {
+    label: 'Integrity',
+    flagship: [
+      {
+        title: 'Unbounded mass write',
+        desc: 'Catches UPDATE or DELETE mutations executing against tables without any constraining WHERE clause.',
+        id: 'mass-write',
+        std: 'PG Safety / CWE-89',
+        sev: 'Critical',
+        cls: 'sev-critical'
+      },
+      {
+        title: 'Side-effect committed before 5xx',
+        desc: 'Flags requests that commit database writes and then fail with an unhandled 5xx HTTP response.',
+        id: 'side-effect-then-fail',
+        std: 'ACID / Reliability',
+        sev: 'Critical',
+        cls: 'sev-critical'
+      },
+      {
+        title: 'Swallowed SQL error',
+        desc: 'Detects PostgreSQL errors followed by HTTP 200 success responses that mask failed persistence.',
+        id: 'swallowed-error',
+        std: 'A10:2025 / CWE-390',
+        sev: 'Critical',
+        cls: 'sev-critical'
+      },
+      {
+        title: 'Cross-connection transaction split',
+        desc: 'Catches multi-query mutations spread across separate pool connections without an atomic transaction.',
+        id: 'cross-connection-tx-split',
+        std: 'PG MVCC / CWE-362',
+        sev: 'High',
+        cls: 'sev-high'
+      }
+    ],
+    rest: [
+      { id: 'cached-5xx-on-idempotent-retry', sev: 'Critical', cls: 'sev-critical' },
+      { id: 'write-without-tx', sev: 'High', cls: 'sev-high' },
+      { id: 'double-submit', sev: 'High', cls: 'sev-high' },
+      { id: 'tx-left-open', sev: 'High', cls: 'sev-high' },
+      { id: 'runtime-ddl', sev: 'High', cls: 'sev-high' },
+      { id: 'idle-in-transaction-gap', sev: 'High', cls: 'sev-high' },
+      { id: 'connection-fanout-per-request', sev: 'High', cls: 'sev-high' },
+      { id: 'missing-idempotency-key', sev: 'High', cls: 'sev-high' },
+      { id: 'sync-heavy-webhook-handler', sev: 'High', cls: 'sev-high' },
+      { id: 'rollback-storm', sev: 'High', cls: 'sev-high' },
+      { id: 'select-for-update-contention', sev: 'High', cls: 'sev-high' }
+    ]
+  },
+  performance: {
+    label: 'PG & ORM',
+    flagship: [
+      {
+        title: 'N+1 query burst',
+        desc: 'Detects repeated identical SQL fingerprints inside one HTTP request when a join or IN batch belongs instead.',
+        id: 'n-plus-one',
+        std: 'ORM N+1 / PG',
+        sev: 'Perf',
+        cls: 'sev-perf'
+      },
+      {
+        title: 'Leading-wildcard LIKE scan',
+        desc: 'Flags LIKE/ILIKE predicates starting with % that bypass B-tree indexes on large catalog tables.',
+        id: 'leading-wildcard-like',
+        std: 'Indexability / PG',
+        sev: 'Perf',
+        cls: 'sev-perf'
+      },
+      {
+        title: 'Unbounded table select',
+        desc: 'Catches SELECT queries returning rows without LIMIT constraints or pagination bounds.',
+        id: 'unbounded-select',
+        std: 'OWASP API4 / PG',
+        sev: 'Perf',
+        cls: 'sev-perf'
+      },
+      {
+        title: 'Deep OFFSET pagination',
+        desc: 'Flags high OFFSET scans where keyset cursor pagination avoids linear row-discard latency.',
+        id: 'deep-offset-pagination',
+        std: 'Keyset Pagination',
+        sev: 'Perf',
+        cls: 'sev-perf'
+      }
+    ],
+    rest: [
+      { id: 'duplicate-fetch', sev: 'Perf', cls: 'sev-perf' },
+      { id: 'slow-db', sev: 'Perf', cls: 'sev-perf' },
+      { id: 'app-overhead', sev: 'Perf', cls: 'sev-perf' },
+      { id: 'chatty-endpoint', sev: 'Perf', cls: 'sev-perf' },
+      { id: 'large-in-clause-params', sev: 'Perf', cls: 'sev-perf' },
+      { id: 'select-star', sev: 'Perf', cls: 'sev-perf' },
+      { id: 'unindexed-jsonb-filter', sev: 'Perf', cls: 'sev-perf' }
+    ]
+  },
+  hygiene: {
+    label: 'Hygiene',
+    flagship: [
+      {
+        title: 'Oversized response payload bloat',
+        desc: 'Flags JSON payloads returning wide column sets or excessive kilobytes relative to client usage.',
+        id: 'payload-bloat',
+        std: 'OWASP API4 / Hygiene',
+        sev: 'Perf',
+        cls: 'sev-perf'
+      },
+      {
+        title: 'Empty transaction round-trip',
+        desc: 'Catches BEGIN / COMMIT pairs with zero SQL writes inside, wasting pool connections and locks.',
+        id: 'empty-transaction-noop',
+        std: 'Tx Hygiene',
+        sev: 'Perf',
+        cls: 'sev-perf'
+      },
+      {
+        title: 'Oversized request body',
+        desc: 'Highlights HTTP endpoints accepting multi-megabyte JSON bodies without server-side bounds.',
+        id: 'oversized-request-body',
+        std: 'CWE-770',
+        sev: 'Perf',
+        cls: 'sev-perf'
+      }
+    ],
+    rest: []
+  },
+  ai_agentic: {
+    label: 'AI Agentic',
+    flagship: [
+      {
+        title: 'Excessive agency unscoped write',
+        desc: 'Detects autonomous tool routes executing broad database mutations without tenant or record scoping.',
+        id: 'excessive-agency-unscoped-write',
+        std: 'OWASP LLM06:2025',
+        sev: 'Critical',
+        cls: 'sev-critical'
+      },
+      {
+        title: 'Agent PII context exfiltration',
+        desc: 'Flags responses leaking personal email, credential, or token fields into agent prompt context.',
+        id: 'agent-pii-context-exfiltration',
+        std: 'OWASP LLM02 / CWE-200',
+        sev: 'Critical',
+        cls: 'sev-critical'
+      },
+      {
+        title: 'AI-generated raw SQL risk',
+        desc: 'Catches dynamic or DDL SQL generated via LLM tool routes passing unvalidated query structures.',
+        id: 'ai-generated-raw-sql-risk',
+        std: 'OWASP LLM05 / CWE-89',
+        sev: 'Critical',
+        cls: 'sev-critical'
+      }
+    ],
+    rest: []
+  }
 };
 
-const ruleListEl = document.getElementById('rule-pack-list');
+const flagshipListEl = document.getElementById('rule-flagship-list');
+const moreRulesBox = document.getElementById('more-rules-box');
+const moreRulesSummary = document.getElementById('more-rules-summary');
+const moreRulesGrid = document.getElementById('more-rules-grid');
 
 function renderRulePack(packKey) {
-  if (!ruleListEl) return;
-  const rules = RULE_PACKS[packKey] || RULE_PACKS.security;
-  const frag = document.createDocumentFragment();
-  for (const item of rules) {
-    const li = document.createElement('li');
-    li.className = 'rule-row';
+  const pack = RULE_PACKS[packKey] || RULE_PACKS.security;
+  if (flagshipListEl) {
+    const frag = document.createDocumentFragment();
+    for (const item of pack.flagship) {
+      const li = document.createElement('li');
+      li.className = 'flagship-row';
 
-    const idSpan = document.createElement('span');
-    idSpan.className = 'rule-id';
-    idSpan.textContent = item.id;
+      const top = document.createElement('div');
+      top.className = 'flagship-top';
 
-    const metaSpan = document.createElement('span');
-    metaSpan.className = 'rule-meta';
+      const title = document.createElement('span');
+      title.className = 'flagship-name';
+      title.textContent = item.title;
 
-    const stdSpan = document.createElement('span');
-    stdSpan.className = 'rule-std';
-    stdSpan.textContent = item.std;
+      const sev = document.createElement('span');
+      sev.className = `flagship-sev ${item.cls}`;
+      sev.textContent = item.sev;
 
-    const sevSpan = document.createElement('span');
-    sevSpan.className = `sev-badge ${item.cls}`;
-    sevSpan.textContent = item.sev;
+      top.append(title, sev);
 
-    metaSpan.append(stdSpan, sevSpan);
-    li.append(idSpan, metaSpan);
-    frag.appendChild(li);
+      const desc = document.createElement('p');
+      desc.className = 'flagship-desc';
+      desc.textContent = item.desc;
+
+      const meta = document.createElement('div');
+      meta.className = 'flagship-meta';
+
+      const idEl = document.createElement('span');
+      idEl.className = 'flagship-id';
+      idEl.textContent = item.id;
+
+      const stdEl = document.createElement('span');
+      stdEl.textContent = item.std;
+
+      meta.append(idEl, stdEl);
+      li.append(top, desc, meta);
+      frag.appendChild(li);
+    }
+    flagshipListEl.replaceChildren(frag);
   }
-  ruleListEl.replaceChildren(frag);
+
+  if (moreRulesBox && moreRulesSummary && moreRulesGrid) {
+    const total = pack.flagship.length + pack.rest.length;
+    if (pack.rest.length === 0) {
+      moreRulesBox.hidden = true;
+      moreRulesBox.open = false;
+      moreRulesGrid.replaceChildren();
+    } else {
+      moreRulesBox.hidden = false;
+      moreRulesBox.open = false;
+      moreRulesSummary.textContent = `View remaining ${pack.rest.length} rules in ${pack.label} (${total} total)`;
+      const restFrag = document.createDocumentFragment();
+      for (const item of pack.rest) {
+        const li = document.createElement('li');
+        li.className = 'more-rule-item';
+
+        const idSpan = document.createElement('span');
+        idSpan.className = 'more-rule-id';
+        idSpan.textContent = item.id;
+
+        const sevSpan = document.createElement('span');
+        sevSpan.className = `flagship-sev ${item.cls}`;
+        sevSpan.textContent = item.sev;
+
+        li.append(idSpan, sevSpan);
+        restFrag.appendChild(li);
+      }
+      moreRulesGrid.replaceChildren(restFrag);
+    }
+  }
 }
 
 initTabGroup('[data-tablist="rule-packs"]', (tab) => {
-  const pack = tab.dataset.pack || 'security';
-  renderRulePack(pack);
+  renderRulePack(tab.dataset.pack || 'security');
 });
 
+initTabGroup('[data-tablist="cli-workflows"]');
 initTabGroup('[data-tablist="install-methods"]');
 
-// 3. Copy-to-Clipboard Controls
+// 5. Copy-to-Clipboard Controls
 const copyButtons = Array.from(document.querySelectorAll('[data-copy-text]'));
 
 for (const btn of copyButtons) {
