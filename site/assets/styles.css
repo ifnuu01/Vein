@@ -501,10 +501,11 @@ a[href] {
   color: var(--ok);
 }
 
-/* Section 3: Architectural 3-Column Strip */
+/* Benefits 3-Column Strip (inside Hero band rail) */
 .strip-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-top: 1px solid var(--border);
 }
 
 .strip-cell {
