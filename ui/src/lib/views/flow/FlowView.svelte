@@ -29,9 +29,9 @@
   } from './canvasTextController';
   import { initialFocusIdsForFlow, rowNodeIdsForStep } from './flowCamera';
   import {
-    buildFlatRequestSteps, createEmptyDetailsMap, createEmptyStringSet,
+    buildFlatRequestSteps, collectExpandableTableIds, createEmptyDetailsMap, createEmptyStringSet,
     dropStringSetPrefix, fetchCaptureFlatRequests, fetchFlowRequestDetails,
-    indexRequestsById, mergeRequestTraceIds, toggleStringSet
+    indexRequestsById, mergeRequestTraceIds, toggleAllStringSet, toggleStringSet
   } from './flowDetails';
   import { createFeOriginsController, fetchFeOriginsWithTraces, type FeOriginsNotice } from './flowFeOrigins';
   import {
@@ -92,7 +92,7 @@
   let flatRequests = $state<RequestListItem[]>([]);
   let flatLoadedCaptureId = $state<string | null>(null);
   let expandedStepKeys = $state.raw<Set<string>>(createEmptyStringSet());
-  let expandedTableIds = $state.raw<Set<string>>(createEmptyStringSet());
+  let expandedSubIds = $state.raw<Set<string>>(createEmptyStringSet());
   let detailsLoading = $state(false);
   let requestDetails = $state.raw<Map<string, UiRequestDetail>>(createEmptyDetailsMap());
   let showFeOrigins = $state(false);
@@ -132,6 +132,8 @@
   const displaySteps = $derived(groupingMode === 'flat' && flatRequests.length > 0 ? buildFlatRequestSteps(flatRequests) : steps);
   const allStepsExpanded = $derived(displaySteps.length > 0 && displaySteps.every((s) => expandedStepKeys.has(stepNodeKey(s.order))));
   const anyStepExpanded = $derived(expandedStepKeys.size > 0);
+  const expandableTableIds = $derived(collectExpandableTableIds(flowNodes));
+  const allSqlExpanded = $derived(expandableTableIds.length > 0 && expandableTableIds.every((id) => expandedSubIds.has(id)));
   const initialFocusIds = $derived(initialFocusIdsForFlow(displaySteps, flowNodes));
 
   const canPlay = $derived(captureId !== null && captureStatus !== 'expired' && displaySteps.some((s) => typeof s.start_ts_ms === 'number'));
@@ -173,7 +175,7 @@
   function resetViewModes(): void {
     tidyUndoSnapshot = null; selectedNodeId = null; selectedTextId = null; editingTextId = null; addTextMode = false;
     groupingMode = 'grouped'; groupingLoading = false; flatRequests = []; flatLoadedCaptureId = null;
-    expandedStepKeys = createEmptyStringSet(); expandedTableIds = createEmptyStringSet();
+    expandedStepKeys = createEmptyStringSet(); expandedSubIds = createEmptyStringSet();
     detailsLoading = false; requestDetails = createEmptyDetailsMap();
     feOriginsCtrl.reset();
   }
@@ -235,7 +237,7 @@
       collapseClean, selectedNodeId, playStepKey, playHop, playPulseKey: `${playPulseSeq}`, playDurationMs: hopDur,
       isPlaying: playPlaying, isManual, interactive: !addTextMode,
       feOrigins: showFeOrigins ? feOrigins : [], requestTraceIds,
-      expandedStepKeys, expandedTableIds, requestDetails, flatRequestsById,
+      expandedStepKeys, expandedSubIds, requestDetails, flatRequestsById,
       onRemoveStep: isManual && groupingMode === 'grouped' ? removeManualStep : undefined,
       onToggleStepExpand: !isManual && captureStatus !== 'expired' ? handleToggleStepExpand : undefined
     });
@@ -402,26 +404,19 @@
       }
     }
     groupingMode = nextMode; selectedNodeId = null; layoutVersion += 1;
-    expandedStepKeys = createEmptyStringSet(); expandedTableIds = createEmptyStringSet();
+    expandedStepKeys = createEmptyStringSet(); expandedSubIds = createEmptyStringSet();
   }
   function handleToggleStepExpand(stepKey: string): void {
     const turningOn = !expandedStepKeys.has(stepKey);
     expandedStepKeys = toggleStringSet(expandedStepKeys, stepKey);
-    if (!turningOn) {
-      expandedTableIds = dropStringSetPrefix(expandedTableIds, `${stepKey}:table:`);
-      return;
-    }
+    if (!turningOn) { expandedSubIds = dropStringSetPrefix(expandedSubIds, `${stepKey}:`); return; }
     const target = displaySteps.find((s) => stepNodeKey(s.order) === stepKey);
     if (target) void ensureExpandedDetails([target]);
   }
-  function handleToggleTableExpand(tableNodeId: string): void {
-    expandedTableIds = toggleStringSet(expandedTableIds, tableNodeId);
-  }
+  function handleToggleSubExpand(subNodeId: string): void { expandedSubIds = toggleStringSet(expandedSubIds, subNodeId); }
+  function handleToggleExpandSql(): void { expandedSubIds = toggleAllStringSet(expandedSubIds, expandableTableIds, !allSqlExpanded); }
   function handleToggleExpandAll(): void {
-    if (allStepsExpanded) {
-      expandedStepKeys = createEmptyStringSet(); expandedTableIds = createEmptyStringSet();
-      return;
-    }
+    if (allStepsExpanded) { expandedStepKeys = createEmptyStringSet(); expandedSubIds = createEmptyStringSet(); return; }
     expandedStepKeys = createEmptyStringSet(displaySteps.map((s) => stepNodeKey(s.order)));
     void ensureExpandedDetails(displaySteps);
   }
@@ -468,13 +463,13 @@
     </div>
   {:else}
     <div data-testid="flow-canvas" class="relative h-full w-full" style:cursor={addTextMode ? 'text' : undefined}>
-      <FlowCanvas bind:nodes={flowNodes} bind:edges={flowEdges} {layoutVersion} {initialFocusIds} {extraNodeTypes} inspectorOpen={selectedTarget !== null} fitPadding={{ top: '170px', bottom: '90px', x: '12%' }} onNodeClick={handleNodeClick} onPaneClick={handlePaneClick} onNodeDragStop={handleNodeDragStop} onToggleExpand={handleToggleTableExpand} onUserViewportInteract={() => { if (stepPlayActive && followPlay) followPlay = false; }} onApiReady={(api) => { canvasApi = api; }}>
+      <FlowCanvas bind:nodes={flowNodes} bind:edges={flowEdges} {layoutVersion} {initialFocusIds} {extraNodeTypes} inspectorOpen={selectedTarget !== null} fitPadding={{ top: '170px', bottom: '90px', x: '12%' }} onNodeClick={handleNodeClick} onPaneClick={handlePaneClick} onNodeDragStop={handleNodeDragStop} onToggleExpand={handleToggleSubExpand} onUserViewportInteract={() => { if (stepPlayActive && followPlay) followPlay = false; }} onApiReady={(api) => { canvasApi = api; }}>
         {#snippet viewportLayer()}
           <CanvasTextLayer bind:this={textLayerRef} texts={canvasTexts} selectedId={selectedTextId} editingId={editingTextId} {addTextMode} getZoom={() => canvasApi?.zoom() ?? 1} onSelect={handleSelectText} onStartEdit={handleStartTextEdit} onCommitEdit={handleCommitTextEdit} onMove={handleMoveText} />
         {/snippet}
         {#snippet subbar()}{@render renderSubbar()}{/snippet}
         {#snippet dockExtra()}
-          <FlowDockActions {canPlay} stepPlaying={stepPlayActive} {followPlay} {waterfallOpen} {collapseClean} expandedDetails={allStepsExpanded} {detailsLoading} {addTextMode} {showFeOrigins} {outlineOpen} stepCount={displaySteps.length} canUndoTidy={tidyUndoSnapshot !== null} onToggleStepPlay={() => void handleToggleStepPlay()} onToggleFollowPlay={() => { followPlay = !followPlay; if (followPlay && playStepKey) focusStepRow(playStepKey, 420); }} onToggleWaterfall={() => void waterfallRef?.toggleWaterfall()} onToggleCollapseClean={() => (collapseClean = !collapseClean)} onToggleExpandDetails={captureId !== null && captureStatus !== 'expired' ? handleToggleExpandAll : undefined} onToggleAddText={toggleAddTextMode} onToggleFeOrigins={() => void feOriginsCtrl.toggle()} onToggleOutline={() => (outlineOpen = !outlineOpen)} onTidy={handleTidy} onUndo={handleUndo} />
+          <FlowDockActions {canPlay} stepPlaying={stepPlayActive} {followPlay} {waterfallOpen} {collapseClean} expandedDetails={allStepsExpanded} {detailsLoading} hasExpandableSql={expandableTableIds.length > 0} {allSqlExpanded} {addTextMode} {showFeOrigins} {outlineOpen} stepCount={displaySteps.length} canUndoTidy={tidyUndoSnapshot !== null} onToggleStepPlay={() => void handleToggleStepPlay()} onToggleFollowPlay={() => { followPlay = !followPlay; if (followPlay && playStepKey) focusStepRow(playStepKey, 420); }} onToggleWaterfall={() => void waterfallRef?.toggleWaterfall()} onToggleCollapseClean={() => (collapseClean = !collapseClean)} onToggleExpandDetails={captureId !== null && captureStatus !== 'expired' ? handleToggleExpandAll : undefined} onToggleExpandSql={handleToggleExpandSql} onToggleAddText={toggleAddTextMode} onToggleFeOrigins={() => void feOriginsCtrl.toggle()} onToggleOutline={() => (outlineOpen = !outlineOpen)} onTidy={handleTidy} onUndo={handleUndo} />
         {/snippet}
         {#snippet inspector()}
           {#if selectedTarget}

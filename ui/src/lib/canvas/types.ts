@@ -4,6 +4,17 @@ import type { VeinGraphEdge, VeinGraphNodeData } from '../graph/mapBuilder';
 
 export type CanvasNodeKind = VeinGraphNodeData['kind'] | 'pattern';
 
+export interface PatternQueryRun {
+  id: string;
+  durationMs: number;
+  rowsAffected: number | null;
+  txState: string;
+  attribution: string;
+  connectionId: string;
+  paramsSummary?: string;
+  errorMessage?: string | null;
+}
+
 export interface CanvasNodeData extends Record<string, unknown> {
   kind: CanvasNodeKind;
   label: string;
@@ -15,6 +26,7 @@ export interface CanvasNodeData extends Record<string, unknown> {
   queryCount?: number;
   patternCount?: number;
   patterns?: { sqlFingerprint: string; sqlNormalized?: string; count: number; totalMs: number }[];
+  queryRuns?: PatternQueryRun[];
   findingId?: string;
   ruleId?: string;
   endpointNodeId?: string;

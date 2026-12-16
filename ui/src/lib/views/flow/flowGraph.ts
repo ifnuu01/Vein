@@ -220,7 +220,7 @@ export function matchFeOriginsToSteps(
 
 export interface FlowColumnExpandOptions {
   expandedStepKeys?: ReadonlySet<string>;
-  expandedTableIds?: ReadonlySet<string>;
+  expandedSubIds?: ReadonlySet<string>;
   requestDetails?: ReadonlyMap<string, UiRequestDetail>;
   flatRequestsById?: ReadonlyMap<string, RequestListItem>;
 }
@@ -266,15 +266,11 @@ export function computeColumnLayout(
       const summary = extractStepTraceSummary(
         step,
         expandOpts?.requestDetails ?? emptyDetails,
-        tables,
+        captureMap,
+        findings,
         expandOpts?.flatRequestsById
       );
-      const expandedH = computeExpandedStepHeight(
-        stepKey,
-        summary,
-        stepFindings.length,
-        expandOpts?.expandedTableIds
-      );
+      const expandedH = computeExpandedStepHeight(summary, expandOpts?.expandedSubIds);
       y += Math.max(stepH, expandedH, feH) + STEP_GAP_Y;
     } else {
       y += Math.max(stepH, dbH, findingH, feH) + STEP_GAP_Y;
@@ -303,7 +299,7 @@ export function buildFlowGraph(params: {
   feOrigins?: readonly FeOrigin[];
   requestTraceIds?: ReadonlyMap<string, string | null>;
   expandedStepKeys?: ReadonlySet<string>;
-  expandedTableIds?: ReadonlySet<string>;
+  expandedSubIds?: ReadonlySet<string>;
   requestDetails?: ReadonlyMap<string, UiRequestDetail>;
   flatRequestsById?: ReadonlyMap<string, RequestListItem>;
   onRemoveStep?: (order: number) => void;
@@ -311,13 +307,13 @@ export function buildFlowGraph(params: {
 }): { nodes: FlowCanvasNode[]; edges: CanvasEdge[] } {
   const feOrigins = params.feOrigins ?? [];
   const expandedStepKeys = params.expandedStepKeys ?? new Set<string>();
-  const expandedTableIds = params.expandedTableIds ?? new Set<string>();
+  const expandedSubIds = params.expandedSubIds ?? new Set<string>();
   const requestDetails = params.requestDetails ?? new Map<string, UiRequestDetail>();
   const expandOpts: FlowColumnExpandOptions | undefined =
     expandedStepKeys.size > 0
       ? {
           expandedStepKeys,
-          expandedTableIds,
+          expandedSubIds,
           requestDetails,
           flatRequestsById: params.flatRequestsById
         }
@@ -452,7 +448,13 @@ export function buildFlowGraph(params: {
     stepNodes.push({ node: stepNode, step, highlighted: isRowHighlighted });
 
     if (isStepExpanded) {
-      const summary = extractStepTraceSummary(step, requestDetails, tables, params.flatRequestsById);
+      const summary = extractStepTraceSummary(
+        step,
+        requestDetails,
+        params.captureMap,
+        params.findings,
+        params.flatRequestsById
+      );
       const sub = buildExpandedStepSubgraph({
         step,
         stepKey,
@@ -460,7 +462,7 @@ export function buildFlowGraph(params: {
         summary,
         stepFindings,
         allStepRawFindings: params.findings,
-        expandedTableIds,
+        expandedSubIds,
         selectedNodeId: params.selectedNodeId,
         dimmed,
         isPlayActive,

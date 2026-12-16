@@ -144,7 +144,7 @@ export function resolveFlowSelection(
         }
       : null;
   }
-  const m = /^step-(\d+)(?::(db|findings|table|pattern|resp|finding))?(?::.*)?$/.exec(nodeId);
+  const m = /^step-(\d+)(?::lane:\d+)?(?::(db|findings|table|pattern|resp|finding))?(?::.*)?$/.exec(nodeId);
   if (!m) return null;
   const order = Number(m[1]);
   const sub = m[2];

@@ -3,6 +3,7 @@
     AlignLeft,
     ChevronsDownUp,
     ChevronsUpDown,
+    Database,
     LayoutGrid,
     ListTree,
     LocateFixed,
@@ -21,6 +22,8 @@
     collapseClean: boolean;
     expandedDetails?: boolean;
     detailsLoading?: boolean;
+    hasExpandableSql?: boolean;
+    allSqlExpanded?: boolean;
     addTextMode: boolean;
     showFeOrigins?: boolean;
     outlineOpen?: boolean;
@@ -31,6 +34,7 @@
     onToggleWaterfall: () => void;
     onToggleCollapseClean: () => void;
     onToggleExpandDetails?: () => void;
+    onToggleExpandSql?: () => void;
     onToggleAddText: () => void;
     onToggleFeOrigins?: () => void;
     onToggleOutline?: () => void;
@@ -46,6 +50,8 @@
     collapseClean,
     expandedDetails = false,
     detailsLoading = false,
+    hasExpandableSql = false,
+    allSqlExpanded = false,
     addTextMode,
     showFeOrigins = false,
     outlineOpen = false,
@@ -56,6 +62,7 @@
     onToggleWaterfall,
     onToggleCollapseClean,
     onToggleExpandDetails,
+    onToggleExpandSql,
     onToggleAddText,
     onToggleFeOrigins,
     onToggleOutline,
@@ -134,6 +141,22 @@
       <ChevronsUpDown class="h-4 w-4 shrink-0" aria-hidden="true" />
     {/if}
     <span>{detailsLoading ? 'Loading…' : expandedDetails ? 'Collapse all' : 'Expand all'}</span>
+  </button>
+{/if}
+
+{#if hasExpandableSql && onToggleExpandSql}
+  <button
+    type="button"
+    data-testid="flow-expand-sql-btn"
+    aria-pressed={allSqlExpanded}
+    onclick={onToggleExpandSql}
+    title="Expand or collapse all SQL patterns inside database tables"
+    class="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-xl px-3 text-[12.5px] font-medium whitespace-nowrap transition-colors hover:bg-[var(--accent)]"
+    style:background-color={allSqlExpanded ? 'var(--accent)' : 'transparent'}
+    style:color={allSqlExpanded ? 'var(--foreground)' : 'var(--muted-foreground)'}
+  >
+    <Database class="h-4 w-4 shrink-0" aria-hidden="true" />
+    <span>{allSqlExpanded ? 'Collapse SQL' : 'Expand SQL'}</span>
   </button>
 {/if}
 
