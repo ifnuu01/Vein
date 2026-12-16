@@ -210,18 +210,18 @@ for (const btn of copyButtons) {
   });
 }
 
-// 5. Interactive Architecture Flow Graph (Keel-style 3-column SVG wiring)
+// 5. Interactive Architecture Flow Graph (Keel-style asymmetric 4-column SVG wiring)
 const treeStage = document.querySelector('[data-tree-stage]');
 const treeWires = document.querySelector('[data-tree-wires]');
 const TREE_EDGES = [
   ['browser', 'http-proxy'],
   ['backend', 'pg-proxy'],
-  ['agent', 'engine'],
   ['http-proxy', 'engine'],
-  ['pg-proxy', 'postgres'],
   ['pg-proxy', 'engine'],
+  ['pg-proxy', 'postgres'],
   ['engine', 'canvas'],
-  ['engine', 'mcp-ci']
+  ['engine', 'mcp'],
+  ['engine', 'ci-gate']
 ];
 
 function computeActiveSet(nodeId) {
@@ -255,7 +255,7 @@ let activeNodeSet = computeActiveSet('browser');
 
 function drawTreeWires() {
   if (!treeStage || !treeWires) return;
-  if (window.innerWidth <= 860) {
+  if (window.innerWidth <= 960) {
     treeWires.innerHTML = '';
     return;
   }
