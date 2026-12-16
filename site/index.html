@@ -409,131 +409,94 @@
         </div>
       </section>
 
-      <!-- Band 5B: CI Gates & Agent MCP Workflow -->
+      <!-- Band 5B: Editorial Split Header + 3 Baseline-Aligned Workflow Columns -->
       <section id="workflow" class="band" aria-labelledby="workflow-heading">
-        <div class="rail workflow-split">
-          <div class="workflow-copy">
-            <div>
-              <h2 id="workflow-heading" class="section-title">Block regressions before merge</h2>
-              <p class="section-sub" style="margin-top: 0.75rem">
-                Enforce runtime budgets in CI, share standalone diff reports, or let Claude Code, Cursor, and Antigravity verify every fix over MCP.
-              </p>
-            </div>
-
-            <div
-              class="wf-tabs"
-              role="tablist"
-              aria-label="Workflow integrations"
-              aria-orientation="vertical"
-              data-tablist="cli-workflows"
-            >
-              <button
-                id="cli-tab-check"
-                type="button"
-                role="tab"
-                aria-selected="true"
-                tabindex="0"
-                aria-controls="cli-panel-check"
-                class="wf-tab"
-              >
-                <span class="wf-tab-title">CI Gate</span>
-                <span class="wf-tab-desc">Fail builds on new bugs or p95 latency regressions</span>
-              </button>
-              <button
-                id="cli-tab-report"
-                type="button"
-                role="tab"
-                aria-selected="false"
-                tabindex="-1"
-                aria-controls="cli-panel-report"
-                class="wf-tab"
-              >
-                <span class="wf-tab-title">Report &amp; OTLP</span>
-                <span class="wf-tab-desc">Share standalone HTML diffs or OpenTelemetry spans</span>
-              </button>
-              <button
-                id="cli-tab-mcp"
-                type="button"
-                role="tab"
-                aria-selected="false"
-                tabindex="-1"
-                aria-controls="cli-panel-mcp"
-                class="wf-tab"
-              >
-                <span class="wf-tab-title">MCP Bridge</span>
-                <span class="wf-tab-desc">Let coding agents capture, diff, and prove fixes</span>
-              </button>
-            </div>
+        <div class="rail">
+          <div class="wf-header">
+            <h2 id="workflow-heading" class="section-title">Block regressions before merge</h2>
+            <p class="section-sub">
+              Enforce runtime budgets in CI, attach standalone diffs to pull requests, or let your coding agent verify every fix over MCP.
+            </p>
           </div>
 
-          <div class="workflow-stage">
-            <div id="cli-panel-check" role="tabpanel" aria-labelledby="cli-tab-check" class="frame-box wf-frame">
-              <span class="tick tick-tl" aria-hidden="true"></span>
-              <span class="tick tick-tr" aria-hidden="true"></span>
-              <span class="tick tick-bl" aria-hidden="true"></span>
-              <span class="tick tick-br" aria-hidden="true"></span>
-              <div class="wf-head">
-                <span>CLI Gate (kopikita-before vs kopikita-after)</span>
-                <button
-                  type="button"
-                  class="copy-btn"
-                  data-copy-text="vein check --capture after --baseline before --fail-on high"
-                  data-copy-label="Copy"
-                  aria-label="Copy vein check command"
-                >
-                  Copy
-                </button>
+          <div class="wf-grid">
+            <article class="wf-col">
+              <div class="wf-col-copy">
+                <h3 class="wf-col-title">CI Gate</h3>
+                <p class="wf-col-desc">
+                  Fail pull requests automatically when new runtime findings or latency regressions slip in.
+                </p>
               </div>
-              <pre class="wf-cmd"><code><span class="cmd-prompt">$</span>vein check --capture after --baseline before --fail-on high</code></pre>
-              <pre class="wf-output"><code><span class="wf-ok">PASS</span>  0 new findings (17 resolved vs baseline)
-<span class="wf-muted">p95 DB latency: 138 ms -> 40 ms (-71%)
-exit code 0</span></code></pre>
-            </div>
+              <div class="wf-snippet">
+                <div class="wf-snippet-top">
+                  <code class="wf-snippet-cmd"><span class="cmd-prompt">$</span>vein check --capture after --baseline before --fail-on high</code>
+                  <button
+                    type="button"
+                    class="copy-btn"
+                    data-copy-text="vein check --capture after --baseline before --fail-on high"
+                    data-copy-label="Copy"
+                    aria-label="Copy vein check command"
+                  >
+                    Copy
+                  </button>
+                </div>
+                <div class="wf-snippet-foot">
+                  <span class="wf-ok">PASS</span> · 0 new findings · exit 0
+                </div>
+              </div>
+            </article>
 
-            <div id="cli-panel-report" role="tabpanel" aria-labelledby="cli-tab-report" class="frame-box wf-frame" hidden>
-              <span class="tick tick-tl" aria-hidden="true"></span>
-              <span class="tick tick-tr" aria-hidden="true"></span>
-              <span class="tick tick-bl" aria-hidden="true"></span>
-              <span class="tick tick-br" aria-hidden="true"></span>
-              <div class="wf-head">
-                <span>Diff Report &amp; OTLP Export</span>
-                <button
-                  type="button"
-                  class="copy-btn"
-                  data-copy-text="vein report before --vs after --format html --output diff.html"
-                  data-copy-label="Copy"
-                  aria-label="Copy vein report command"
-                >
-                  Copy
-                </button>
+            <article class="wf-col">
+              <div class="wf-col-copy">
+                <h3 class="wf-col-title">Diff Reports</h3>
+                <p class="wf-col-desc">
+                  Generate self-contained HTML comparisons and OpenTelemetry traces ready for any PR review.
+                </p>
               </div>
-              <pre class="wf-cmd"><code><span class="cmd-prompt">$</span>vein report before --vs after --format html --output diff.html
-<span class="cmd-prompt">$</span>vein export-otlp after --output trace.json</code></pre>
-              <pre class="wf-output"><code><span class="wf-ok">Wrote</span> diff.html (19 routes compared, single-file report)
-<span class="wf-muted">Wrote trace.json (OTLP resourceSpans)</span></code></pre>
-            </div>
+              <div class="wf-snippet">
+                <div class="wf-snippet-top">
+                  <code class="wf-snippet-cmd"><span class="cmd-prompt">$</span>vein report before --vs after --format html</code>
+                  <button
+                    type="button"
+                    class="copy-btn"
+                    data-copy-text="vein report before --vs after --format html"
+                    data-copy-label="Copy"
+                    aria-label="Copy vein report command"
+                  >
+                    Copy
+                  </button>
+                </div>
+                <div class="wf-snippet-foot">
+                  19 routes compared · single-file HTML
+                </div>
+              </div>
+            </article>
 
-            <div id="cli-panel-mcp" role="tabpanel" aria-labelledby="cli-tab-mcp" class="frame-box wf-frame" hidden>
-              <span class="tick tick-tl" aria-hidden="true"></span>
-              <span class="tick tick-tr" aria-hidden="true"></span>
-              <span class="tick tick-bl" aria-hidden="true"></span>
-              <span class="tick tick-br" aria-hidden="true"></span>
-              <div class="wf-head">
-                <span>MCP Client Setup (Claude Code, Cursor, Antigravity)</span>
-                <button
-                  type="button"
-                  class="copy-btn"
-                  data-copy-text="vein mcp --print-config"
-                  data-copy-label="Copy"
-                  aria-label="Copy vein mcp command"
-                >
-                  Copy
-                </button>
+            <article class="wf-col">
+              <div class="wf-col-copy">
+                <h3 class="wf-col-title">MCP for Agents</h3>
+                <p class="wf-col-desc">
+                  Give coding agents live captures and empirical before/after verification with one config command.
+                </p>
               </div>
-              <pre class="wf-cmd"><code><span class="cmd-prompt">$</span>vein mcp --print-config</code></pre>
-              <pre class="wf-output"><code><span class="wf-muted">{ "mcpServers": { "vein": { "command": "vein", "args": ["mcp"] } } }</span>
-<span class="wf-ok">Ready</span> 8 MCP tools: captures, findings, traces, diff, verify_fix</code></pre>
-            </div>
+              <div class="wf-snippet">
+                <div class="wf-snippet-top">
+                  <code class="wf-snippet-cmd"><span class="cmd-prompt">$</span>vein mcp --print-config</code>
+                  <button
+                    type="button"
+                    class="copy-btn"
+                    data-copy-text="vein mcp --print-config"
+                    data-copy-label="Copy"
+                    aria-label="Copy vein mcp command"
+                  >
+                    Copy
+                  </button>
+                </div>
+                <div class="wf-snippet-foot">
+                  8 tools · Claude Code, Cursor, Antigravity
+                </div>
+              </div>
+            </article>
           </div>
         </div>
       </section>
