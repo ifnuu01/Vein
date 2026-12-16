@@ -1,7 +1,50 @@
-// Vein landing page interactive controller (no external runtime deps)
+// Vein landing page interactive controller (local Lenis smooth scroll only)
+
+import Lenis from './vendor/lenis.mjs';
 
 const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const liveRegion = document.getElementById('sr-status');
+
+// 0. Lenis Smooth Scroll (disabled automatically for reduced motion)
+let lenis = null;
+let lenisRafId = null;
+
+function startLenis() {
+  if (lenis || prefersReducedMotion.matches) return;
+  lenis = new Lenis({
+    duration: 1.1,
+    easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
+    smoothWheel: true,
+    anchors: {
+      offset: -68
+    }
+  });
+  window.__veinLenis = lenis;
+  function raf(time) {
+    if (!lenis) return;
+    lenis.raf(time);
+    lenisRafId = requestAnimationFrame(raf);
+  }
+  lenisRafId = requestAnimationFrame(raf);
+}
+
+function stopLenis() {
+  if (lenisRafId !== null) {
+    cancelAnimationFrame(lenisRafId);
+    lenisRafId = null;
+  }
+  if (lenis) {
+    lenis.destroy();
+    lenis = null;
+    delete window.__veinLenis;
+  }
+}
+
+startLenis();
+prefersReducedMotion.addEventListener('change', (ev) => {
+  if (ev.matches) stopLenis();
+  else startLenis();
+});
 
 function announce(message) {
   if (!liveRegion) return;
