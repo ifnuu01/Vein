@@ -39,7 +39,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap"
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="./assets/styles.css" />
@@ -67,7 +67,7 @@
             <circle cx="23" cy="6.5" r="1.8" fill="#EA4B3E" />
             <circle cx="27" cy="10.5" r="1.8" fill="#EA4B3E" />
           </svg>
-          <span>Vein</span>
+          <span class="brand-name">Vein</span>
         </a>
 
         <nav class="header-actions" aria-label="Primary navigation">
@@ -360,7 +360,156 @@
         </div>
       </section>
 
-      <!-- Band 5A: 47 Automated Checks Architectural 2x3 Matrix -->
+      <!-- Band 4: Interactive 3-Column Architecture Flow Graph -->
+      <section id="architecture" class="band" aria-labelledby="architecture-heading">
+        <div class="rail architecture-section">
+          <div class="architecture-header">
+            <h2 id="architecture-heading" class="section-title">How Vein sits in your local stack</h2>
+            <p class="section-sub">
+              Traffic passes through Vein's local HTTP and PostgreSQL wire proxies with zero code changes,
+              feeding the live canvas, CI gates, and your AI agent.
+            </p>
+          </div>
+
+          <div class="tree-stage" data-tree-stage>
+            <svg class="tree-wires" data-tree-wires aria-hidden="true"></svg>
+
+            <!-- Column 1: Your Local App -->
+            <div class="tree-col">
+              <span class="tree-col-head">Your Local App</span>
+              <button
+                type="button"
+                class="tree-item is-active"
+                data-tree-node="browser"
+                aria-pressed="true"
+              >
+                <span class="tree-meta">
+                  <span class="tree-title">Browser &amp; Frontend</span>
+                  <span class="tree-sub">Real clicks, forms &amp; fetch calls</span>
+                </span>
+              </button>
+
+              <button
+                type="button"
+                class="tree-item"
+                data-tree-node="backend"
+                aria-pressed="false"
+              >
+                <span class="tree-meta">
+                  <span class="tree-title">Backend Service</span>
+                  <span class="tree-sub">Any language, framework, or ORM</span>
+                </span>
+              </button>
+
+              <button
+                type="button"
+                class="tree-item"
+                data-tree-node="agent"
+                aria-pressed="false"
+              >
+                <span class="tree-meta">
+                  <span class="tree-title">AI Coding Agent</span>
+                  <span class="tree-sub">Claude Code, Cursor, Antigravity</span>
+                </span>
+              </button>
+            </div>
+
+            <!-- Column 2: Vein Local Runtime -->
+            <div class="tree-col">
+              <span class="tree-col-head">Vein Local Runtime</span>
+              <button
+                type="button"
+                class="tree-item is-active"
+                data-tree-node="http-proxy"
+                aria-pressed="true"
+              >
+                <span class="tree-meta">
+                  <span class="tree-title">HTTP Reverse Proxy</span>
+                  <span class="tree-sub">Captures routes, timing &amp; payloads</span>
+                </span>
+              </button>
+
+              <button
+                type="button"
+                class="tree-item"
+                data-tree-node="pg-proxy"
+                aria-pressed="false"
+              >
+                <span class="tree-meta">
+                  <span class="tree-title">PostgreSQL Wire Proxy</span>
+                  <span class="tree-sub">Inspects SQL, tx state &amp; row counts</span>
+                </span>
+              </button>
+
+              <button
+                type="button"
+                class="tree-item is-active"
+                data-tree-node="engine"
+                aria-pressed="true"
+              >
+                <span class="tree-icon" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 32 32" fill="none">
+                    <path d="M6.5 6.5L15 24.5" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" />
+                    <path d="M15 24.5L23 6.5" stroke="#EA4B3E" stroke-width="2.5" stroke-linecap="round" />
+                    <path d="M17.5 18.8C19.5 15.6 22.8 13.8 27 10.5" stroke="#EA4B3E" stroke-width="2.1" stroke-linecap="round" />
+                    <circle cx="15" cy="24.5" r="2.1" fill="#EA4B3E" />
+                    <circle cx="23" cy="6.5" r="1.8" fill="#EA4B3E" />
+                    <circle cx="27" cy="10.5" r="1.8" fill="#EA4B3E" />
+                  </svg>
+                </span>
+                <span class="tree-meta">
+                  <span class="tree-title">Vein Engine &amp; Store</span>
+                  <span class="tree-sub">Redaction, 47 rules &amp; local SQLite</span>
+                </span>
+              </button>
+            </div>
+
+            <!-- Column 3: Database & Outputs -->
+            <div class="tree-col">
+              <span class="tree-col-head">Database &amp; Outputs</span>
+              <button
+                type="button"
+                class="tree-item"
+                data-tree-node="postgres"
+                aria-pressed="false"
+              >
+                <span class="tree-meta">
+                  <span class="tree-title">PostgreSQL Database</span>
+                  <span class="tree-sub">Local or remote Postgres target</span>
+                </span>
+              </button>
+
+              <button
+                type="button"
+                class="tree-item is-active"
+                data-tree-node="canvas"
+                aria-pressed="true"
+              >
+                <span class="tree-meta">
+                  <span class="tree-title">Live Flow Canvas</span>
+                  <span class="tree-sub">Single trace, App Map &amp; Capture Diff</span>
+                </span>
+              </button>
+
+              <button
+                type="button"
+                class="tree-item is-active"
+                data-tree-node="mcp-ci"
+                aria-pressed="true"
+              >
+                <span class="tree-meta">
+                  <span class="tree-title">MCP Bridge &amp; CI Gate</span>
+                  <span class="tree-sub">8 MCP tools, vein check &amp; HTML diff</span>
+                </span>
+              </button>
+            </div>
+          </div>
+
+          <p class="tree-hint">Hover or select any node to trace its data path.</p>
+        </div>
+      </section>
+
+      <!-- Band 5: 47 Automated Checks Architectural 2x3 Matrix -->
       <section id="rules" class="band" aria-labelledby="rules-heading">
         <div class="rail checks-split">
           <div class="checks-intro">
@@ -552,7 +701,7 @@ vein status</code></pre>
               <circle cx="23" cy="6.5" r="1.8" fill="#EA4B3E" />
               <circle cx="27" cy="10.5" r="1.8" fill="#EA4B3E" />
             </svg>
-            <span>Vein</span>
+            <span class="brand-name">Vein</span>
           </div>
           <p class="footer-fine">MIT License. Runtime visibility for local backends.</p>
         </div>

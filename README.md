@@ -1,50 +1,106 @@
-# Vein
+<p align="center">
+  <img src="site/assets/favicon.svg" alt="Vein Logo" width="64" height="64" />
+</p>
 
-**Catch AI-introduced runtime bugs before they hit production.**
+<h1 align="center">Vein</h1>
 
-Vein is a lightweight, **cross-platform** local wire proxy, runtime rule engine, and MCP audit bridge shipped as a **single Rust binary (`vein`) with an embedded Web UI** that runs natively on **Windows, macOS, and Linux** (including WSL2).
+<p align="center">
+  <b>See what your backend really does before you ship.</b><br>
+  Local HTTP &amp; PostgreSQL wire proxy · Live flow canvas · 47 runtime checks · 8-tool MCP bridge.
+</p>
 
----
+<p align="center">
+  <a href="https://ifnuu01.github.io/Vein/"><img alt="Website" src="https://img.shields.io/badge/Website-ifnuu01.github.io%2FVein-white?style=for-the-badge&color=1a1e27&labelColor=0f1115"></a>
+  <img alt="Cross Platform" src="https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-1a1e27?style=for-the-badge&labelColor=0f1115">
+  <img alt="Runtime Checks" src="https://img.shields.io/badge/Checks-47%20Rules%20%2F%205%20Packs-1a1e27?style=for-the-badge&labelColor=0f1115">
+  <a href="./LICENSE"><img alt="License MIT" src="https://img.shields.io/badge/License-MIT-1a1e27?style=for-the-badge&labelColor=0f1115"></a>
+</p>
 
-## Why Vein?
+<br>
 
-AI coding agents can generate dozens of files in minutes, making applications look functional while hiding serious runtime bugs underneath: mass writes without `WHERE`, committed side-effects before 5xx responses, swallowed database errors, sensitive/client-facing field leaks, missing tenant filters, N+1 SQL storms, and duplicate fetches.
+<p align="center">
+  <a href="https://ifnuu01.github.io/Vein/">
+    <img src="site/assets/og-image.png" alt="Vein - Live runtime flow inspector for local HTTP and PostgreSQL apps" width="100%">
+  </a>
+</p>
 
-Vein sits on your local HTTP and PostgreSQL wire (point `DATABASE_URL` and your app URL at Vein; optional `sqlcommenter` for exact route attribution) to capture runtime evidence across any language or framework and expose it to both developers and AI agents via MCP.
+## Features
 
-## Core Capabilities (v0.1)
+- **Zero-Code Wire Proxies**: Sits on local `127.0.0.1` HTTP and PostgreSQL wire traffic (TLS/SNI, extended protocol, transaction state, row counts, `COPY`, `CancelRequest`, optional `sqlcommenter`) across any language, framework, or ORM.
+- **Live Flow Canvas (`vein ui`)**: Trace requests end-to-end across **Single Trace**, **App Map**, **Feature Flow**, and side-by-side **Capture Diff** views with inline `EXPLAIN` plans and Markdown/Mermaid/HTML export.
+- **47 Automated Runtime Checks across 5 Packs**: Continuously audits live traffic across **Security** (`15`), **Integrity** (`15`), **Database / PG & ORM** (`11`), **Hygiene** (`3`), and **AI Agentic** (`3`) rules scored as Critical, High, or Performance.
+- **Redaction on Write**: Masks sensitive headers, query parameters, JWT/API tokens, JSON payload attributes, and SQL bind parameters automatically before persisting into `.vein/vein.db` (SQLite WAL).
+- **CI Budgets & Standalone Reports**: Enforce per-route SQL count and latency thresholds in CI with `vein check --baseline before --capture after --fail-on high`, or generate self-contained HTML diffs and OTLP/JSON exports with `vein report`.
+- **8-Tool MCP Bridge (`vein mcp`)**: Exposes `get_status`, `start_capture`, `stop_capture`, `get_findings`, `get_request`, `compare_captures`, `list_captures`, and `verify_fix` to Claude Code, Cursor, and Antigravity.
 
-- **HTTP & PostgreSQL Wire Proxies:** Local `127.0.0.1` HTTP reverse proxy and PostgreSQL wire proxy (TLS + SNI, extended protocol, transaction state tracking, row counts, `COPY`, `CancelRequest`, optional `sqlcommenter`).
-- **Redaction on Write:** Sensitive headers, JSON fields, secret value patterns (JWT, Stripe, AWS, Slack, GitHub), query-string tokens, and SQL bind parameters are redacted before hitting SQLite, while preserving keys and `RedactionReport` hit locations.
-- **Per-Workspace Daemon & Capture Diff:** One daemon per workspace (`.vein/vein.db` in WAL mode with incremental vacuuming and rolling-buffer retention), plus `start_capture` -> edit/test -> `stop_capture` -> `compare_captures` via `vein mcp` (7 tools).
-- **Runtime Rule Engine (`Critical` / `High` / `Performance`):** Structured findings with runtime evidence, root-cause explanation, and fix direction, configured via `vein.yml`.
-- **Embedded Web UI & Export:** Request list, waterfall, findings, capture diff, and Markdown/Mermaid export.
+## How It Works
 
-### What Vein v0.1 Cannot Detect
+Your local app and browser route HTTP requests and database connections through Vein's local proxy listeners, feeding correlated traces and findings into both the interactive flow canvas and your AI coding agent:
 
-- Business-logic correctness (planned for v0.2 response assertions).
-- Full authorization correctness (only heuristic checks such as `unauthenticated-mutation` and `tenant-filter-missing`).
+```text
+Browser & Frontend ──▶ HTTP Reverse Proxy ──┐
+Backend Service    ──▶ PG Wire Proxy      ──┼──▶ Vein Engine & SQLite Store ──▶ Live Flow Canvas / MCP / CI Gate
+AI Coding Agent    ◀────────────────────────┘
+                         (8 MCP tools)
+```
 
-## Architecture
+### Workspace Architecture
 
 ```text
 Vein/
 ├── crates/
-│   ├── vein-core/    # Event model, EventSink, redaction + RedactionReport, route/SQL normalization, correlator, rules, compare, VeinConfig
-│   ├── vein-store/   # SQLite (WAL + incremental auto_vacuum), schema migrations, rolling-buffer pruning, captures, findings upsert
-│   ├── vein-http/    # HTTP reverse proxy + streaming JSON metadata scanner
+│   ├── vein-core/    # Event model, redaction, normalization, correlator, 47 rules, diff, vein.yml config
+│   ├── vein-store/   # SQLite (WAL + incremental auto_vacuum), capture windows, findings storage
+│   ├── vein-http/    # Local HTTP reverse proxy and streaming payload scanner
 │   ├── vein-pg/      # PostgreSQL wire codec, session state machine, TLS + SNI listener
-│   ├── vein-mcp/     # MCP Streamable HTTP server + stdio bridge
-│   └── vein-cli/     # Single binary `vein`: workspace discovery, daemon lifecycle, settlement loop, UI server, CLI commands
-└── ui/               # Embedded Web UI (request list, waterfall, findings, capture diff)
+│   ├── vein-mcp/     # MCP Streamable HTTP server + stdio bridge (8 tools)
+│   └── vein-cli/     # Single binary `vein`: daemon, proxy runner, UI server, check/report CLI
+├── ui/               # Embedded Svelte 5 Flow Canvas & inspection UI
+└── site/             # Landing page deployed to GitHub Pages (https://ifnuu01.github.io/Vein/)
 ```
 
-## Roadmap
+## Quick Start
 
-- **v0.1:** HTTP reverse proxy, PostgreSQL wire proxy (TLS/SNI, extended protocol, tx status, row counts, `COPY`, cancel), optional `sqlcommenter`, rule engine (`Critical`, `High`, `Performance`), `vein.yml` contract, redaction on write, per-workspace daemon + `vein mcp` (7 tools), capture windows + `compare_captures`, embedded UI, and Markdown/Mermaid export.
-- **v0.2:** `vein.yml` budgets + `vein check -- <cmd>`, Neon wsproxy mode, egress proxy (`HTTP_PROXY` + SMTP sink), lost-update detection, response assertions, on-demand `explain_query`, OTLP receiver, and cross-platform releases.
-- **v0.3:** MySQL and Redis proxies, Keel integration, and optional screenshots.
+Install the `vein` binary via Cargo and wire it to your local app and AI agent:
+
+```bash
+# 1. Install vein-cli
+cargo install --git https://github.com/ifnuu01/Vein vein-cli
+
+# 2. Start proxies + embedded UI against your local backend & Postgres target
+vein start --upstream http://127.0.0.1:3000 --pg-upstream 127.0.0.1:5432
+
+# 3. Print MCP client config for Claude Code / Cursor / Antigravity
+vein mcp --print-config
+
+# 4. Enforce runtime budgets & compare before/after captures in CI
+vein check --baseline before --capture after --fail-on high
+```
+
+<details>
+<summary><b>Building From Source</b></summary>
+<br>
+
+Requires Rust (2024 edition) and Node.js 20+ (to bundle the embedded `ui/` assets before compiling `vein-cli`).
+
+```bash
+# Clone repository
+git clone https://github.com/ifnuu01/Vein.git
+cd Vein
+
+# Build embedded Web UI bundle
+cd ui
+npm install
+npm run build
+cd ..
+
+# Run workspace tests & compile vein binary
+cargo test --workspace
+cargo build --release -p vein-cli
+```
+
+</details>
 
 ## License
 
-MIT — see [LICENSE](./LICENSE).
+MIT - see [LICENSE](./LICENSE).
