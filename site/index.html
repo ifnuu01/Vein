@@ -351,46 +351,82 @@
         </div>
       </section>
 
-      <!-- Band 5: Concise 5-Pack Rule Overview + Tabbed CLI/MCP Panel -->
+      <!-- Band 5A: 47 Automated Checks Architectural 2x3 Matrix -->
       <section id="rules" class="band" aria-labelledby="rules-heading">
-        <div class="rail engine-grid">
-          <div class="engine-col">
-            <h2 id="rules-heading" class="section-title">47 automated checks, zero guesswork</h2>
-            <p class="section-sub" style="margin-top: 0.65rem">
-              Vein audits live traffic continuously across five categories, flagging issues that static linters miss.
-            </p>
+        <div class="rail checks-split">
+          <div class="checks-intro">
+            <div>
+              <h2 id="rules-heading" class="section-title">47 automated checks, zero guesswork</h2>
+              <p class="section-sub" style="margin-top: 0.75rem">
+                Vein audits live traffic continuously across five categories, flagging runtime bugs that static linters miss.
+              </p>
+            </div>
 
-            <ul class="pack-summary-list" aria-label="Rule audit packs overview">
-              <li class="pack-summary-row">
-                <span class="pack-summary-name">Security <span class="pack-summary-count">15</span></span>
-                <span class="pack-summary-desc">Leaked fields, exposed credentials, unsafe inputs, missing access scopes</span>
-              </li>
-              <li class="pack-summary-row">
-                <span class="pack-summary-name">Integrity <span class="pack-summary-count">15</span></span>
-                <span class="pack-summary-desc">Unscoped mass writes, silent DB failures, broken transactions, lock risks</span>
-              </li>
-              <li class="pack-summary-row">
-                <span class="pack-summary-name">Database <span class="pack-summary-count">11</span></span>
-                <span class="pack-summary-desc">Runaway query loops, slow scans, unbounded fetches, chatty endpoints</span>
-              </li>
-              <li class="pack-summary-row">
-                <span class="pack-summary-name">Hygiene <span class="pack-summary-count">3</span></span>
-                <span class="pack-summary-desc">Bloated responses, wasted empty transactions, oversized payloads</span>
-              </li>
-              <li class="pack-summary-row">
-                <span class="pack-summary-name">AI Agentic <span class="pack-summary-count">3</span></span>
-                <span class="pack-summary-desc">Unscoped agent writes, context data leaks, unsafe generated queries</span>
-              </li>
-            </ul>
+            <div class="sev-legend" aria-label="Severity classes">
+              <span class="sev-legend-item"><span class="sev-dot sev-dot-critical" aria-hidden="true"></span>Critical</span>
+              <span class="sev-legend-item"><span class="sev-dot sev-dot-high" aria-hidden="true"></span>High</span>
+              <span class="sev-legend-item"><span class="sev-dot sev-dot-perf" aria-hidden="true"></span>Performance</span>
+            </div>
           </div>
 
-          <div class="engine-col">
-            <h3 class="section-title" style="font-size: 1.7rem">Block regressions before merge</h3>
-            <p class="section-sub" style="margin-top: 0.65rem">
-              Enforce runtime budgets in CI, share standalone diff reports, or wire Vein directly into your coding agent.
-            </p>
+          <div class="checks-matrix" aria-label="Rule audit packs matrix">
+            <article class="check-cell">
+              <span class="check-count">15</span>
+              <h3 class="check-title">Security</h3>
+              <p class="check-desc">Leaked fields, exposed credentials, unsafe inputs, missing access scopes.</p>
+            </article>
 
-            <div class="cli-tabs" role="tablist" aria-label="CLI workflow recipes" data-tablist="cli-workflows">
+            <article class="check-cell">
+              <span class="check-count">15</span>
+              <h3 class="check-title">Integrity</h3>
+              <p class="check-desc">Unscoped mass writes, silent DB failures, broken transactions, lock risks.</p>
+            </article>
+
+            <article class="check-cell">
+              <span class="check-count">11</span>
+              <h3 class="check-title">Database</h3>
+              <p class="check-desc">Runaway query loops, slow scans, unbounded fetches, chatty endpoints.</p>
+            </article>
+
+            <article class="check-cell">
+              <span class="check-count">3</span>
+              <h3 class="check-title">Hygiene</h3>
+              <p class="check-desc">Bloated responses, wasted empty transactions, oversized request bodies.</p>
+            </article>
+
+            <article class="check-cell">
+              <span class="check-count">3</span>
+              <h3 class="check-title">AI Agentic</h3>
+              <p class="check-desc">Unscoped agent writes, context data leaks, unsafe generated queries.</p>
+            </article>
+
+            <article class="check-cell check-cell-config">
+              <span class="check-badge-mono">vein.yml</span>
+              <h3 class="check-title">Configurable</h3>
+              <p class="check-desc">Tune severity gates, disable noisy checks, or enforce latency budgets per route.</p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- Band 5B: CI Gates & Agent MCP Workflow -->
+      <section id="workflow" class="band" aria-labelledby="workflow-heading">
+        <div class="rail workflow-split">
+          <div class="workflow-copy">
+            <div>
+              <h2 id="workflow-heading" class="section-title">Block regressions before merge</h2>
+              <p class="section-sub" style="margin-top: 0.75rem">
+                Enforce runtime budgets in CI, share standalone diff reports, or let Claude Code, Cursor, and Antigravity verify every fix over MCP.
+              </p>
+            </div>
+
+            <div
+              class="wf-tabs"
+              role="tablist"
+              aria-label="Workflow integrations"
+              aria-orientation="vertical"
+              data-tablist="cli-workflows"
+            >
               <button
                 id="cli-tab-check"
                 type="button"
@@ -398,9 +434,10 @@
                 aria-selected="true"
                 tabindex="0"
                 aria-controls="cli-panel-check"
-                class="pack-btn"
+                class="wf-tab"
               >
-                CI Gate
+                <span class="wf-tab-title">CI Gate</span>
+                <span class="wf-tab-desc">Fail builds on new bugs or p95 latency regressions</span>
               </button>
               <button
                 id="cli-tab-report"
@@ -409,9 +446,10 @@
                 aria-selected="false"
                 tabindex="-1"
                 aria-controls="cli-panel-report"
-                class="pack-btn"
+                class="wf-tab"
               >
-                Report &amp; OTLP
+                <span class="wf-tab-title">Report &amp; OTLP</span>
+                <span class="wf-tab-desc">Share standalone HTML diffs or OpenTelemetry spans</span>
               </button>
               <button
                 id="cli-tab-mcp"
@@ -420,15 +458,22 @@
                 aria-selected="false"
                 tabindex="-1"
                 aria-controls="cli-panel-mcp"
-                class="pack-btn"
+                class="wf-tab"
               >
-                MCP Bridge
+                <span class="wf-tab-title">MCP Bridge</span>
+                <span class="wf-tab-desc">Let coding agents capture, diff, and prove fixes</span>
               </button>
             </div>
+          </div>
 
-            <div id="cli-panel-check" role="tabpanel" aria-labelledby="cli-tab-check" class="cli-block">
-              <div class="cli-head">
-                <span>Fail CI if new bugs or latency regressions appear</span>
+          <div class="workflow-stage">
+            <div id="cli-panel-check" role="tabpanel" aria-labelledby="cli-tab-check" class="frame-box wf-frame">
+              <span class="tick tick-tl" aria-hidden="true"></span>
+              <span class="tick tick-tr" aria-hidden="true"></span>
+              <span class="tick tick-bl" aria-hidden="true"></span>
+              <span class="tick tick-br" aria-hidden="true"></span>
+              <div class="wf-head">
+                <span>CLI Gate (kopikita-before vs kopikita-after)</span>
                 <button
                   type="button"
                   class="copy-btn"
@@ -439,12 +484,19 @@
                   Copy
                 </button>
               </div>
-              <pre class="cli-pre"><code>vein check --capture after --baseline before --fail-on high</code></pre>
+              <pre class="wf-cmd"><code><span class="cmd-prompt">$</span>vein check --capture after --baseline before --fail-on high</code></pre>
+              <pre class="wf-output"><code><span class="wf-ok">PASS</span>  0 new findings (17 resolved vs baseline)
+<span class="wf-muted">p95 DB latency: 138 ms -> 40 ms (-71%)
+exit code 0</span></code></pre>
             </div>
 
-            <div id="cli-panel-report" role="tabpanel" aria-labelledby="cli-tab-report" class="cli-block" hidden>
-              <div class="cli-head">
-                <span>Export a shareable diff report or trace file</span>
+            <div id="cli-panel-report" role="tabpanel" aria-labelledby="cli-tab-report" class="frame-box wf-frame" hidden>
+              <span class="tick tick-tl" aria-hidden="true"></span>
+              <span class="tick tick-tr" aria-hidden="true"></span>
+              <span class="tick tick-bl" aria-hidden="true"></span>
+              <span class="tick tick-br" aria-hidden="true"></span>
+              <div class="wf-head">
+                <span>Diff Report &amp; OTLP Export</span>
                 <button
                   type="button"
                   class="copy-btn"
@@ -455,13 +507,19 @@
                   Copy
                 </button>
               </div>
-              <pre class="cli-pre"><code>vein report before --vs after --format html --output diff.html
-vein export-otlp after --output trace.json</code></pre>
+              <pre class="wf-cmd"><code><span class="cmd-prompt">$</span>vein report before --vs after --format html --output diff.html
+<span class="cmd-prompt">$</span>vein export-otlp after --output trace.json</code></pre>
+              <pre class="wf-output"><code><span class="wf-ok">Wrote</span> diff.html (19 routes compared, single-file report)
+<span class="wf-muted">Wrote trace.json (OTLP resourceSpans)</span></code></pre>
             </div>
 
-            <div id="cli-panel-mcp" role="tabpanel" aria-labelledby="cli-tab-mcp" class="cli-block" hidden>
-              <div class="cli-head">
-                <span>Print setup config for your coding agent</span>
+            <div id="cli-panel-mcp" role="tabpanel" aria-labelledby="cli-tab-mcp" class="frame-box wf-frame" hidden>
+              <span class="tick tick-tl" aria-hidden="true"></span>
+              <span class="tick tick-tr" aria-hidden="true"></span>
+              <span class="tick tick-bl" aria-hidden="true"></span>
+              <span class="tick tick-br" aria-hidden="true"></span>
+              <div class="wf-head">
+                <span>MCP Client Setup (Claude Code, Cursor, Antigravity)</span>
                 <button
                   type="button"
                   class="copy-btn"
@@ -472,12 +530,10 @@ vein export-otlp after --output trace.json</code></pre>
                   Copy
                 </button>
               </div>
-              <pre class="cli-pre"><code>vein mcp --print-config</code></pre>
+              <pre class="wf-cmd"><code><span class="cmd-prompt">$</span>vein mcp --print-config</code></pre>
+              <pre class="wf-output"><code><span class="wf-muted">{ "mcpServers": { "vein": { "command": "vein", "args": ["mcp"] } } }</span>
+<span class="wf-ok">Ready</span> 8 MCP tools: captures, findings, traces, diff, verify_fix</code></pre>
             </div>
-
-            <p class="mcp-note">
-              Works with Claude Code, Cursor, and Antigravity via <code class="code-font">vein mcp</code> so agents can record, diff, and prove fixes on their own.
-            </p>
           </div>
         </div>
       </section>

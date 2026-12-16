@@ -584,65 +584,225 @@ a[href] {
   border: 1px solid var(--border);
 }
 
-/* Section 5: Concise 5-Pack Summary + Tabbed CLI/MCP Panel */
-.engine-grid {
+/* Band 5A: 47 Automated Checks Matrix */
+.checks-split {
   display: grid;
-  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  grid-template-columns: minmax(0, 0.72fr) minmax(0, 1.28fr);
+  align-items: stretch;
 }
 
-.engine-col {
+.checks-intro {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 1.5rem;
   padding: 3rem 1.5rem;
 }
 
-.engine-col + .engine-col {
-  border-left: 1px solid var(--border);
-  background-color: var(--surface);
-}
-
-.pack-summary-list {
-  list-style: none;
-  margin: 1.5rem 0 0;
-  padding: 0;
+.sev-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem 1.15rem;
+  padding-top: 1.25rem;
   border-top: 1px solid var(--border);
-}
-
-.pack-summary-row {
-  display: grid;
-  grid-template-columns: 124px minmax(0, 1fr);
-  gap: 0.5rem 1rem;
-  align-items: baseline;
-  padding: 0.85rem 0;
-  border-bottom: 1px solid var(--border);
-}
-
-.pack-summary-name {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 0.45rem;
-  font-size: 0.9375rem;
-  font-weight: 600;
-  color: var(--ink);
-}
-
-.pack-summary-count {
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
-  font-weight: 500;
-  color: var(--accent-ink);
-}
-
-.pack-summary-desc {
-  font-size: 0.875rem;
-  line-height: 1.5;
+  font-size: 0.8125rem;
   color: var(--ink-muted);
 }
 
-/* Right col: Tabbed CLI viewer + concise MCP line */
-.cli-tabs {
+.sev-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.sev-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.sev-dot-critical {
+  background-color: #ef4444;
+}
+
+.sev-dot-high {
+  background-color: #f59e0b;
+}
+
+.sev-dot-perf {
+  background-color: #8a93a5;
+}
+
+.checks-matrix {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1px;
+  background-color: var(--border);
+  border-left: 1px solid var(--border);
+}
+
+.check-cell {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-  margin: 1.5rem 0 0.9rem;
+  flex-direction: column;
+  gap: 0.55rem;
+  padding: 1.75rem 1.4rem;
+  background-color: var(--bg);
+  transition: background-color 150ms ease;
+}
+
+.check-cell:hover {
+  background-color: var(--surface);
+}
+
+.check-cell-config {
+  background-color: var(--surface);
+}
+
+.check-count,
+.check-badge-mono {
+  font-family: var(--font-serif);
+  font-size: 1.85rem;
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  color: var(--accent-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.check-badge-mono {
+  font-family: var(--font-mono);
+  font-size: 1.05rem;
+  line-height: 1.5;
+  color: var(--ink);
+}
+
+.check-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--ink);
+  letter-spacing: -0.015em;
+}
+
+.check-desc {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.55;
+  color: var(--ink-muted);
+}
+
+/* Band 5B: Asymmetric CI & Agent Workflow */
+.workflow-split {
+  display: grid;
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+  gap: 2.5rem;
+  padding: 3.5rem 1.5rem;
+  align-items: start;
+}
+
+.workflow-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.wf-tabs {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--border);
+}
+
+.wf-tab {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  width: 100%;
+  text-align: left;
+  padding: 0.95rem 1rem 0.95rem 1.1rem;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  border-left: 2px solid transparent;
+  font-family: var(--font-sans);
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+.wf-tab:hover {
+  background-color: var(--surface);
+}
+
+.wf-tab[aria-selected="true"] {
+  background-color: var(--surface);
+  border-left-color: var(--accent);
+}
+
+.wf-tab-title {
+  font-size: 0.96rem;
+  font-weight: 600;
+  color: var(--ink-subtle);
+}
+
+.wf-tab[aria-selected="true"] .wf-tab-title,
+.wf-tab:hover .wf-tab-title {
+  color: var(--ink);
+}
+
+.wf-tab-desc {
+  font-size: 0.85rem;
+  line-height: 1.45;
+  color: var(--ink-muted);
+}
+
+.wf-frame {
+  background-color: #0b0d11;
+}
+
+.wf-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.65rem 1rem;
+  background-color: var(--surface);
+  border-bottom: 1px solid var(--border);
+  font-size: 0.8125rem;
+  color: var(--ink-muted);
+}
+
+.wf-cmd {
+  margin: 0;
+  padding: 1rem 1.15rem;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  line-height: 1.6;
+  color: var(--ink);
+}
+
+.wf-output {
+  margin: 0;
+  padding: 0.95rem 1.15rem 1.15rem;
+  border-top: 1px solid var(--border);
+  background-color: var(--surface);
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  line-height: 1.6;
+  color: var(--ink-subtle);
+}
+
+.wf-ok {
+  color: var(--ok);
+}
+
+.wf-muted {
+  color: var(--ink-muted);
 }
 
 .pack-btn {
@@ -672,23 +832,6 @@ a[href] {
   border-color: var(--accent);
 }
 
-.cli-block {
-  border: 1px solid var(--border-strong);
-  background-color: var(--bg);
-  border-radius: 4px;
-}
-
-.cli-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0.6rem 0.9rem;
-  border-bottom: 1px solid var(--border);
-  font-size: 0.8125rem;
-  color: var(--ink-muted);
-}
-
 .cli-pre {
   margin: 0;
   padding: 0.95rem;
@@ -699,15 +842,6 @@ a[href] {
   font-size: 0.8rem;
   line-height: 1.6;
   color: var(--ink);
-}
-
-.mcp-note {
-  margin: 1.25rem 0 0;
-  padding-top: 1.15rem;
-  border-top: 1px solid var(--border);
-  font-size: 0.875rem;
-  line-height: 1.6;
-  color: var(--ink-muted);
 }
 
 /* Section 6: Install Band */
@@ -815,11 +949,13 @@ a[href] {
 /* Responsive */
 @media (max-width: 900px) {
   .hero-split,
-  .engine-grid {
+  .checks-split,
+  .workflow-split {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .engine-col + .engine-col {
+  .checks-matrix {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     border-left: none;
     border-top: 1px solid var(--border);
   }
@@ -843,15 +979,15 @@ a[href] {
   .hero-split,
   .strip-cell,
   .showcase-section,
-  .engine-col,
+  .checks-intro,
+  .workflow-split,
   .install-section,
   .footer-inner {
     padding-inline: 1rem;
   }
 
-  .pack-summary-row {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0.25rem;
+  .check-cell {
+    padding: 1.35rem 1rem;
   }
 
   .install-box {
@@ -863,6 +999,12 @@ a[href] {
   }
 }
 
+@media (max-width: 520px) {
+  .checks-matrix {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 @media (pointer: coarse) {
   .btn,
   .video-toggle,
@@ -870,7 +1012,8 @@ a[href] {
   .pack-btn,
   .copy-btn,
   .nav-link,
-  .showcase-tab {
+  .showcase-tab,
+  .wf-tab {
     min-block-size: 44px;
   }
 }
