@@ -162,7 +162,6 @@ initTabGroup('[data-tablist="capabilities"]', (tab) => {
   if (desc) showcaseLead.textContent = desc;
 });
 
-initTabGroup('[data-tablist="cli-workflows"]');
 initTabGroup('[data-tablist="install-methods"]');
 
 // 4. Copy-to-Clipboard Controls
