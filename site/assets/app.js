@@ -186,11 +186,26 @@ for (const btn of copyButtons) {
       area.remove();
     }
     btn.dataset.copied = 'true';
-    btn.textContent = 'Copied';
+    const isIconOnly = btn.dataset.copyIcon === 'true';
+    if (isIconOnly) {
+      const copySvg = btn.querySelector('[data-icon-copy]');
+      const checkSvg = btn.querySelector('[data-icon-check]');
+      if (copySvg) copySvg.style.display = 'none';
+      if (checkSvg) checkSvg.style.display = 'block';
+    } else {
+      btn.textContent = 'Copied';
+    }
     announce(`Copied command: ${text}`);
     setTimeout(() => {
       btn.dataset.copied = 'false';
-      btn.textContent = defaultLabel;
+      if (isIconOnly) {
+        const copySvg = btn.querySelector('[data-icon-copy]');
+        const checkSvg = btn.querySelector('[data-icon-check]');
+        if (copySvg) copySvg.style.display = 'block';
+        if (checkSvg) checkSvg.style.display = 'none';
+      } else {
+        btn.textContent = defaultLabel;
+      }
     }, 1800);
   });
 }
