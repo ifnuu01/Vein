@@ -409,94 +409,125 @@
         </div>
       </section>
 
-      <!-- Band 5B: Editorial Split Header + 3 Baseline-Aligned Workflow Columns -->
+      <!-- Band 5B: Code-to-Verdict Split (vein.yml contract -> Before/After verdict) -->
       <section id="workflow" class="band" aria-labelledby="workflow-heading">
         <div class="rail">
           <div class="wf-header">
             <h2 id="workflow-heading" class="section-title">Block regressions before merge</h2>
             <p class="section-sub">
-              Enforce runtime budgets in CI, attach standalone diffs to pull requests, or let your coding agent verify every fix over MCP.
+              Declare runtime budgets once in <code class="code-font">vein.yml</code>. Vein checks every pull request in CI and gives Claude Code, Cursor, or Antigravity proof that a fix actually worked.
             </p>
           </div>
 
-          <div class="wf-grid">
-            <article class="wf-col">
-              <div class="wf-col-copy">
-                <h3 class="wf-col-title">CI Gate</h3>
-                <p class="wf-col-desc">
-                  Fail pull requests automatically when new runtime findings or latency regressions slip in.
-                </p>
+          <div class="gate-split">
+            <div class="gate-code-pane">
+              <div class="gate-pane-head">
+                <span>vein.yml</span>
+                <button
+                  type="button"
+                  class="copy-btn"
+                  data-copy-text="budgets:&#10;  fail_on: high&#10;  routes:&#10;    &quot;GET /api/products&quot;:&#10;      max_sql: 4&#10;      max_db_ms: 60&#10;    &quot;POST /api/orders&quot;:&#10;      max_sql: 6&#10;      max_duration_ms: 150"
+                  data-copy-label="Copy"
+                  aria-label="Copy vein.yml budgets snippet"
+                >
+                  Copy
+                </button>
               </div>
-              <div class="wf-snippet">
-                <div class="wf-snippet-top">
-                  <code class="wf-snippet-cmd"><span class="cmd-prompt">$</span>vein check --capture after --baseline before --fail-on high</code>
-                  <button
-                    type="button"
-                    class="copy-btn"
-                    data-copy-text="vein check --capture after --baseline before --fail-on high"
-                    data-copy-label="Copy"
-                    aria-label="Copy vein check command"
-                  >
-                    Copy
-                  </button>
-                </div>
-                <div class="wf-snippet-foot">
-                  <span class="wf-ok">PASS</span> · 0 new findings · exit 0
-                </div>
-              </div>
-            </article>
 
-            <article class="wf-col">
-              <div class="wf-col-copy">
-                <h3 class="wf-col-title">Diff Reports</h3>
-                <p class="wf-col-desc">
-                  Generate self-contained HTML comparisons and OpenTelemetry traces ready for any PR review.
-                </p>
+              <div class="gate-code" role="region" aria-label="Example vein.yml budgets configuration">
+                <div class="gate-line"><span class="gate-ln" aria-hidden="true">1</span><code><span class="syn-key">budgets</span>:</code></div>
+                <div class="gate-line"><span class="gate-ln" aria-hidden="true">2</span><code>  <span class="syn-key">fail_on</span>: <span class="syn-str">high</span></code></div>
+                <div class="gate-line"><span class="gate-ln" aria-hidden="true">3</span><code>  <span class="syn-key">routes</span>:</code></div>
+                <div class="gate-line"><span class="gate-ln" aria-hidden="true">4</span><code>    <span class="syn-str">"GET /api/products"</span>:</code></div>
+                <div class="gate-line"><span class="gate-ln" aria-hidden="true">5</span><code>      <span class="syn-key">max_sql</span>: <span class="syn-num">4</span></code></div>
+                <div class="gate-line"><span class="gate-ln" aria-hidden="true">6</span><code>      <span class="syn-key">max_db_ms</span>: <span class="syn-num">60</span></code></div>
+                <div class="gate-line"><span class="gate-ln" aria-hidden="true">7</span><code>    <span class="syn-str">"POST /api/orders"</span>:</code></div>
+                <div class="gate-line"><span class="gate-ln" aria-hidden="true">8</span><code>      <span class="syn-key">max_sql</span>: <span class="syn-num">6</span></code></div>
+                <div class="gate-line"><span class="gate-ln" aria-hidden="true">9</span><code>      <span class="syn-key">max_duration_ms</span>: <span class="syn-num">150</span></code></div>
               </div>
-              <div class="wf-snippet">
-                <div class="wf-snippet-top">
-                  <code class="wf-snippet-cmd"><span class="cmd-prompt">$</span>vein report before --vs after --format html</code>
-                  <button
-                    type="button"
-                    class="copy-btn"
-                    data-copy-text="vein report before --vs after --format html"
-                    data-copy-label="Copy"
-                    aria-label="Copy vein report command"
-                  >
-                    Copy
-                  </button>
-                </div>
-                <div class="wf-snippet-foot">
-                  19 routes compared · single-file HTML
-                </div>
-              </div>
-            </article>
 
-            <article class="wf-col">
-              <div class="wf-col-copy">
-                <h3 class="wf-col-title">MCP for Agents</h3>
-                <p class="wf-col-desc">
-                  Give coding agents live captures and empirical before/after verification with one config command.
-                </p>
+              <div class="gate-pane-foot">
+                <code class="gate-foot-cmd"><span class="cmd-prompt">$</span>vein check --baseline before --capture after</code>
+                <button
+                  type="button"
+                  class="copy-btn"
+                  data-copy-text="vein check --baseline before --capture after"
+                  data-copy-label="Copy"
+                  aria-label="Copy vein check command"
+                >
+                  Copy
+                </button>
               </div>
-              <div class="wf-snippet">
-                <div class="wf-snippet-top">
-                  <code class="wf-snippet-cmd"><span class="cmd-prompt">$</span>vein mcp --print-config</code>
-                  <button
-                    type="button"
-                    class="copy-btn"
-                    data-copy-text="vein mcp --print-config"
-                    data-copy-label="Copy"
-                    aria-label="Copy vein mcp command"
-                  >
-                    Copy
-                  </button>
+            </div>
+
+            <div class="gate-verdict-pane">
+              <div class="gate-pane-head">
+                <span>kopikita-before -&gt; kopikita-after</span>
+                <span class="gate-status">
+                  <span class="gate-status-dot" aria-hidden="true"></span>
+                  <span>PASS</span>
+                </span>
+              </div>
+
+              <div class="verdict-metrics">
+                <div class="verdict-row">
+                  <div class="verdict-row-top">
+                    <span class="verdict-label">SQL queries executed</span>
+                    <span class="verdict-values">
+                      <span class="verdict-before">71</span>
+                      <span class="verdict-arrow">-&gt;</span>
+                      <span class="verdict-after">18</span>
+                      <span class="verdict-delta">(-75%)</span>
+                    </span>
+                  </div>
+                  <div class="verdict-bars" aria-hidden="true">
+                    <div class="verdict-track">
+                      <div class="verdict-fill verdict-fill-before" style="width: 100%"></div>
+                    </div>
+                    <div class="verdict-track">
+                      <div class="verdict-fill verdict-fill-after" style="width: 25%"></div>
+                    </div>
+                  </div>
                 </div>
-                <div class="wf-snippet-foot">
-                  8 tools · Claude Code, Cursor, Antigravity
+
+                <div class="verdict-row">
+                  <div class="verdict-row-top">
+                    <span class="verdict-label">p95 DB latency</span>
+                    <span class="verdict-values">
+                      <span class="verdict-before">151 ms</span>
+                      <span class="verdict-arrow">-&gt;</span>
+                      <span class="verdict-after">40 ms</span>
+                      <span class="verdict-delta">(-73%)</span>
+                    </span>
+                  </div>
+                  <div class="verdict-bars" aria-hidden="true">
+                    <div class="verdict-track">
+                      <div class="verdict-fill verdict-fill-before" style="width: 100%"></div>
+                    </div>
+                    <div class="verdict-track">
+                      <div class="verdict-fill verdict-fill-after" style="width: 26%"></div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="verdict-row">
+                  <div class="verdict-row-top">
+                    <span class="verdict-label">Runtime findings</span>
+                    <span class="verdict-values">
+                      <span class="verdict-before">17</span>
+                      <span class="verdict-arrow">-&gt;</span>
+                      <span class="verdict-after">0</span>
+                      <span class="verdict-delta">(-100%)</span>
+                    </span>
+                  </div>
+                  <span class="verdict-breakdown">4 Critical · 10 High · 3 Perf resolved</span>
                 </div>
               </div>
-            </article>
+
+              <div class="gate-pane-foot">
+                <span>Export standalone HTML diffs, OTLP traces, or verify automatically via <code class="code-font">vein mcp</code> (8 tools).</span>
+              </div>
+            </div>
           </div>
         </div>
       </section>
