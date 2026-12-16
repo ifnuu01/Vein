@@ -23,7 +23,7 @@
     <meta property="og:image:height" content="630" />
     <meta
       property="og:image:alt"
-      content="Vein Feature Flow inspector tracing PostgreSQL queries, findings, and connection waterfall"
+      content="Vein single-endpoint trace graph inspecting PostgreSQL queries, findings, and connection waterfall"
     />
 
     <meta name="twitter:card" content="summary_large_image" />
@@ -95,7 +95,7 @@
     </header>
 
     <main id="main-content" tabindex="-1">
-      <!-- Section 1: Hero Video Showcase (NitroUI top box replaced by live Keel-style cursor recording) -->
+      <!-- Section 1: Hero Video Stage (1600x900 native UI capture, 3 focused chapters) -->
       <section class="rail rail-band hero-stage" aria-label="Interactive product preview">
         <figure class="frame-box video-frame" style="margin: 0">
           <span class="tick tick-tl" aria-hidden="true"></span>
@@ -107,8 +107,8 @@
             <video
               id="vein-demo-video"
               class="hero-video"
-              width="1280"
-              height="720"
+              width="1600"
+              height="900"
               poster="./assets/media/vein-demo-poster.png"
               muted
               loop
@@ -120,39 +120,55 @@
           </div>
 
           <figcaption class="visually-hidden">
-            Silent walkthrough recording of Vein inspecting a local Node and PostgreSQL store: first showing the live
-            App Map between HTTP endpoints and SQL tables, then opening the kopikita-before Feature Flow, expanding
-            nested SQL queries and N+1 review patterns, running Step Play with Follow camera and synchronized connection
-            waterfall, and comparing before vs after metrics in Captures and Diff.
+            Silent walkthrough recording of Vein inspecting a local Node and PostgreSQL application: opening the
+            kopikita-before App Map, drilling into GET /api/products single-endpoint trace with expanded SQL and Step
+            Play across products and reviews queries, and following a multi-step user journey inside Feature Flow.
           </figcaption>
 
           <div class="video-controls">
-            <button id="video-toggle" type="button" class="video-toggle">
-              Pause preview
+            <button
+              id="video-toggle"
+              type="button"
+              class="video-toggle"
+              aria-label="Pause preview"
+              title="Pause preview"
+            >
+              <svg id="icon-pause" width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                <rect x="3.5" y="2.5" width="3" height="11" rx="0.75" />
+                <rect x="9.5" y="2.5" width="3" height="11" rx="0.75" />
+              </svg>
+              <svg
+                id="icon-play"
+                width="15"
+                height="15"
+                viewBox="0 0 16 16"
+                fill="currentColor"
+                aria-hidden="true"
+                style="display: none"
+              >
+                <path d="M4.25 2.75L13 8L4.25 13.25V2.75Z" />
+              </svg>
             </button>
+
             <div class="chapter-list" role="group" aria-label="Preview chapters">
-              <button type="button" class="chapter-btn" data-chapter-time="0" data-active="true">
+              <button id="ch-app-map" type="button" class="chapter-btn" data-chapter-time="0" data-active="true">
                 <span class="chapter-index">01</span>
                 <span>App Map</span>
               </button>
-              <button type="button" class="chapter-btn" data-chapter-time="3.1" data-active="false">
+              <button id="ch-single-trace" type="button" class="chapter-btn" data-chapter-time="1.55" data-active="false">
                 <span class="chapter-index">02</span>
-                <span>Feature Flow</span>
+                <span>Single Trace</span>
               </button>
-              <button type="button" class="chapter-btn" data-chapter-time="9.05" data-active="false">
+              <button id="ch-feature-flow" type="button" class="chapter-btn" data-chapter-time="12.56" data-active="false">
                 <span class="chapter-index">03</span>
-                <span>Step Play</span>
-              </button>
-              <button type="button" class="chapter-btn" data-chapter-time="18.38" data-active="false">
-                <span class="chapter-index">04</span>
-                <span>Capture Diff</span>
+                <span>Feature Flow</span>
               </button>
             </div>
           </div>
         </figure>
       </section>
 
-      <!-- Section 2: Hero Statement Split (matching NitroUI asymmetric split below stage) -->
+      <!-- Section 2: Hero Statement Split -->
       <section class="rail rail-band hero-split" aria-labelledby="hero-heading">
         <h1 id="hero-heading" class="hero-h1">
           Catch AI-introduced runtime bugs before they ship.
@@ -192,239 +208,344 @@
         </div>
       </section>
 
-      <!-- Section 3: Architectural 3-Column Hairline Strip -->
+      <!-- Section 3: Architectural 3-Column Strip (bespoke minimal line marks, crisp prose) -->
       <section class="rail rail-band strip-grid" aria-label="Core architecture">
         <article class="strip-cell">
-          <span class="strip-num">01 / ZERO SDK</span>
+          <span class="strip-icon" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+              <path d="M4 8H19" stroke="#ECEEF2" stroke-width="1.6" stroke-linecap="round" />
+              <path d="M5 16H19" stroke="#ECEEF2" stroke-width="1.6" stroke-linecap="round" />
+              <path d="M11 8V16" stroke="#EA4B3E" stroke-width="1.6" stroke-dasharray="2 2" />
+              <circle cx="11" cy="8" r="2.2" fill="#EA4B3E" />
+              <circle cx="11" cy="16" r="2.2" fill="#ECEEF2" />
+            </svg>
+          </span>
           <h2 class="strip-title">Sits directly on the local wire</h2>
           <p class="strip-desc">
-            Works with Node, Python, Go, Ruby, Java, or Rust. Vein terminates TLS/SNI on PostgreSQL connections,
-            decodes the extended query protocol, tracks transaction states, and correlates HTTP requests with zero code imports.
+            Terminates PostgreSQL TLS/SNI, decodes extended queries, and pairs every SQL statement with its upstream HTTP request across any framework.
           </p>
         </article>
 
         <article class="strip-cell">
-          <span class="strip-num">02 / REDACT ON WRITE</span>
-          <h2 class="strip-title">Secrets scrubbed before disk</h2>
+          <span class="strip-icon" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+              <rect x="3.5" y="5.5" width="17" height="13" rx="2" stroke="#ECEEF2" stroke-width="1.6" />
+              <path d="M7.5 10H13.5" stroke="#EA4B3E" stroke-width="1.8" stroke-linecap="round" />
+              <path d="M7.5 14H16.5" stroke="#8A93A5" stroke-width="1.6" stroke-linecap="round" />
+              <circle cx="17" cy="10" r="1.5" fill="#EA4B3E" />
+            </svg>
+          </span>
+          <h2 class="strip-title">Redacted before touching disk</h2>
           <p class="strip-desc">
-            Sensitive headers, JSON fields, JWT/Stripe/AWS/GitHub token patterns, query tokens, and SQL bind parameters
-            are redacted in memory before events land in per-workspace SQLite WAL storage.
+            Auth headers, JSON secrets, JWT/Stripe/AWS patterns, query tokens, and bind parameters are scrubbed before SQLite WAL persistence.
           </p>
         </article>
 
         <article class="strip-cell">
-          <span class="strip-num">03 / HUMAN + AGENT</span>
-          <h2 class="strip-title">Embedded UI and 8 MCP tools</h2>
+          <span class="strip-icon" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+              <circle cx="5.5" cy="12" r="2.2" stroke="#ECEEF2" stroke-width="1.6" />
+              <circle cx="17.5" cy="7" r="2.2" fill="#EA4B3E" />
+              <circle cx="17.5" cy="17" r="2.2" stroke="#ECEEF2" stroke-width="1.6" />
+              <path d="M7.7 11.2L15.3 7.8M7.7 12.8L15.3 16.2" stroke="#8A93A5" stroke-width="1.5" stroke-linecap="round" />
+            </svg>
+          </span>
+          <h2 class="strip-title">Built for humans and MCP agents</h2>
           <p class="strip-desc">
-            Engineers inspect the embedded graph, waterfall, and side-by-side capture diff, while coding agents query
-            <code class="code-font">start_capture</code>, <code class="code-font">compare_captures</code>, and
-            <code class="code-font">verify_fix</code> over <code class="code-font">vein mcp</code>.
+            Explore request graphs in the embedded UI while coding agents invoke 8 MCP tools over <code class="code-font">vein mcp</code> to verify fixes.
           </p>
         </article>
       </section>
 
-      <!-- Section 4: Asymmetric Interactive Capability Walkthrough -->
+      <!-- Section 4: Editorial Full-Width Showcase with Underlined Tabs -->
       <section id="capabilities" class="rail rail-band showcase-section" aria-labelledby="capabilities-heading">
-        <div class="section-header">
+        <div class="showcase-header">
           <h2 id="capabilities-heading" class="section-title">Inspect flow from click to query</h2>
-          <p class="section-sub">
-            Switch between Vein's three core inspection surfaces recorded from a live storefront session.
-          </p>
-        </div>
 
-        <div class="showcase-grid">
           <div
-            class="cap-tabs"
+            class="showcase-tabs"
             role="tablist"
             aria-label="Vein inspection surfaces"
-            aria-orientation="vertical"
             data-tablist="capabilities"
           >
             <button
-              id="cap-tab-flow"
+              id="cap-tab-trace"
               type="button"
               role="tab"
               aria-selected="true"
               tabindex="0"
-              class="cap-tab"
-              data-shot-src="./assets/media/shot-feature-flow.png"
-              data-shot-alt="Vein Feature Flow view expanding GET /api/products into 6 reviews queries, n-plus-one findings, and the bottom PG connection waterfall"
-              data-shot-caption="Feature Flow expands each request into table reads/writes, SQL patterns, findings, and synchronized connection waterfall playback."
+              class="showcase-tab"
+              data-shot-src="./assets/media/shot-single-trace.png"
+              data-shot-alt="Vein single-endpoint trace for GET /api/products showing products and reviews tables, expanded N+1 queries, findings, and connection waterfall"
+              data-shot-caption="Single-endpoint trace isolates one HTTP request end-to-end: table reads, expanded SQL fingerprints, findings, and synchronized connection waterfall playback."
             >
-              <span class="cap-tab-title">Feature Flow &amp; Step Play</span>
-              <span class="cap-tab-desc">
-                Follow multi-step user journeys across endpoints, expand individual SQL queries, and step through execution hop by hop on the PostgreSQL waterfall.
-              </span>
+              Single Trace
             </button>
-
             <button
               id="cap-tab-map"
               type="button"
               role="tab"
               aria-selected="false"
               tabindex="-1"
-              class="cap-tab"
+              class="showcase-tab"
               data-shot-src="./assets/media/shot-app-map.png"
-              data-shot-alt="Vein App Map canvas linking HTTP routes on the left to PostgreSQL tables cart_items, reviews, products, and orders on the right"
-              data-shot-caption="App Map renders the live bipartite topology between normalized HTTP routes and PostgreSQL tables scoped to rolling buffer or saved captures."
+              data-shot-alt="Vein App Map canvas connecting normalized HTTP routes on the left to PostgreSQL tables on the right"
+              data-shot-caption="App Map visualizes every observed HTTP endpoint against PostgreSQL tables touched, latency breakdown, and active severity badges."
             >
-              <span class="cap-tab-title">Live App Map &amp; Single Trace</span>
-              <span class="cap-tab-desc">
-                Spot which endpoints touch which PostgreSQL tables, inspect DB read/write time vs application latency, and click any route to open its request waterfall.
-              </span>
+              App Map
             </button>
-
+            <button
+              id="cap-tab-flow"
+              type="button"
+              role="tab"
+              aria-selected="false"
+              tabindex="-1"
+              class="showcase-tab"
+              data-shot-src="./assets/media/shot-feature-flow.png"
+              data-shot-alt="Vein Feature Flow canvas tracing a multi-step checkout session across endpoints with expanded SQL lanes"
+              data-shot-caption="Feature Flow sequences multi-step journeys across endpoints with expanded SQL lanes and Step Play camera tracking."
+            >
+              Feature Flow
+            </button>
             <button
               id="cap-tab-diff"
               type="button"
               role="tab"
               aria-selected="false"
               tabindex="-1"
-              class="cap-tab"
+              class="showcase-tab"
               data-shot-src="./assets/media/shot-capture-diff.png"
-              data-shot-alt="Vein Captures and Diff view comparing kopikita-before (30 requests, 71 SQL, 17 findings) against kopikita-after (12 requests, 18 SQL, 0 findings)"
-              data-shot-caption="Captures and Diff aligns shared, removed, and added endpoints across Before/After windows with p95 DB latency and finding deltas."
+              data-shot-alt="Vein Captures and Diff view comparing kopikita-before (30 reqs, 17 findings) against kopikita-after (12 reqs, 0 findings)"
+              data-shot-caption="Capture Diff aligns shared, removed, and new endpoints between Before and After windows with exact p95 DB and finding deltas."
             >
-              <span class="cap-tab-title">Before / After Capture Diff</span>
-              <span class="cap-tab-desc">
-                Capture traffic before a refactor and again after fixing it. Compare exact request counts, SQL round-trips, p95 DB latency, and resolved findings side by side.
-              </span>
+              Capture Diff
             </button>
           </div>
+        </div>
 
-          <figure class="frame-box shot-stage" style="margin: 0">
-            <span class="tick tick-tl" aria-hidden="true"></span>
-            <span class="tick tick-tr" aria-hidden="true"></span>
-            <span class="tick tick-bl" aria-hidden="true"></span>
-            <span class="tick tick-br" aria-hidden="true"></span>
-            <img
-              id="showcase-shot-img"
-              class="shot-img"
-              src="./assets/media/shot-feature-flow.png"
-              alt="Vein Feature Flow view expanding GET /api/products into 6 reviews queries, n-plus-one findings, and the bottom PG connection waterfall"
-              width="1280"
-              height="720"
-              loading="lazy"
-            />
-            <figcaption id="showcase-shot-caption" class="shot-caption">
-              Feature Flow expands each request into table reads/writes, SQL patterns, findings, and synchronized connection waterfall playback.
-            </figcaption>
-          </figure>
+        <p id="showcase-lead" class="showcase-lead">
+          Single-endpoint trace isolates one HTTP request end-to-end: table reads, expanded SQL fingerprints, findings, and synchronized connection waterfall playback.
+        </p>
+
+        <div class="frame-box shot-stage">
+          <span class="tick tick-tl" aria-hidden="true"></span>
+          <span class="tick tick-tr" aria-hidden="true"></span>
+          <span class="tick tick-bl" aria-hidden="true"></span>
+          <span class="tick tick-br" aria-hidden="true"></span>
+          <img
+            id="showcase-shot-img"
+            class="shot-img"
+            src="./assets/media/shot-single-trace.png"
+            alt="Vein single-endpoint trace for GET /api/products showing products and reviews tables, expanded N+1 queries, findings, and connection waterfall"
+            width="1600"
+            height="900"
+            loading="lazy"
+          />
         </div>
       </section>
 
-      <!-- Section 5: 47 Runtime Rules Across 5 Audit Packs + CLI/MCP -->
+      <!-- Section 5: Curated Flagship Rules + Balanced Tabbed CLI/MCP Panel -->
       <section id="rules" class="rail rail-band engine-grid" aria-labelledby="rules-heading">
         <div class="engine-col">
           <h2 id="rules-heading" class="section-title">47 runtime rules across 5 packs</h2>
           <p class="section-sub" style="margin-top: 0.65rem">
-            Every rule evaluates observed HTTP and SQL wire events, scored as Critical, High, or Performance and gated cleanly via <code class="code-font">vein.yml</code>.
+            Evaluates live HTTP and SQL wire events scored as Critical, High, or Performance. Configure thresholds and packs in <code class="code-font">vein.yml</code>.
           </p>
 
           <div class="pack-bar" role="tablist" aria-label="Rule audit packs" data-tablist="rule-packs">
-            <button type="button" role="tab" aria-selected="true" tabindex="0" class="pack-btn" data-pack="security">
+            <button type="button" role="tab" aria-selected="true" tabindex="0" class="pack-tab" data-pack="security">
               <span>Security</span>
               <span class="pack-count">15</span>
             </button>
-            <button type="button" role="tab" aria-selected="false" tabindex="-1" class="pack-btn" data-pack="integrity">
+            <button type="button" role="tab" aria-selected="false" tabindex="-1" class="pack-tab" data-pack="integrity">
               <span>Integrity</span>
               <span class="pack-count">15</span>
             </button>
-            <button type="button" role="tab" aria-selected="false" tabindex="-1" class="pack-btn" data-pack="performance">
+            <button type="button" role="tab" aria-selected="false" tabindex="-1" class="pack-tab" data-pack="performance">
               <span>PG &amp; ORM</span>
               <span class="pack-count">11</span>
             </button>
-            <button type="button" role="tab" aria-selected="false" tabindex="-1" class="pack-btn" data-pack="hygiene">
+            <button type="button" role="tab" aria-selected="false" tabindex="-1" class="pack-tab" data-pack="hygiene">
               <span>Hygiene</span>
               <span class="pack-count">3</span>
             </button>
-            <button type="button" role="tab" aria-selected="false" tabindex="-1" class="pack-btn" data-pack="ai_agentic">
+            <button type="button" role="tab" aria-selected="false" tabindex="-1" class="pack-tab" data-pack="ai_agentic">
               <span>AI Agentic</span>
               <span class="pack-count">3</span>
             </button>
           </div>
 
-          <ul id="rule-pack-list" class="rule-list" aria-label="Rules in selected audit pack">
-            <li class="rule-row"><span class="rule-id">client-field-leak</span><span class="rule-meta"><span class="rule-std">OWASP API3 / CWE-200</span><span class="sev-badge sev-critical">Critical</span></span></li>
-            <li class="rule-row"><span class="rule-id">mass-assignment-candidate</span><span class="rule-meta"><span class="rule-std">OWASP API3 / CWE-915</span><span class="sev-badge sev-critical">Critical</span></span></li>
-            <li class="rule-row"><span class="rule-id">unauthenticated-admin-route</span><span class="rule-meta"><span class="rule-std">OWASP API5 / CWE-306</span><span class="sev-badge sev-critical">Critical</span></span></li>
-            <li class="rule-row"><span class="rule-id">tenant-filter-missing</span><span class="rule-meta"><span class="rule-std">OWASP API1 / CWE-639</span><span class="sev-badge sev-high">High</span></span></li>
-            <li class="rule-row"><span class="rule-id">unauthenticated-mutation</span><span class="rule-meta"><span class="rule-std">OWASP API2 / CWE-306</span><span class="sev-badge sev-high">High</span></span></li>
-            <li class="rule-row"><span class="rule-id">sensitive-leak</span><span class="rule-meta"><span class="rule-std">CWE-200 / CWE-532</span><span class="sev-badge sev-high">High</span></span></li>
-            <li class="rule-row"><span class="rule-id">db-error-leak-in-response</span><span class="rule-meta"><span class="rule-std">CWE-209</span><span class="sev-badge sev-high">High</span></span></li>
-            <li class="rule-row"><span class="rule-id">unparameterized-sql</span><span class="rule-meta"><span class="rule-std">OWASP API8 / CWE-89</span><span class="sev-badge sev-high">High</span></span></li>
-            <li class="rule-row"><span class="rule-id">cors-wildcard-misconfig</span><span class="rule-meta"><span class="rule-std">CWE-942</span><span class="sev-badge sev-high">High</span></span></li>
-            <li class="rule-row"><span class="rule-id">insecure-cookie-flags</span><span class="rule-meta"><span class="rule-std">CWE-614 / CWE-1004</span><span class="sev-badge sev-high">High</span></span></li>
-            <li class="rule-row"><span class="rule-id">mutation-on-get</span><span class="rule-meta"><span class="rule-std">RFC 9110 / CWE-352</span><span class="sev-badge sev-high">High</span></span></li>
-            <li class="rule-row"><span class="rule-id">response-status-body-mismatch</span><span class="rule-meta"><span class="rule-std">CWE-390</span><span class="sev-badge sev-high">High</span></span></li>
-            <li class="rule-row"><span class="rule-id">missing-rate-limit-auth</span><span class="rule-meta"><span class="rule-std">OWASP API4 / CWE-307</span><span class="sev-badge sev-high">High</span></span></li>
-            <li class="rule-row"><span class="rule-id">missing-cache-control-sensitive</span><span class="rule-meta"><span class="rule-std">CWE-524 (opt-in)</span><span class="sev-badge sev-high">High</span></span></li>
-            <li class="rule-row"><span class="rule-id">missing-security-headers</span><span class="rule-meta"><span class="rule-std">CWE-693 (opt-in)</span><span class="sev-badge sev-high">High</span></span></li>
+          <ul id="rule-flagship-list" class="flagship-list" aria-label="Key rules in selected pack">
+            <li class="flagship-row">
+              <div class="flagship-top">
+                <span class="flagship-name">Client field leak</span>
+                <span class="flagship-sev sev-critical">Critical</span>
+              </div>
+              <p class="flagship-desc">Flags responses exposing internal password hashes, tokens, or unrequested sensitive attributes.</p>
+              <div class="flagship-meta">
+                <span class="flagship-id">client-field-leak</span>
+                <span>OWASP API3 / CWE-200</span>
+              </div>
+            </li>
+            <li class="flagship-row">
+              <div class="flagship-top">
+                <span class="flagship-name">Mass assignment candidate</span>
+                <span class="flagship-sev sev-critical">Critical</span>
+              </div>
+              <p class="flagship-desc">Detects request payload fields forwarded directly into SQL INSERT or UPDATE columns without allowlisting.</p>
+              <div class="flagship-meta">
+                <span class="flagship-id">mass-assignment-candidate</span>
+                <span>OWASP API3 / CWE-915</span>
+              </div>
+            </li>
+            <li class="flagship-row">
+              <div class="flagship-top">
+                <span class="flagship-name">Unparameterized SQL predicate</span>
+                <span class="flagship-sev sev-high">High</span>
+              </div>
+              <p class="flagship-desc">Catches string-interpolated WHERE literals executed on PostgreSQL instead of bound query parameters.</p>
+              <div class="flagship-meta">
+                <span class="flagship-id">unparameterized-sql</span>
+                <span>OWASP API8 / CWE-89</span>
+              </div>
+            </li>
+            <li class="flagship-row">
+              <div class="flagship-top">
+                <span class="flagship-name">Tenant filter missing</span>
+                <span class="flagship-sev sev-high">High</span>
+              </div>
+              <p class="flagship-desc">Highlights queries on multi-tenant tables executing without a scoped organization or user predicate.</p>
+              <div class="flagship-meta">
+                <span class="flagship-id">tenant-filter-missing</span>
+                <span>OWASP API1 / CWE-639</span>
+              </div>
+            </li>
           </ul>
+
+          <details id="more-rules-box" class="more-rules">
+            <summary id="more-rules-summary" class="more-rules-summary">
+              View remaining 11 rules in Security (15 total)
+            </summary>
+            <ul id="more-rules-grid" class="more-rules-grid">
+              <li class="more-rule-item"><span class="more-rule-id">unauthenticated-admin-route</span><span class="flagship-sev sev-critical">Critical</span></li>
+              <li class="more-rule-item"><span class="more-rule-id">unauthenticated-mutation</span><span class="flagship-sev sev-high">High</span></li>
+              <li class="more-rule-item"><span class="more-rule-id">sensitive-leak</span><span class="flagship-sev sev-high">High</span></li>
+              <li class="more-rule-item"><span class="more-rule-id">db-error-leak-in-response</span><span class="flagship-sev sev-high">High</span></li>
+              <li class="more-rule-item"><span class="more-rule-id">cors-wildcard-misconfig</span><span class="flagship-sev sev-high">High</span></li>
+              <li class="more-rule-item"><span class="more-rule-id">insecure-cookie-flags</span><span class="flagship-sev sev-high">High</span></li>
+              <li class="more-rule-item"><span class="more-rule-id">mutation-on-get</span><span class="flagship-sev sev-high">High</span></li>
+              <li class="more-rule-item"><span class="more-rule-id">response-status-body-mismatch</span><span class="flagship-sev sev-high">High</span></li>
+              <li class="more-rule-item"><span class="more-rule-id">missing-rate-limit-auth</span><span class="flagship-sev sev-high">High</span></li>
+              <li class="more-rule-item"><span class="more-rule-id">missing-cache-control-sensitive</span><span class="flagship-sev sev-high">High</span></li>
+              <li class="more-rule-item"><span class="more-rule-id">missing-security-headers</span><span class="flagship-sev sev-high">High</span></li>
+            </ul>
+          </details>
         </div>
 
         <div class="engine-col">
-          <h3 class="section-title" style="font-size: 1.65rem">CLI gates &amp; MCP workflow</h3>
+          <h3 class="section-title" style="font-size: 1.7rem">CLI gates &amp; MCP workflow</h3>
           <p class="section-sub" style="margin-top: 0.65rem">
-            Enforce runtime regressions in CI, export HTML or OTLP/JSON reports, or connect your editor agent to the workspace daemon.
+            Fail CI on regressions, generate standalone diff reports or OTLP/JSON traces, and wire your coding agent straight to live captures.
           </p>
 
-          <div class="cli-stack">
-            <div class="cli-block">
-              <div class="cli-head">
-                <span>Fail CI when new findings or p95 budgets regress</span>
-                <button
-                  type="button"
-                  class="copy-btn"
-                  data-copy-text="vein check --capture after --baseline before --fail-on high"
-                  data-copy-label="Copy"
-                  aria-label="Copy vein check command"
-                >
-                  Copy
-                </button>
-              </div>
-              <pre class="cli-pre"><code>vein check --capture after --baseline before --fail-on high</code></pre>
-            </div>
-
-            <div class="cli-block">
-              <div class="cli-head">
-                <span>Export standalone diff report or OTLP spans</span>
-                <button
-                  type="button"
-                  class="copy-btn"
-                  data-copy-text="vein report before --vs after --format html --output diff.html"
-                  data-copy-label="Copy"
-                  aria-label="Copy vein report command"
-                >
-                  Copy
-                </button>
-              </div>
-              <pre class="cli-pre"><code>vein report before --vs after --format html --output diff.html</code></pre>
-            </div>
-
-            <div class="cli-block">
-              <div class="cli-head">
-                <span>Print MCP client setup snippet</span>
-                <button
-                  type="button"
-                  class="copy-btn"
-                  data-copy-text="vein mcp --print-config"
-                  data-copy-label="Copy"
-                  aria-label="Copy vein mcp command"
-                >
-                  Copy
-                </button>
-              </div>
-              <pre class="cli-pre"><code>vein mcp --print-config</code></pre>
-            </div>
+          <div class="cli-tabs" role="tablist" aria-label="CLI workflow recipes" data-tablist="cli-workflows">
+            <button
+              id="cli-tab-check"
+              type="button"
+              role="tab"
+              aria-selected="true"
+              tabindex="0"
+              aria-controls="cli-panel-check"
+              class="pack-btn"
+            >
+              CI Gate
+            </button>
+            <button
+              id="cli-tab-report"
+              type="button"
+              role="tab"
+              aria-selected="false"
+              tabindex="-1"
+              aria-controls="cli-panel-report"
+              class="pack-btn"
+            >
+              Report &amp; OTLP
+            </button>
+            <button
+              id="cli-tab-mcp"
+              type="button"
+              role="tab"
+              aria-selected="false"
+              tabindex="-1"
+              aria-controls="cli-panel-mcp"
+              class="pack-btn"
+            >
+              MCP Bridge
+            </button>
           </div>
 
-          <p class="mcp-tools-note">
-            Exposed MCP tools: <code class="code-font">get_status</code>, <code class="code-font">start_capture</code>,
-            <code class="code-font">stop_capture</code>, <code class="code-font">list_captures</code>,
-            <code class="code-font">get_findings</code>, <code class="code-font">get_request</code>,
-            <code class="code-font">compare_captures</code>, <code class="code-font">verify_fix</code>.
-          </p>
+          <div id="cli-panel-check" role="tabpanel" aria-labelledby="cli-tab-check" class="cli-block">
+            <div class="cli-head">
+              <span>Exit non-zero when new findings or p95 budgets regress</span>
+              <button
+                type="button"
+                class="copy-btn"
+                data-copy-text="vein check --capture after --baseline before --fail-on high"
+                data-copy-label="Copy"
+                aria-label="Copy vein check command"
+              >
+                Copy
+              </button>
+            </div>
+            <pre class="cli-pre"><code>vein check --capture after --baseline before --fail-on high</code></pre>
+          </div>
+
+          <div id="cli-panel-report" role="tabpanel" aria-labelledby="cli-tab-report" class="cli-block" hidden>
+            <div class="cli-head">
+              <span>Export standalone HTML diff report or OTLP spans</span>
+              <button
+                type="button"
+                class="copy-btn"
+                data-copy-text="vein report before --vs after --format html --output diff.html"
+                data-copy-label="Copy"
+                aria-label="Copy vein report command"
+              >
+                Copy
+              </button>
+            </div>
+            <pre class="cli-pre"><code>vein report before --vs after --format html --output diff.html
+vein export-otlp after --output trace.json</code></pre>
+          </div>
+
+          <div id="cli-panel-mcp" role="tabpanel" aria-labelledby="cli-tab-mcp" class="cli-block" hidden>
+            <div class="cli-head">
+              <span>Generate config for Claude Code, Cursor, or Antigravity</span>
+              <button
+                type="button"
+                class="copy-btn"
+                data-copy-text="vein mcp --print-config"
+                data-copy-label="Copy"
+                aria-label="Copy vein mcp command"
+              >
+                Copy
+              </button>
+            </div>
+            <pre class="cli-pre"><code>vein mcp --print-config</code></pre>
+          </div>
+
+          <div class="mcp-card">
+            <h4 class="mcp-heading">8 MCP tools exposed by <code class="code-font">vein mcp</code></h4>
+            <ul class="mcp-grid">
+              <li class="mcp-tool">get_status</li>
+              <li class="mcp-tool">start_capture</li>
+              <li class="mcp-tool">stop_capture</li>
+              <li class="mcp-tool">list_captures</li>
+              <li class="mcp-tool">get_findings</li>
+              <li class="mcp-tool">get_request</li>
+              <li class="mcp-tool">compare_captures</li>
+              <li class="mcp-tool">verify_fix</li>
+            </ul>
+          </div>
         </div>
       </section>
 
