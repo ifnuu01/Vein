@@ -3,34 +3,34 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Vein | Local HTTP &amp; PostgreSQL Runtime Inspector</title>
+    <title>Vein | See what your backend really does before you ship</title>
     <meta
       name="description"
-      content="Local HTTP reverse proxy, PostgreSQL wire inspector, runtime anti-pattern engine, and MCP bridge shipped in a single Rust binary with an embedded Web UI."
+      content="Watch your running app live, trace every click down to the database, and catch silent backend bugs and regressions before production."
     />
     <link rel="canonical" href="https://ifnuu01.github.io/Vein/" />
 
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Vein" />
     <meta property="og:url" content="https://ifnuu01.github.io/Vein/" />
-    <meta property="og:title" content="Vein | Local HTTP &amp; PostgreSQL Runtime Inspector" />
+    <meta property="og:title" content="Vein | See what your backend really does before you ship" />
     <meta
       property="og:description"
-      content="Observe every HTTP request, SQL query, transaction state, and runtime bug directly from the local wire."
+      content="Watch your running app live, trace every click down to the database, and catch silent backend bugs and regressions before production."
     />
     <meta property="og:image" content="https://ifnuu01.github.io/Vein/assets/og-image.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta
       property="og:image:alt"
-      content="Vein single-endpoint trace graph for GET /api/products inspecting PostgreSQL N+1 queries, findings, and connection waterfall"
+      content="Vein single-endpoint trace showing live request flow from frontend click to database queries and runtime findings"
     />
 
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Vein | Local HTTP &amp; PostgreSQL Runtime Inspector" />
+    <meta name="twitter:title" content="Vein | See what your backend really does before you ship" />
     <meta
       name="twitter:description"
-      content="Local HTTP reverse proxy, PostgreSQL wire inspector, runtime rule engine, and MCP bridge in a single Rust binary."
+      content="Watch your running app live, trace every click down to the database, and catch silent backend bugs and regressions before production."
     />
     <meta name="twitter:image" content="https://ifnuu01.github.io/Vein/assets/og-image.png" />
 
@@ -121,9 +121,9 @@
             </div>
 
             <figcaption class="visually-hidden">
-              Silent walkthrough recording of Vein inspecting a local Node and PostgreSQL application: opening the
-              kopikita-before App Map, fitting GET /api/products single-endpoint trace with expanded SQL queries and Step
-              Play across products and N+1 reviews queries, and following a multi-step journey in Feature Flow.
+              Silent walkthrough recording of Vein watching a running local app: opening the App Map overview, fitting a
+              single-endpoint trace end-to-end from click to database findings and timing waterfall, and replaying a
+              multi-step user journey in Feature Flow.
             </figcaption>
 
             <div class="video-controls">
@@ -174,14 +174,13 @@
       <section class="band" aria-labelledby="hero-heading">
         <div class="rail hero-split">
           <h1 id="hero-heading" class="hero-h1">
-            Catch AI-introduced runtime bugs before they ship.
+            See what your backend really does before you ship.
           </h1>
 
           <div class="hero-copy-col">
             <p class="hero-lead">
-              Vein runs as a local HTTP reverse proxy and PostgreSQL wire proxy in a single Rust binary.
-              Point <code class="code-font">DATABASE_URL</code> and your app URL at Vein to trace real queries,
-              transactions, N+1 bursts, and security leaks without modifying application code.
+              A green test suite doesn't mean your backend is safe. Vein watches your running app live,
+              maps every click down to the database, and catches silent bugs, leaks, and regressions before they ever reach production.
             </p>
 
             <div class="hero-cta-row">
@@ -205,7 +204,7 @@
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                Inspect source on GitHub
+                View on GitHub
               </a>
             </div>
           </div>
@@ -213,7 +212,7 @@
       </section>
 
       <!-- Band 3: Architectural 3-Column Strip -->
-      <section class="band" aria-label="Core architecture">
+      <section class="band" aria-label="Core benefits">
         <div class="rail strip-grid">
           <article class="strip-cell">
             <span class="strip-icon" aria-hidden="true">
@@ -225,9 +224,9 @@
                 <circle cx="11" cy="16" r="2.2" fill="#ECEEF2" />
               </svg>
             </span>
-            <h2 class="strip-title">Sits directly on the local wire</h2>
+            <h2 class="strip-title">Drop it in, change zero code</h2>
             <p class="strip-desc">
-              Terminates PostgreSQL TLS/SNI, decodes extended queries, and pairs every SQL statement with its upstream HTTP request across any framework.
+              Works with any backend stack or ORM. Point your local app through Vein and start seeing live behavior in seconds.
             </p>
           </article>
 
@@ -240,9 +239,9 @@
                 <circle cx="17" cy="10" r="1.5" fill="#EA4B3E" />
               </svg>
             </span>
-            <h2 class="strip-title">Redacted before touching disk</h2>
+            <h2 class="strip-title">Safe with real local data</h2>
             <p class="strip-desc">
-              Auth headers, JSON secrets, JWT/Stripe/AWS patterns, query tokens, and bind parameters are scrubbed before SQLite WAL persistence.
+              Tokens, credentials, and sensitive fields are masked automatically before anything is saved on your machine.
             </p>
           </article>
 
@@ -255,9 +254,9 @@
                 <path d="M7.7 11.2L15.3 7.8M7.7 12.8L15.3 16.2" stroke="#8A93A5" stroke-width="1.5" stroke-linecap="round" />
               </svg>
             </span>
-            <h2 class="strip-title">Built for humans and MCP agents</h2>
+            <h2 class="strip-title">Proof for you and your AI agent</h2>
             <p class="strip-desc">
-              Explore request graphs in the embedded UI while coding agents invoke 8 MCP tools over <code class="code-font">vein mcp</code> to verify fixes.
+              Inspect issues visually in the live canvas, or let Claude Code, Cursor, and Antigravity verify every fix over MCP.
             </p>
           </article>
         </div>
@@ -267,7 +266,7 @@
       <section id="capabilities" class="band" aria-labelledby="capabilities-heading">
         <div class="rail showcase-section">
           <div class="showcase-header">
-            <h2 id="capabilities-heading" class="section-title">Inspect flow from click to query</h2>
+            <h2 id="capabilities-heading" class="section-title">From user click to database, live</h2>
 
             <div
               class="showcase-tabs"
@@ -283,8 +282,8 @@
                 tabindex="0"
                 class="showcase-tab"
                 data-shot-src="./assets/media/shot-single-trace.png"
-                data-shot-alt="Vein single-endpoint trace for GET /api/products showing products and reviews tables, expanded N+1 queries, findings, and connection waterfall"
-                data-shot-caption="Single-endpoint trace isolates one HTTP request end-to-end: table reads, expanded SQL fingerprints, findings, and synchronized connection waterfall playback."
+                data-shot-alt="Vein single-endpoint trace showing end-to-end request flow, database hits, findings, and timing waterfall"
+                data-shot-caption="Follow a single request end-to-end to see every database hit, hidden bug, and timing bottleneck in one view."
               >
                 Single Trace
               </button>
@@ -296,8 +295,8 @@
                 tabindex="-1"
                 class="showcase-tab"
                 data-shot-src="./assets/media/shot-app-map.png"
-                data-shot-alt="Vein App Map canvas connecting normalized HTTP routes on the left to PostgreSQL tables on the right"
-                data-shot-caption="App Map visualizes every observed HTTP endpoint against PostgreSQL tables touched, latency breakdown, and active severity badges."
+                data-shot-alt="Vein App Map showing routes connected to database tables with highlighted finding alerts"
+                data-shot-caption="See how your entire application talks to your database at a glance, with risky routes called out immediately."
               >
                 App Map
               </button>
@@ -309,8 +308,8 @@
                 tabindex="-1"
                 class="showcase-tab"
                 data-shot-src="./assets/media/shot-feature-flow.png"
-                data-shot-alt="Vein Feature Flow canvas tracing a multi-step checkout session across endpoints with expanded SQL lanes"
-                data-shot-caption="Feature Flow sequences multi-step journeys across endpoints with expanded SQL lanes and Step Play camera tracking."
+                data-shot-alt="Vein Feature Flow replaying a multi-step checkout journey across endpoints and database hits"
+                data-shot-caption="Replay real multi-step user journeys step by step and watch exactly where latency or broken queries happen."
               >
                 Feature Flow
               </button>
@@ -322,8 +321,8 @@
                 tabindex="-1"
                 class="showcase-tab"
                 data-shot-src="./assets/media/shot-capture-diff.png"
-                data-shot-alt="Vein Captures and Diff view comparing kopikita-before (30 reqs, 17 findings) against kopikita-after (12 reqs, 0 findings)"
-                data-shot-caption="Capture Diff aligns shared, removed, and new endpoints between Before and After windows with exact p95 DB and finding deltas."
+                data-shot-alt="Vein Capture Diff comparing Before and After runs with latency and finding deltas"
+                data-shot-caption="Record before and after a change to prove your refactor actually cut queries, lowered latency, and cleared findings."
               >
                 Capture Diff
               </button>
@@ -331,7 +330,7 @@
           </div>
 
           <p id="showcase-lead" class="showcase-lead">
-            Single-endpoint trace isolates one HTTP request end-to-end: table reads, expanded SQL fingerprints, findings, and synchronized connection waterfall playback.
+            Follow a single request end-to-end to see every database hit, hidden bug, and timing bottleneck in one view.
           </p>
 
           <div class="frame-box shot-stage">
@@ -343,7 +342,7 @@
               id="showcase-shot-img"
               class="shot-img"
               src="./assets/media/shot-single-trace.png"
-              alt="Vein single-endpoint trace for GET /api/products showing products and reviews tables, expanded N+1 queries, findings, and connection waterfall"
+              alt="Vein single-endpoint trace showing end-to-end request flow, database hits, findings, and timing waterfall"
               width="1600"
               height="900"
               loading="lazy"
@@ -356,39 +355,39 @@
       <section id="rules" class="band" aria-labelledby="rules-heading">
         <div class="rail engine-grid">
           <div class="engine-col">
-            <h2 id="rules-heading" class="section-title">47 runtime rules across 5 packs</h2>
+            <h2 id="rules-heading" class="section-title">47 automated checks, zero guesswork</h2>
             <p class="section-sub" style="margin-top: 0.65rem">
-              Evaluates live HTTP and PostgreSQL wire events as Critical, High, or Performance. Configure rules and budgets in <code class="code-font">vein.yml</code>.
+              Vein audits live traffic continuously across five categories, flagging issues that static linters miss.
             </p>
 
             <ul class="pack-summary-list" aria-label="Rule audit packs overview">
               <li class="pack-summary-row">
                 <span class="pack-summary-name">Security <span class="pack-summary-count">15</span></span>
-                <span class="pack-summary-desc">Field leaks, mass assignment, unparameterized SQL, missing tenant filters</span>
+                <span class="pack-summary-desc">Leaked fields, exposed credentials, unsafe inputs, missing access scopes</span>
               </li>
               <li class="pack-summary-row">
                 <span class="pack-summary-name">Integrity <span class="pack-summary-count">15</span></span>
-                <span class="pack-summary-desc">Unbounded writes, swallowed SQL errors, split transactions, lock contention</span>
+                <span class="pack-summary-desc">Unscoped mass writes, silent DB failures, broken transactions, lock risks</span>
               </li>
               <li class="pack-summary-row">
-                <span class="pack-summary-name">PG &amp; ORM <span class="pack-summary-count">11</span></span>
-                <span class="pack-summary-desc">N+1 query bursts, leading-wildcard LIKE, deep OFFSET, unbounded selects</span>
+                <span class="pack-summary-name">Database <span class="pack-summary-count">11</span></span>
+                <span class="pack-summary-desc">Runaway query loops, slow scans, unbounded fetches, chatty endpoints</span>
               </li>
               <li class="pack-summary-row">
                 <span class="pack-summary-name">Hygiene <span class="pack-summary-count">3</span></span>
-                <span class="pack-summary-desc">Response payload bloat, empty transactions, oversized request bodies</span>
+                <span class="pack-summary-desc">Bloated responses, wasted empty transactions, oversized payloads</span>
               </li>
               <li class="pack-summary-row">
                 <span class="pack-summary-name">AI Agentic <span class="pack-summary-count">3</span></span>
-                <span class="pack-summary-desc">Unscoped agent writes, PII context exfiltration, raw SQL generation risks</span>
+                <span class="pack-summary-desc">Unscoped agent writes, context data leaks, unsafe generated queries</span>
               </li>
             </ul>
           </div>
 
           <div class="engine-col">
-            <h3 class="section-title" style="font-size: 1.7rem">CLI gates &amp; MCP workflow</h3>
+            <h3 class="section-title" style="font-size: 1.7rem">Block regressions before merge</h3>
             <p class="section-sub" style="margin-top: 0.65rem">
-              Fail CI on regressions, generate standalone diff reports or OTLP/JSON traces, and wire your coding agent straight to live captures.
+              Enforce runtime budgets in CI, share standalone diff reports, or wire Vein directly into your coding agent.
             </p>
 
             <div class="cli-tabs" role="tablist" aria-label="CLI workflow recipes" data-tablist="cli-workflows">
@@ -429,7 +428,7 @@
 
             <div id="cli-panel-check" role="tabpanel" aria-labelledby="cli-tab-check" class="cli-block">
               <div class="cli-head">
-                <span>Exit non-zero when new findings or p95 budgets regress</span>
+                <span>Fail CI if new bugs or latency regressions appear</span>
                 <button
                   type="button"
                   class="copy-btn"
@@ -445,7 +444,7 @@
 
             <div id="cli-panel-report" role="tabpanel" aria-labelledby="cli-tab-report" class="cli-block" hidden>
               <div class="cli-head">
-                <span>Export standalone HTML diff report or OTLP spans</span>
+                <span>Export a shareable diff report or trace file</span>
                 <button
                   type="button"
                   class="copy-btn"
@@ -462,7 +461,7 @@ vein export-otlp after --output trace.json</code></pre>
 
             <div id="cli-panel-mcp" role="tabpanel" aria-labelledby="cli-tab-mcp" class="cli-block" hidden>
               <div class="cli-head">
-                <span>Generate config for Claude Code, Cursor, or Antigravity</span>
+                <span>Print setup config for your coding agent</span>
                 <button
                   type="button"
                   class="copy-btn"
@@ -477,7 +476,7 @@ vein export-otlp after --output trace.json</code></pre>
             </div>
 
             <p class="mcp-note">
-              Connect Claude Code, Cursor, or Antigravity via <code class="code-font">vein mcp</code> (8 tools covering capture windows, findings, request traces, diffs, and fix verification).
+              Works with Claude Code, Cursor, and Antigravity via <code class="code-font">vein mcp</code> so agents can record, diff, and prove fixes on their own.
             </p>
           </div>
         </div>
@@ -494,9 +493,9 @@ vein export-otlp after --output trace.json</code></pre>
 
             <div class="install-header">
               <div>
-                <h2 id="install-heading" class="section-title">Run Vein locally in two minutes</h2>
+                <h2 id="install-heading" class="section-title">Try Vein on your local app today</h2>
                 <p class="section-sub" style="margin-top: 0.5rem">
-                  Cross-platform single binary for Windows, macOS, and Linux. MIT licensed.
+                  Free, open source (MIT), and runs locally on Windows, macOS, and Linux.
                 </p>
               </div>
             </div>
@@ -619,7 +618,7 @@ vein status</code></pre>
             </svg>
             <span>Vein</span>
           </div>
-          <p class="footer-fine">MIT License. Local HTTP &amp; PostgreSQL runtime inspector.</p>
+          <p class="footer-fine">MIT License. Runtime visibility for local backends.</p>
         </div>
 
         <nav class="footer-links" aria-label="Footer links">
