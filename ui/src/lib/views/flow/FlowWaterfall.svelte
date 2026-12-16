@@ -7,7 +7,7 @@
    * Waterfall or Step Play is first opened, a few at a time, capped at `MAX_REQUESTS`.
    * A flow without request ids (manual, or saved before 07b-2) has nothing to play.
    */
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { SvelteMap } from 'svelte/reactivity';
   import { apiClient } from '../../api/client';
   import type {
@@ -92,7 +92,7 @@
 
   let activeFrameIndex = $state(-1);
   let activeStepKey = $state<string | null>(null);
-  let activePlayTarget = $state<FlowActivePlayTarget | null>(null);
+  let activePlayTarget = $state.raw<FlowActivePlayTarget | null>(null);
   const activeStep = $derived(
     activeStepKey ? (steps.find((s) => stepNodeKey(s.order) === activeStepKey) ?? null) : null
   );
@@ -276,7 +276,18 @@
     const idx = activeFrameIndex;
     if (idx < 0) return;
     const nextTarget = replay.targets[idx] ?? null;
-    if (nextTarget !== activePlayTarget) {
+    const prev = untrack(() => activePlayTarget);
+    const same =
+      prev === nextTarget ||
+      (prev !== null &&
+        nextTarget !== null &&
+        prev.stepKey === nextTarget.stepKey &&
+        prev.lanePrefix === nextTarget.lanePrefix &&
+        prev.queryId === nextTarget.queryId &&
+        prev.repeatIndex === nextTarget.repeatIndex &&
+        prev.repeatTotal === nextTarget.repeatTotal &&
+        prev.isLastInLane === nextTarget.isLastInLane);
+    if (!same) {
       activePlayTarget = nextTarget;
       onPlayTargetChange?.(nextTarget);
     }

@@ -125,7 +125,7 @@
   let playSpeed = $state<1 | 2>(1);
   let playPulseSeq = $state(0);
   let playHop = $state<FlowPlayHop>(0);
-  let playTarget = $state<FlowActivePlayTarget | null>(null);
+  let playTarget = $state.raw<FlowActivePlayTarget | null>(null);
   let followPlay = $state(true);
   let outlineOpen = $state(false);
   const flatRequestsById = $derived(indexRequestsById(flatRequests));
@@ -431,7 +431,7 @@
   }
   $effect(() => {
     const key = playStepKey;
-    if (!key || !followPlay || !canvasApi || flowNodes.length === 0) return;
+    if (!key || !followPlay || !canvasApi || untrack(() => flowNodes.length) === 0) return;
     requestAnimationFrame(() => focusStepRow(key, 480));
   });
   async function handleToggleStepPlay(): Promise<void> {
