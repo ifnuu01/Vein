@@ -8,18 +8,33 @@
    * A flow without request ids (manual, or saved before 07b-2) has nothing to play.
    */
   import { tick } from 'svelte';
+  import { SvelteMap } from 'svelte/reactivity';
   import { apiClient } from '../../api/client';
-  import type { EnrichedQueryEvent, FeOrigin, Finding, FlowStep, WorkspaceMap } from '../../api/types';
+  import type {
+    EnrichedQueryEvent,
+    FeOrigin,
+    Finding,
+    FlowStep,
+    RequestListItem,
+    UiRequestDetail,
+    WorkspaceMap
+  } from '../../api/types';
   import { stepLanes } from '../../flow/steps';
   import {
     buildWaterfall,
-    stepFrames,
     type PlayableStep,
     type PlayFrame,
     type WaterfallModel
   } from '../../waterfall/model';
   import WaterfallPanel from '../waterfall/WaterfallPanel.svelte';
-  import { matchFeOriginsToSteps, type FlowPlayHop } from './flowGraph';
+  import { createEmptyDetailsMap, createEmptyStringSet } from './flowDetails';
+  import { matchFeOriginsToSteps } from './flowGraph';
+  import {
+    buildFlowPlayFrames,
+    expandedPlayHopPlan,
+    type FlowActivePlayTarget,
+    type FlowPlayHop
+  } from './flowReplay';
   import FlowReplayBanner from './FlowReplayBanner.svelte';
   import { stepNodeKey } from './flowTypes';
 
@@ -32,6 +47,10 @@
     captureMap?: WorkspaceMap | null;
     feOrigins?: FeOrigin[];
     requestTraceIds?: ReadonlyMap<string, string | null>;
+    expandedStepKeys?: ReadonlySet<string>;
+    expandedSubIds?: ReadonlySet<string>;
+    requestDetails?: ReadonlyMap<string, UiRequestDetail>;
+    flatRequestsById?: ReadonlyMap<string, RequestListItem>;
     /** Flow's capture; null or expired means no SQL to show. */
     captureAvailable: boolean;
     disabled?: boolean;
@@ -41,6 +60,8 @@
     playHop?: FlowPlayHop;
     playSpeed?: 1 | 2;
     pulseSeq?: number;
+    onDetailsLoaded?: (merged: Map<string, UiRequestDetail>) => void;
+    onPlayTargetChange?: (target: FlowActivePlayTarget | null) => void;
     onSelectStep: (stepKey: string) => void;
     onPlayStepChange: (stepKey: string | null) => void;
   }
@@ -51,6 +72,10 @@
     captureMap = null,
     feOrigins = [],
     requestTraceIds,
+    expandedStepKeys = createEmptyStringSet(),
+    expandedSubIds = createEmptyStringSet(),
+    requestDetails = createEmptyDetailsMap(),
+    flatRequestsById,
     captureAvailable,
     disabled = false,
     open = $bindable(false),
@@ -59,11 +84,15 @@
     playHop = $bindable<FlowPlayHop>(0),
     playSpeed = $bindable<1 | 2>(1),
     pulseSeq = $bindable(0),
+    onDetailsLoaded,
+    onPlayTargetChange,
     onSelectStep,
     onPlayStepChange
   }: Props = $props();
 
+  let activeFrameIndex = $state(-1);
   let activeStepKey = $state<string | null>(null);
+  let activePlayTarget = $state<FlowActivePlayTarget | null>(null);
   const activeStep = $derived(
     activeStepKey ? (steps.find((s) => stepNodeKey(s.order) === activeStepKey) ?? null) : null
   );
@@ -76,19 +105,42 @@
 
   $effect(() => {
     const key = activeStepKey;
+    const target = activePlayTarget;
     const running = playing;
     const speed = playSpeed;
     const hasFe = activeStepOrigins.length > 0;
+    const subExpanded = expandedSubIds;
+    void activeFrameIndex;
     void pulseSeq;
     if (!key) {
       playHop = 0;
       return;
     }
     if (!running) {
-      playHop = 2;
+      playHop = 3;
       return;
     }
     const stepMs = speed === 2 ? 900 : 1800;
+    if (target && target.lanePrefix !== null) {
+      const plan = expandedPlayHopPlan(target, hasFe, subExpanded);
+      if (plan.finalHop <= 0) {
+        playHop = 0;
+        return;
+      }
+      playHop = 0;
+      const timers: number[] = [];
+      for (let h = 1; h <= plan.finalHop; h++) {
+        const delay = Math.round((stepMs * h) / (plan.finalHop + 1));
+        timers.push(
+          window.setTimeout(() => {
+            playHop = h as FlowPlayHop;
+          }, delay)
+        );
+      }
+      return () => {
+        for (const t of timers) window.clearTimeout(t);
+      };
+    }
     playHop = 0;
     if (hasFe) {
       const t1 = window.setTimeout(() => {
@@ -110,6 +162,7 @@
 
   let panelRef = $state<WaterfallPanel | null>(null);
   let queries = $state<EnrichedQueryEvent[] | null>(null);
+  let localDetails = $state.raw<Map<string, UiRequestDetail>>(createEmptyDetailsMap());
   let loadedFor = '';
   let loading = $state(false);
   let loadError = $state<string | null>(null);
@@ -132,6 +185,12 @@
   const requestIds = $derived(playable.flatMap((s) => s.requestIds));
   const canPlay = (): boolean => captureAvailable && playable.length > 0;
 
+  const mergedDetails = $derived.by(() => {
+    const merged = new SvelteMap<string, UiRequestDetail>(localDetails);
+    for (const [k, v] of requestDetails) merged.set(k, v);
+    return merged;
+  });
+
   const model = $derived<WaterfallModel | null>(
     queries && playable.length > 0
       ? buildWaterfall(queries, {
@@ -140,7 +199,22 @@
         })
       : null
   );
-  const frames = $derived<PlayFrame[]>(model ? stepFrames(playable, model) : []);
+  const replay = $derived(
+    model
+      ? buildFlowPlayFrames({
+          steps,
+          playable,
+          model,
+          expandedStepKeys,
+          queries: queries ?? [],
+          requestDetails: mergedDetails,
+          captureMap,
+          findings,
+          flatRequestsById
+        })
+      : { frames: [] as PlayFrame[], targets: [] as (FlowActivePlayTarget | null)[] }
+  );
+  const frames = $derived<PlayFrame[]>(replay.frames);
 
   async function loadQueries(): Promise<void> {
     const ids = requestIds.slice(0, MAX_REQUESTS);
@@ -150,13 +224,24 @@
     loadError = null;
     truncated = requestIds.length > MAX_REQUESTS;
     try {
-      const out: EnrichedQueryEvent[] = [];
-      for (let i = 0; i < ids.length; i += CONCURRENCY) {
-        const batch = await Promise.all(ids.slice(i, i + CONCURRENCY).map((id) => apiClient.getRequestDetail(id)));
-        for (const d of batch) out.push(...d.queries);
+      const merged = new SvelteMap<string, UiRequestDetail>(localDetails);
+      for (const [k, v] of requestDetails) merged.set(k, v);
+      const missing = ids.filter((id) => !merged.has(id));
+      for (let i = 0; i < missing.length; i += CONCURRENCY) {
+        const batch = await Promise.all(
+          missing.slice(i, i + CONCURRENCY).map((id) => apiClient.getRequestDetail(id))
+        );
+        for (const d of batch) merged.set(d.request.id, d);
       }
+      const out: EnrichedQueryEvent[] = [];
+      for (const id of ids) {
+        const d = merged.get(id);
+        if (d) out.push(...d.queries);
+      }
+      localDetails = merged;
       queries = out;
       loadedFor = key;
+      if (missing.length > 0) onDetailsLoaded?.(merged);
     } catch (err: unknown) {
       loadError = err instanceof Error ? err.message : 'Failed to load flow SQL.';
     } finally {
@@ -180,9 +265,22 @@
   }
 
   function handleFrame(frame: PlayFrame | null): void {
+    activeFrameIndex = frame ? frame.index : -1;
     activeStepKey = frame?.focusKey ?? null;
+    activePlayTarget = frame ? (replay.targets[frame.index] ?? null) : null;
     onPlayStepChange(activeStepKey);
+    onPlayTargetChange?.(activePlayTarget);
   }
+
+  $effect(() => {
+    const idx = activeFrameIndex;
+    if (idx < 0) return;
+    const nextTarget = replay.targets[idx] ?? null;
+    if (nextTarget !== activePlayTarget) {
+      activePlayTarget = nextTarget;
+      onPlayTargetChange?.(nextTarget);
+    }
+  });
 </script>
 
 {#if loading || loadError || truncated}
@@ -221,7 +319,15 @@
 >
   {#snippet telemetry()}
     {#if activeStep}
-      <FlowReplayBanner step={activeStep} totalSteps={steps.length} {findings} {captureMap} feOrigins={activeStepOrigins} {playHop} />
+      <FlowReplayBanner
+        step={activeStep}
+        totalSteps={steps.length}
+        {findings}
+        {captureMap}
+        feOrigins={activeStepOrigins}
+        {playHop}
+        playTarget={activePlayTarget}
+      />
     {/if}
   {/snippet}
 </WaterfallPanel>

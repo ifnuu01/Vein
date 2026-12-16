@@ -2,7 +2,7 @@
   import { AlertCircle, AlertTriangle, ArrowRight, Gauge, Network } from 'lucide-svelte';
   import type { FeOrigin, Finding, FlowStep, WorkspaceMap } from '../../api/types';
   import { stepLanes } from '../../flow/steps';
-  import { stepFindingsFor, stepTablesFor, type FlowPlayHop } from './flowGraph';
+  import { stepFindingsFor, stepTablesFor, type FlowActivePlayTarget, type FlowPlayHop } from './flowGraph';
 
   interface Props {
     step: FlowStep;
@@ -11,17 +11,25 @@
     captureMap: WorkspaceMap | null;
     feOrigins?: FeOrigin[];
     playHop: FlowPlayHop;
+    playTarget?: FlowActivePlayTarget | null;
   }
 
-  let { step, findings, captureMap, feOrigins = [], playHop }: Props = $props();
+  let { step, findings, captureMap, feOrigins = [], playHop, playTarget = null }: Props = $props();
 
   const lanes = $derived(stepLanes(step));
   const tables = $derived(stepTablesFor(step, captureMap));
   const stepFindings = $derived(stepFindingsFor(step, findings));
   const totalSql = $derived(tables.reduce((sum, t) => sum + t.sqlCount, 0));
-  const primaryFinding = $derived(stepFindings[0] ?? null);
+  const matchedFinding = $derived.by(() => {
+    if (!playTarget?.fingerprint) return stepFindings[0] ?? null;
+    const raw = findings.find(
+      (f) => f.sql_fingerprint === playTarget.fingerprint && stepFindings.some((sf) => sf.id === f.id)
+    );
+    return raw ? (stepFindings.find((sf) => sf.id === raw.id) ?? stepFindings[0] ?? null) : (stepFindings[0] ?? null);
+  });
+  const primaryFinding = $derived(matchedFinding);
   const primaryOrigin = $derived(feOrigins[0] ?? null);
-  const hasFe = $derived(feOrigins.length > 0);
+  const hasFe = $derived(feOrigins.length > 0 && (!playTarget || playTarget.isFirstInStep));
   const dbHopTarget = $derived(hasFe ? 1 : 0);
   const findingHopTarget = $derived((hasFe ? 1 : 0) + (tables.length > 0 ? 1 : 0));
 </script>
@@ -44,7 +52,15 @@
       <ArrowRight class="h-3 w-3 shrink-0" style="color: {playHop === 0 ? '#60A5FA' : 'var(--muted-foreground)'};" />
     {/if}
 
-    {#if tables.length > 0}
+    {#if playTarget && playTarget.lanePrefix !== null}
+      <span
+        class="code-font truncate rounded px-1.5 py-0.5 font-medium"
+        style:color={playHop >= dbHopTarget ? '#EA4B3E' : 'var(--muted-foreground)'}
+        style:background-color={playHop >= dbHopTarget ? 'rgba(234, 75, 62, 0.14)' : 'var(--accent)'}
+      >
+        {playTarget.table ?? 'No SQL'}{playTarget.repeatTotal > 1 ? ` (${playTarget.repeatIndex}/${playTarget.repeatTotal})` : ''} · {playTarget.durationMs} ms · query {playTarget.queryIndexInStep}/{playTarget.queryCountInStep}
+      </span>
+    {:else if tables.length > 0}
       <span
         class="code-font truncate rounded px-1.5 py-0.5 font-medium"
         style:color={playHop >= dbHopTarget ? '#EA4B3E' : 'var(--muted-foreground)'}

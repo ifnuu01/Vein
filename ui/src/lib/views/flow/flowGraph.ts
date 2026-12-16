@@ -9,6 +9,7 @@ import type {
 import type { CanvasEdge } from '../../canvas/types';
 import { formatEndpoint, severityRank } from '../../domain/severity';
 import { stepLanes } from '../../flow/steps';
+import type { FlowActivePlayTarget, FlowPlayHop } from './flowReplay';
 import {
   buildExpandedStepSubgraph,
   computeExpandedStepHeight,
@@ -280,7 +281,7 @@ export function computeColumnLayout(
   return out;
 }
 
-export type FlowPlayHop = 0 | 1 | 2;
+export type { FlowActivePlayTarget, FlowPlayHop } from './flowReplay';
 
 export function buildFlowGraph(params: {
   steps: readonly FlowStep[];
@@ -291,6 +292,7 @@ export function buildFlowGraph(params: {
   selectedNodeId: string | null;
   playStepKey: string | null;
   playHop?: FlowPlayHop;
+  playTarget?: FlowActivePlayTarget | null;
   playPulseKey?: string;
   playDurationMs?: number;
   isPlaying?: boolean;
@@ -407,8 +409,12 @@ export function buildFlowGraph(params: {
           playActive: isPlayActive
         }
       });
+      const feIntroDone =
+        params.playTarget?.stepKey === stepKey &&
+        params.playTarget.lanePrefix !== null &&
+        !params.playTarget.isFirstInStep;
       const fePlayFlow: 'active' | 'done' | undefined = isPlayActive
-        ? !params.isPlaying || hop >= 1
+        ? !params.isPlaying || hop >= 1 || feIntroDone
           ? 'done'
           : 'active'
         : undefined;
@@ -475,6 +481,7 @@ export function buildFlowGraph(params: {
         isPlayActive,
         isPlaying: params.isPlaying,
         playHop: hop,
+        playTarget: params.playTarget,
         hasFe,
         playPulseKey: params.playPulseKey,
         playDurationMs: params.playDurationMs,
@@ -609,8 +616,14 @@ export function buildFlowGraph(params: {
     const curr = stepNodes[i];
     const seqActive = curr.node.id === params.playStepKey;
     const seqVisited = activeStepIdx > 0 && i < activeStepIdx;
+    const seqIntroDone = Boolean(
+      params.playTarget &&
+        params.playTarget.stepKey === curr.node.id &&
+        params.playTarget.lanePrefix !== null &&
+        !params.playTarget.isFirstInStep
+    );
     const seqPlayFlow: 'active' | 'done' | undefined = seqActive
-      ? !params.isPlaying || currentHop >= 1
+      ? !params.isPlaying || currentHop >= 1 || seqIntroDone
         ? 'done'
         : 'active'
       : seqVisited

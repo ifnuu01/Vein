@@ -28,6 +28,7 @@
     endpointsError: string | null;
     onRenameTitle: (nextTitle: string) => void;
     onChangeViewMode: (nextMode: 'canvas' | 'timeline') => void;
+    floating?: boolean;
     onChangeGroupingMode?: (nextMode: 'grouped' | 'flat') => void;
     onOpenEndpointPicker: () => void;
     onAddManualStep: (endpoint: EndpointMapNode) => void;
@@ -53,6 +54,7 @@
     endpointsError,
     onRenameTitle,
     onChangeViewMode,
+    floating = true,
     onChangeGroupingMode,
     onOpenEndpointPicker,
     onAddManualStep,
@@ -134,8 +136,10 @@
   id="canvas-subbar"
   role="region"
   aria-label="Feature Flow controls"
-  class="hud-overlay nowheel nopan overscroll-contain fixed left-1/2 z-20 flex max-w-[calc(100vw-24px)] -translate-x-1/2 flex-col items-center gap-2"
-  style="top: var(--hud-top, 60px);"
+  class={floating
+    ? 'hud-overlay nowheel nopan overscroll-contain fixed left-1/2 z-20 flex max-w-[calc(100vw-24px)] -translate-x-1/2 flex-col items-center gap-2'
+    : 'hud-overlay nowheel nopan overscroll-contain relative z-20 mx-auto flex w-full max-w-[1120px] flex-col items-center gap-2'}
+  style={floating ? 'top: var(--hud-top, 60px);' : undefined}
   onwheel={(e) => e.stopPropagation()}
   onpointerdown={(e) => e.stopPropagation()}
 >

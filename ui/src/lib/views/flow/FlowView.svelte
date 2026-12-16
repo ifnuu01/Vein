@@ -40,13 +40,15 @@
     type FlowPlayHop
   } from './flowGraph';
   import { createFlowSaver, fetchFlowBundle } from './flowPersistence';
+  import { computeFlowHopDurationMs, type FlowActivePlayTarget } from './flowReplay';
   import {
     createDefaultHeaders,
     normalizeCanvasTexts,
     resetDefaultHeaderPositions,
     resolveFlowSelection,
     stepNodeKey,
-    type FlowCanvasNode
+    type FlowCanvasNode,
+    type TidySnapshot
   } from './flowTypes';
 
   interface Props {
@@ -104,11 +106,6 @@
   let selectedTextId = $state<string | null>(null);
   let editingTextId = $state<string | null>(null);
   let addTextMode = $state(false);
-  interface TidySnapshot {
-    nodes: Record<string, { x: number; y: number }>;
-    canvasTexts: CanvasTextAnnotation[];
-    ephemeral?: boolean;
-  }
   let tidyUndoSnapshot = $state<TidySnapshot | null>(null);
 
   let availableEndpoints = $state<EndpointMapNode[]>([]);
@@ -128,6 +125,7 @@
   let playSpeed = $state<1 | 2>(1);
   let playPulseSeq = $state(0);
   let playHop = $state<FlowPlayHop>(0);
+  let playTarget = $state<FlowActivePlayTarget | null>(null);
   let followPlay = $state(true);
   let outlineOpen = $state(false);
   const flatRequestsById = $derived(indexRequestsById(flatRequests));
@@ -231,12 +229,11 @@
 
   $effect(() => {
     const isManual = captureId === null;
-    const stepMs = playSpeed === 2 ? 900 : 1800;
-    const hopDur = activePlayHasFe ? Math.round(stepMs * 0.33) : Math.round(stepMs * 0.46);
+    const hopDur = computeFlowHopDurationMs(playSpeed, activePlayHasFe, playTarget, expandedSubIds);
     const graph = buildFlowGraph({
       steps: displaySteps, findings, captureMap,
       layoutNodes: groupingMode === 'flat' || anyStepExpanded ? ephemeralPositions : layoutNodes,
-      collapseClean, selectedNodeId, playStepKey, playHop, playPulseKey: `${playPulseSeq}`, playDurationMs: hopDur,
+      collapseClean, selectedNodeId, playStepKey, playHop, playTarget, playPulseKey: `${playPulseSeq}`, playDurationMs: hopDur,
       isPlaying: playPlaying, isManual, interactive: !addTextMode,
       feOrigins: showFeOrigins ? feOrigins : [], requestTraceIds,
       expandedStepKeys, expandedSubIds, requestDetails, flatRequestsById,
@@ -454,8 +451,8 @@
   onkeydown={(e) => handleFlowKeyDown(e, windowHandlersCtx)}
 />
 
-{#snippet renderSubbar()}
-  <FlowSubbar {title} {captureId} {captureStatus} {captures} {nav} {addTextMode} {viewMode} {groupingMode} {groupingLoading} {selectedText} {availableEndpoints} {endpointsLoading} {endpointsError} onRenameTitle={handleRenameTitle} onChangeViewMode={handleChangeViewMode} onChangeGroupingMode={(m) => void handleChangeGroupingMode(m)} onOpenEndpointPicker={() => void loadManualEndpoints()} onAddManualStep={addManualStep} onChangeTextFontSize={(nextSize) => updateSelectedText((t) => ({ ...t, fontSize: nextSize }))} onToggleTextBold={() => updateSelectedText((t) => ({ ...t, fontWeight: t.fontWeight >= 700 ? 400 : 700 }))} onSetTextColor={(color) => updateSelectedText((t) => ({ ...t, color }))} onDeleteText={deleteCanvasText} />
+{#snippet renderSubbar(floating = true)}
+  <FlowSubbar {title} {captureId} {captureStatus} {captures} {nav} {addTextMode} {viewMode} {floating} {groupingMode} {groupingLoading} {selectedText} {availableEndpoints} {endpointsLoading} {endpointsError} onRenameTitle={handleRenameTitle} onChangeViewMode={handleChangeViewMode} onChangeGroupingMode={(m) => void handleChangeGroupingMode(m)} onOpenEndpointPicker={() => void loadManualEndpoints()} onAddManualStep={addManualStep} onChangeTextFontSize={(nextSize) => updateSelectedText((t) => ({ ...t, fontSize: nextSize }))} onToggleTextBold={() => updateSelectedText((t) => ({ ...t, fontWeight: t.fontWeight >= 700 ? 400 : 700 }))} onSetTextColor={(color) => updateSelectedText((t) => ({ ...t, color }))} onDeleteText={deleteCanvasText} />
 {/snippet}
 
 <section data-testid="flow-view" data-flow-id={currentFlowId ?? ''} aria-label="Feature Flow" class="relative h-full w-full overflow-hidden">
@@ -463,7 +460,7 @@
     <FlowLoadState {loading} {loadError} canRetry={Boolean(tab.flowId)} onRetry={() => { if (tab.flowId) void loadSavedFlow(tab.flowId); }} />
   {:else if viewMode === 'timeline'}
     <div class="flex h-full w-full flex-col overflow-hidden">
-      <div class="px-3 pt-3 sm:px-5 shrink-0">{@render renderSubbar()}</div>
+      <div class="shrink-0 px-3 pt-2 pb-1 sm:px-5">{@render renderSubbar(false)}</div>
       <FlowTimelineView steps={displaySteps} {findings} {captureMap} {captureId} {captureStatus} {feOrigins} {requestTraceIds} {collapseClean} {nav} onToggleCollapseClean={() => (collapseClean = !collapseClean)} onOpenStepPlay={() => { viewMode = 'canvas'; void tick().then(() => handleToggleStepPlay()); }} />
     </div>
   {:else}
@@ -494,7 +491,7 @@
         </div>
       {/if}
 
-      <FlowWaterfall bind:this={waterfallRef} bind:open={waterfallOpen} bind:stepActive={stepPlayActive} bind:playing={playPlaying} bind:playHop bind:playSpeed bind:pulseSeq={playPulseSeq} steps={displaySteps} {findings} {captureMap} feOrigins={showFeOrigins ? feOrigins : []} {requestTraceIds} captureAvailable={captureId !== null && captureStatus !== 'expired'} onSelectStep={(key) => { selectedNodeId = key; focusStepRow(key, 360); }} onPlayStepChange={(key) => { playStepKey = key; }} />
+      <FlowWaterfall bind:this={waterfallRef} bind:open={waterfallOpen} bind:stepActive={stepPlayActive} bind:playing={playPlaying} bind:playHop bind:playSpeed bind:pulseSeq={playPulseSeq} steps={displaySteps} {findings} {captureMap} feOrigins={showFeOrigins ? feOrigins : []} {requestTraceIds} {expandedStepKeys} {expandedSubIds} {requestDetails} {flatRequestsById} captureAvailable={captureId !== null && captureStatus !== 'expired'} onDetailsLoaded={(merged) => { requestDetails = merged; }} onPlayTargetChange={(t) => { playTarget = t; }} onSelectStep={(key) => { selectedNodeId = key; focusStepRow(key, 360); }} onPlayStepChange={(key) => { playStepKey = key; }} />
     </div>
   {/if}
 </section>
