@@ -118,6 +118,12 @@ export const stepDbNodeKey = (order: number): string => `step-${order}:db`;
 export const stepFindingNodeKey = (order: number): string => `step-${order}:findings`;
 export const feOriginNodeKey = (id: string): string => `fe-origin:${id}`;
 
+export interface TidySnapshot {
+  nodes: Record<string, { x: number; y: number }>;
+  canvasTexts: CanvasTextAnnotation[];
+  ephemeral?: boolean;
+}
+
 export interface FlowSelectionTarget {
   nodeId: string;
   order: number;

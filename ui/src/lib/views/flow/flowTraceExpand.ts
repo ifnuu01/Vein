@@ -2,6 +2,11 @@ import type { Finding, FlowStep, RuleClass } from '../../api/types';
 import type { CanvasEdge, CanvasNode } from '../../canvas/types';
 import { severityRank } from '../../domain/severity';
 import {
+  createLanePlayContext,
+  type FlowActivePlayTarget,
+  type FlowPlayHop
+} from './flowReplay';
+import {
   computeExpandedStepHeight,
   expandedPatternHeight,
   extractStepTraceSummary,
@@ -70,7 +75,8 @@ function buildLaneSubgraph(params: {
   dimmed: boolean;
   isPlayActive: boolean;
   isPlaying?: boolean;
-  playHop: 0 | 1 | 2;
+  playHop: FlowPlayHop;
+  playTarget?: FlowActivePlayTarget | null;
   hasFe: boolean;
   playPulseKey?: string;
   playDurationMs?: number;
@@ -85,23 +91,18 @@ function buildLaneSubgraph(params: {
   const tableX = isMultiLane ? 900 : 580;
   const patternX = isMultiLane ? 1120 : 800;
 
-  const hasTables = lane.tables.length > 0;
-  const dbHopTarget = params.hasFe ? 1 : 0;
-  const findingHopTarget = (params.hasFe ? 1 : 0) + (hasTables ? 1 : 0);
-  const dbPlayFlow: 'active' | 'done' | undefined = params.isPlayActive
-    ? !params.isPlaying || params.playHop > dbHopTarget
-      ? 'done'
-      : params.playHop === dbHopTarget
-        ? 'active'
-        : undefined
-    : undefined;
-  const rightPlayFlow: 'active' | 'done' | undefined = params.isPlayActive
-    ? !params.isPlaying || params.playHop > findingHopTarget
-      ? 'done'
-      : params.playHop === findingHopTarget
-        ? 'active'
-        : undefined
-    : undefined;
+  const playCtx = createLanePlayContext({
+    isPlayActive: params.isPlayActive,
+    isPlaying: params.isPlaying,
+    playHop: params.playHop,
+    hasFe: params.hasFe,
+    hasTables: lane.tables.length > 0,
+    lanePrefix: prefix,
+    playTarget: params.playTarget,
+    expandedSubIds: params.expandedSubIds,
+    playDurationMs: params.playDurationMs,
+    playPulseKey: params.playPulseKey
+  });
 
   const tableIndexByName = new Map(lane.tables.map((t, idx) => [t.table, idx]));
   const rawLaneFindings = lane.findingIds
@@ -162,7 +163,7 @@ function buildLaneSubgraph(params: {
         selected: params.selectedNodeId === prefix,
         highlighted: !params.dimmed && params.selectedNodeId === prefix,
         dimmed: params.dimmed,
-        playActive: params.isPlayActive
+        playActive: playCtx.lanePlayActive
       }
     });
     edges.push({
@@ -180,11 +181,7 @@ function buildLaneSubgraph(params: {
         kind: 'trace_flow',
         dimmed: params.dimmed,
         highlighted: !params.dimmed,
-        playFlow: dbPlayFlow,
-        playColor: dbPlayFlow ? '#EA4B3E' : undefined,
-        playDurationMs: dbPlayFlow === 'active' ? params.playDurationMs : undefined,
-        playPulseKey:
-          dbPlayFlow === 'active' && params.playPulseKey ? `${params.playPulseKey}-${prefix}` : undefined
+        ...playCtx.epEdge
       }
     });
   }
@@ -192,6 +189,7 @@ function buildLaneSubgraph(params: {
   let cursorY = baseY;
   let tablesColH = 0;
   const tableTargetsForResp: string[] = [];
+  let activePatId: string | null = null;
 
   for (const tbl of lane.tables) {
     const tId = stepTableNodeId(prefix, tbl.table);
@@ -224,7 +222,8 @@ function buildLaneSubgraph(params: {
         selected: params.selectedNodeId === tId,
         highlighted: !params.dimmed && params.selectedNodeId === tId,
         dimmed: params.dimmed,
-        playActive: params.isPlayActive
+        playActive: playCtx.isTableActive(tbl.table),
+        playArrived: playCtx.isTableArrived(tbl.table)
       }
     });
     edges.push({
@@ -240,11 +239,7 @@ function buildLaneSubgraph(params: {
         hasAmbiguous: tbl.hasAmbiguous,
         dimmed: params.dimmed,
         highlighted: !params.dimmed,
-        playFlow: dbPlayFlow,
-        playColor: dbPlayFlow ? '#EA4B3E' : undefined,
-        playDurationMs: dbPlayFlow === 'active' ? params.playDurationMs : undefined,
-        playPulseKey:
-          dbPlayFlow === 'active' && params.playPulseKey ? `${params.playPulseKey}-db-${prefix}-${tbl.table}` : undefined
+        ...playCtx.tableEdge(tbl.table)
       }
     });
 
@@ -254,6 +249,9 @@ function buildLaneSubgraph(params: {
       const pId = stepPatternNodeId(prefix, tbl.table, idx);
       const isPatExpanded = params.expandedSubIds.has(pId);
       const pPos = params.layoutNodes[pId] ?? { x: patColX, y: patY };
+      if (playCtx.isPatternActive(tbl.table, pat.sqlFingerprint)) {
+        activePatId = pId;
+      }
       nodes.push({
         id: pId,
         type: 'veinNode',
@@ -273,7 +271,8 @@ function buildLaneSubgraph(params: {
           selected: params.selectedNodeId === pId,
           highlighted: !params.dimmed && params.selectedNodeId === pId,
           dimmed: params.dimmed,
-          playActive: params.isPlayActive
+          playActive: playCtx.isPatternActive(tbl.table, pat.sqlFingerprint),
+          playArrived: playCtx.isPatternArrived(tbl.table, pat.sqlFingerprint)
         }
       });
       edges.push({
@@ -287,8 +286,7 @@ function buildLaneSubgraph(params: {
           hasAmbiguous: pat.hasAmbiguous,
           dimmed: params.dimmed,
           highlighted: !params.dimmed,
-          playFlow: dbPlayFlow,
-          playColor: dbPlayFlow ? '#EA4B3E' : undefined
+          ...playCtx.patternEdge(tbl.table, pat.sqlFingerprint)
         }
       });
       tableTargetsForResp.push(pId);
@@ -309,6 +307,13 @@ function buildLaneSubgraph(params: {
         : rightY;
     const rPos = params.layoutNodes[respId] ?? { x: rightX, y: defaultRespY };
     const topSev = laneFindings.length > 0 ? laneFindings[0].severity : null;
+    const activeRespSources = new Set<string>(
+      activePatId
+        ? [activePatId]
+        : params.playTarget?.table
+          ? [stepTableNodeId(prefix, params.playTarget.table)]
+          : [sourceId]
+    );
     nodes.push({
       id: respId,
       type: 'veinNode',
@@ -325,7 +330,8 @@ function buildLaneSubgraph(params: {
         selected: params.selectedNodeId === respId,
         highlighted: !params.dimmed && params.selectedNodeId === respId,
         dimmed: params.dimmed,
-        playActive: params.isPlayActive
+        playActive: playCtx.isRespActive(),
+        playArrived: playCtx.isRespArrived()
       }
     });
 
@@ -341,11 +347,7 @@ function buildLaneSubgraph(params: {
           kind: 'trace_flow',
           dimmed: params.dimmed,
           highlighted: !params.dimmed,
-          playFlow: rightPlayFlow,
-          playColor: rightPlayFlow ? '#10B981' : undefined,
-          playDurationMs: rightPlayFlow === 'active' ? params.playDurationMs : undefined,
-          playPulseKey:
-            rightPlayFlow === 'active' && params.playPulseKey ? `${params.playPulseKey}-resp-${prefix}` : undefined
+          ...playCtx.respEdge(src, activeRespSources, lane.response.status)
         }
       });
     }
@@ -358,6 +360,9 @@ function buildLaneSubgraph(params: {
     const fColor = severityColorHex(item.severity);
     let worst = item.severity;
     if (severityRank(worst) > severityRank(item.severity)) worst = item.severity;
+    const ownerInfo = findingOwners.get(item.id);
+    const ownerFp = ownerInfo?.fp ?? '';
+    const hasTableOwners = Boolean(ownerInfo && ownerInfo.tables.length > 0);
 
     nodes.push({
       id: fId,
@@ -374,11 +379,11 @@ function buildLaneSubgraph(params: {
         selected: params.selectedNodeId === fId,
         highlighted: !params.dimmed && params.selectedNodeId === fId,
         dimmed: params.dimmed,
-        playActive: params.isPlayActive
+        playActive: playCtx.isFindingActive(ownerFp, hasTableOwners),
+        playArrived: playCtx.isFindingArrived(ownerFp, hasTableOwners)
       }
     });
 
-    const ownerInfo = findingOwners.get(item.id);
     if (!ownerInfo || ownerInfo.tables.length === 0) {
       edges.push({
         id: `flow-exp:${sourceId}->${fId}`,
@@ -392,8 +397,7 @@ function buildLaneSubgraph(params: {
           dashed: true,
           dimmed: params.dimmed,
           highlighted: !params.dimmed,
-          playFlow: rightPlayFlow,
-          playColor: rightPlayFlow ? fColor : undefined
+          ...playCtx.findingEdge({ findingId: item.id, severityColor: fColor, fp: ownerFp })
         }
       });
     } else {
@@ -418,11 +422,14 @@ function buildLaneSubgraph(params: {
             dashed: true,
             dimmed: params.dimmed,
             highlighted: !params.dimmed,
-            playFlow: rightPlayFlow,
-            playColor: rightPlayFlow ? fColor : undefined,
-            playDurationMs: rightPlayFlow === 'active' ? params.playDurationMs : undefined,
-            playPulseKey:
-              rightPlayFlow === 'active' && params.playPulseKey ? `${params.playPulseKey}-f-${prefix}-${item.id}` : undefined
+            ...playCtx.findingEdge({
+              findingId: item.id,
+              severityColor: fColor,
+              fp: ownerFp,
+              ownerTable: tblName,
+              ownerPatId: ownerSrc !== tId ? ownerSrc : undefined,
+              activePatId
+            })
           }
         });
       }
@@ -445,7 +452,8 @@ export function buildExpandedStepSubgraph(params: {
   dimmed: boolean;
   isPlayActive: boolean;
   isPlaying?: boolean;
-  playHop: 0 | 1 | 2;
+  playHop: FlowPlayHop;
+  playTarget?: FlowActivePlayTarget | null;
   hasFe: boolean;
   playPulseKey?: string;
   playDurationMs?: number;
@@ -474,6 +482,7 @@ export function buildExpandedStepSubgraph(params: {
       isPlayActive: params.isPlayActive,
       isPlaying: params.isPlaying,
       playHop: params.playHop,
+      playTarget: params.playTarget,
       hasFe: params.hasFe,
       playPulseKey: params.playPulseKey,
       playDurationMs: params.playDurationMs,

@@ -58,6 +58,7 @@ export interface LaneTraceSummary {
   requestPath?: string;
   runNumber?: number;
   endpoint: string;
+  requestIds: string[];
   hitCount: number;
   totalSql: number;
   durationMs: number;
@@ -310,6 +311,7 @@ function summarizeLaneRequests(params: {
     ...(requestPath ? { requestPath } : {}),
     ...(params.runNumber !== undefined ? { runNumber: params.runNumber } : {}),
     endpoint: params.endpoint,
+    requestIds: Array.from(seenReq),
     hitCount: params.hitCount,
     totalSql: tables.reduce((s, t) => s + t.sqlCount, 0),
     durationMs: response?.durationMs ?? 0,
