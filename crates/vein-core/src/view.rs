@@ -87,6 +87,12 @@ pub struct QueryAttributionDetail {
     pub query_id: String,
     pub request_id: Option<String>,
     pub attribution: Attribution,
+    /// Estimated attribution confidence in basis points (`0..=10_000`).
+    #[serde(default)]
+    pub confidence_bps: u32,
+    /// Short machine-readable classification of the winning attribution signal.
+    #[serde(default)]
+    pub reason: String,
     pub candidates: Vec<CandidateScore>,
 }
 

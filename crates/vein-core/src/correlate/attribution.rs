@@ -93,11 +93,19 @@ fn queries_share_burst(
     prev.tx_state == TxState::InTransaction || gap <= burst_gap_ms
 }
 
+pub(super) struct ConnectionAffinity {
+    pub(super) request_id: String,
+    pub(super) end_ts_ms: i64,
+    pub(super) in_transaction: bool,
+    pub(super) strong: bool,
+}
+
 pub(super) fn attribute_query(
     query: &QueryEvent,
     burst: (i64, i64),
     eligible_requests: &[&HttpEvent],
     external_commenter: Option<&SqlCommenter>,
+    affinity: Option<&ConnectionAffinity>,
     config: &CorrelationConfig,
 ) -> QueryAttributionDetail {
     let commenter_owned;
@@ -116,13 +124,14 @@ pub(super) fn attribute_query(
         .as_deref()
         .or_else(|| commenter.traceparent());
     if let Some(tp) = query_tp
-        && let Some(detail) = match_by_traceparent(query, tp, burst, eligible_requests, config)
+        && let Some(detail) =
+            match_by_traceparent(query, tp, burst, eligible_requests, affinity, config)
     {
         return detail;
     }
 
     if let Some(detail) =
-        match_by_commenter_route(query, commenter, burst, eligible_requests, config)
+        match_by_commenter_route(query, commenter, burst, eligible_requests, affinity, config)
     {
         return detail;
     }
@@ -138,6 +147,8 @@ pub(super) fn attribute_query(
             query_id: query.id.clone(),
             request_id: None,
             attribution: Attribution::Background,
+            confidence_bps: 0,
+            reason: "background".to_owned(),
             candidates: Vec::new(),
         };
     }
@@ -149,6 +160,8 @@ pub(super) fn attribute_query(
             query_id: query.id.clone(),
             request_id: Some(winner.id.clone()),
             attribution: Attribution::Likely,
+            confidence_bps: 8_500,
+            reason: "unique_window".to_owned(),
             candidates: vec![score],
         };
     }
@@ -179,17 +192,61 @@ pub(super) fn attribute_query(
             query_id: query.id.clone(),
             request_id: Some(winner.id.clone()),
             attribution: Attribution::Likely,
+            confidence_bps: 7_500,
+            reason: "burst_window".to_owned(),
             candidates: vec![score],
         };
     }
 
-    let ranked = rank_candidates(pool, q_start, scoring_span, config.clock_skew_tolerance_ms);
+    if let Some(aff) = affinity
+        && aff.in_transaction
+        && aff.strong
+        && q_start.saturating_sub(aff.end_ts_ms) <= config.burst_gap_ms
+        && let Some(winner) = pool.iter().copied().find(|req| req.id == aff.request_id)
+    {
+        let mut ranked = rank_candidates(
+            pool,
+            q_start,
+            scoring_span,
+            Some(aff.request_id.as_str()),
+            config.clock_skew_tolerance_ms,
+        );
+        if let Some(pos) = ranked.iter().position(|c| c.request_id == winner.id)
+            && pos > 0
+        {
+            let promoted = ranked.remove(pos);
+            ranked.insert(0, promoted);
+        }
+        return QueryAttributionDetail {
+            query_id: query.id.clone(),
+            request_id: Some(winner.id.clone()),
+            attribution: Attribution::Likely,
+            confidence_bps: 8_000,
+            reason: "tx_connection_affinity".to_owned(),
+            candidates: ranked,
+        };
+    }
+
+    let preferred_req = affinity
+        .filter(|aff| aff.strong)
+        .map(|aff| aff.request_id.as_str());
+    let ranked = rank_candidates(
+        pool,
+        q_start,
+        scoring_span,
+        preferred_req,
+        config.clock_skew_tolerance_ms,
+    );
     let top_id = ranked.first().map(|c| c.request_id.clone());
+    let count = u32::try_from(ranked.len()).unwrap_or(u32::MAX).max(2);
+    let confidence_bps = (10_000 / count).min(5_000);
 
     QueryAttributionDetail {
         query_id: query.id.clone(),
         request_id: top_id,
         attribution: Attribution::Ambiguous,
+        confidence_bps,
+        reason: "ambiguous_overlap".to_owned(),
         candidates: ranked,
     }
 }
@@ -199,6 +256,7 @@ fn match_by_traceparent(
     query_tp: &str,
     burst: (i64, i64),
     eligible_requests: &[&HttpEvent],
+    affinity: Option<&ConnectionAffinity>,
     config: &CorrelationConfig,
 ) -> Option<QueryAttributionDetail> {
     let matches: Vec<&HttpEvent> = eligible_requests
@@ -218,13 +276,24 @@ fn match_by_traceparent(
     let q_start = query.start_ts_ms;
     let q_end = query.end_ts_ms.max(query.start_ts_ms);
     let span = (burst.0.min(q_start), burst.1.max(q_end));
-    let ranked = rank_candidates(&matches, q_start, span, config.clock_skew_tolerance_ms);
+    let preferred = affinity
+        .filter(|aff| aff.strong)
+        .map(|aff| aff.request_id.as_str());
+    let ranked = rank_candidates(
+        &matches,
+        q_start,
+        span,
+        preferred,
+        config.clock_skew_tolerance_ms,
+    );
     let winner_id = ranked.first().map(|c| c.request_id.clone())?;
 
     Some(QueryAttributionDetail {
         query_id: query.id.clone(),
         request_id: Some(winner_id),
         attribution: Attribution::Exact,
+        confidence_bps: 10_000,
+        reason: "traceparent".to_owned(),
         candidates: ranked,
     })
 }
@@ -234,6 +303,7 @@ fn match_by_commenter_route(
     commenter: &SqlCommenter,
     burst: (i64, i64),
     eligible_requests: &[&HttpEvent],
+    affinity: Option<&ConnectionAffinity>,
     config: &CorrelationConfig,
 ) -> Option<QueryAttributionDetail> {
     let commenter_route = commenter.route();
@@ -288,18 +358,34 @@ fn match_by_commenter_route(
     }
 
     let span = (burst.0.min(q_start), burst.1.max(q_end));
-    let ranked = rank_candidates(&candidates, q_start, span, config.clock_skew_tolerance_ms);
+    let preferred = affinity
+        .filter(|aff| aff.strong)
+        .map(|aff| aff.request_id.as_str());
+    let ranked = rank_candidates(
+        &candidates,
+        q_start,
+        span,
+        preferred,
+        config.clock_skew_tolerance_ms,
+    );
     let winner_id = ranked.first().map(|c| c.request_id.clone())?;
-    let attribution = if ranked.len() == 1 {
-        Attribution::Exact
+    let (attribution, confidence_bps, reason) = if ranked.len() == 1 {
+        (Attribution::Exact, 10_000, "sqlcommenter".to_owned())
     } else {
-        Attribution::Ambiguous
+        let count = u32::try_from(ranked.len()).unwrap_or(u32::MAX).max(2);
+        (
+            Attribution::Ambiguous,
+            (10_000 / count).min(5_000),
+            "sqlcommenter_ambiguous".to_owned(),
+        )
     };
 
     Some(QueryAttributionDetail {
         query_id: query.id.clone(),
         request_id: Some(winner_id),
         attribution,
+        confidence_bps,
+        reason,
         candidates: ranked,
     })
 }
@@ -399,26 +485,29 @@ fn rank_candidates(
     candidates: &[&HttpEvent],
     query_start: i64,
     span: (i64, i64),
+    preferred_request_id: Option<&str>,
     skew_ms: i64,
 ) -> Vec<CandidateScore> {
-    let mut scored: Vec<(CandidateScore, i64)> = candidates
+    let mut scored: Vec<(CandidateScore, bool, i64)> = candidates
         .iter()
         .map(|req| {
             let score = score_candidate(req, span, skew_ms);
+            let is_preferred = preferred_request_id == Some(req.id.as_str());
             let start_dist = (query_start - req.start_ts_ms).abs();
-            (score, start_dist)
+            (score, is_preferred, start_dist)
         })
         .collect();
 
-    scored.sort_by(|(a, a_dist), (b, b_dist)| {
+    scored.sort_by(|(a, a_pref, a_dist), (b, b_pref, b_dist)| {
         b.share_bps
             .cmp(&a.share_bps)
             .then_with(|| b.tightness_bps.cmp(&a.tightness_bps))
+            .then_with(|| b_pref.cmp(a_pref))
             .then_with(|| a_dist.cmp(b_dist))
             .then_with(|| a.request_id.cmp(&b.request_id))
     });
 
-    scored.into_iter().map(|(score, _)| score).collect()
+    scored.into_iter().map(|(score, _, _)| score).collect()
 }
 
 fn score_candidate(req: &HttpEvent, span: (i64, i64), skew_ms: i64) -> CandidateScore {

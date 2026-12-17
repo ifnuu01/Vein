@@ -13,7 +13,7 @@ use crate::event::{ConnectionStateEvent, HttpEvent, QueryEvent};
 use crate::route::NoiseFilter;
 use crate::sql::SqlCommenter;
 use crate::view::{ConnectionLatestState, RequestView, WindowView, compute_request_aggregates};
-use attribution::{attribute_query, build_query_bursts};
+use attribution::{ConnectionAffinity, attribute_query, build_query_bursts};
 use std::collections::{BTreeMap, HashMap};
 use twins::link_strict_mode_twins;
 
@@ -115,6 +115,7 @@ pub fn correlate_with_commenters(
     let mut correlated_queries = Vec::with_capacity(sorted_queries.len());
     let mut queries_by_request: HashMap<String, Vec<QueryEvent>> = HashMap::new();
     let mut attribution_details = BTreeMap::new();
+    let mut connection_affinity: HashMap<String, ConnectionAffinity> = HashMap::new();
 
     for query in sorted_queries {
         let burst = bursts
@@ -122,7 +123,15 @@ pub fn correlate_with_commenters(
             .copied()
             .unwrap_or((query.start_ts_ms, query.end_ts_ms.max(query.start_ts_ms)));
         let external_commenter = commenters.and_then(|map| map.get(&query.id));
-        let detail = attribute_query(query, burst, &eligible_requests, external_commenter, config);
+        let affinity = connection_affinity.get(&query.connection_id);
+        let detail = attribute_query(
+            query,
+            burst,
+            &eligible_requests,
+            external_commenter,
+            affinity,
+            config,
+        );
 
         let mut updated = query.clone();
         updated.request_id.clone_from(&detail.request_id);
@@ -133,6 +142,18 @@ pub fn correlate_with_commenters(
                 .entry(req_id.clone())
                 .or_default()
                 .push(updated.clone());
+            connection_affinity.insert(
+                query.connection_id.clone(),
+                ConnectionAffinity {
+                    request_id: req_id.clone(),
+                    end_ts_ms: query.end_ts_ms.max(query.start_ts_ms),
+                    in_transaction: query.tx_state == crate::event::TxState::InTransaction,
+                    strong: matches!(
+                        detail.attribution,
+                        crate::event::Attribution::Exact | crate::event::Attribution::Likely
+                    ),
+                },
+            );
         }
 
         attribution_details.insert(query.id.clone(), detail);

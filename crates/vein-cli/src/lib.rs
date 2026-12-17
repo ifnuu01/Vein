@@ -12,6 +12,7 @@ pub mod dev_wrapper;
 pub mod explain;
 pub mod export_otlp;
 pub mod findings;
+pub mod init;
 pub mod mcp;
 pub mod ports;
 pub mod report;

@@ -13,6 +13,7 @@ use vein_cli::dev_wrapper::{DevOptions, run_dev_command};
 use vein_cli::explain::run_explain_command;
 use vein_cli::export_otlp::run_export_otlp_command;
 use vein_cli::findings::{PackArg, SeverityArg, run_findings_command};
+use vein_cli::init::{InitOptions, run_init_in_dir};
 use vein_cli::mcp::run_mcp_command;
 use vein_cli::report::{ReportFormatArg, run_report_command};
 use vein_cli::status::{collect_status, format_status};
@@ -177,6 +178,15 @@ enum Command {
         /// Command and arguments to execute (after `--`), e.g. `vein dev -- npm run dev`.
         #[arg(required = true, trailing_var_arg = true, allow_hyphen_values = true)]
         command: Vec<String>,
+    },
+    /// Detect project stack, scaffold a valid `vein.yml`, and print ORM `sqlcommenter` hints.
+    Init {
+        /// Overwrite an existing `vein.yml`.
+        #[arg(long)]
+        force: bool,
+        /// Accept detected defaults without prompting (non-interactive mode).
+        #[arg(long)]
+        yes: bool,
     },
 }
 
@@ -379,6 +389,16 @@ async fn run(cli: Cli) -> Result<ExitCode, String> {
             })
             .await?;
             Ok(code)
+        }
+        Command::Init { force, yes } => {
+            let outcome = run_init_in_dir(&InitOptions {
+                dir: cwd,
+                force,
+                yes,
+            })
+            .map_err(|e| e.to_string())?;
+            print!("{}", outcome.summary);
+            Ok(ExitCode::SUCCESS)
         }
     }
 }

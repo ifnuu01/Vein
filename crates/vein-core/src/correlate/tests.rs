@@ -965,3 +965,156 @@ fn staggered_parallel_x8_ranks_correct_request_first_without_sqlcommenter() {
         "staggered x8 top-candidate hits: {hits}/16"
     );
 }
+
+#[test]
+fn parallel_overlap_without_commenter_marks_ambiguous_with_low_confidence() {
+    let requests = vec![
+        mk_http(
+            "req-a",
+            "GET",
+            "/api/orders",
+            "/api/orders",
+            (1_000, 1_100),
+            None,
+        ),
+        mk_http(
+            "req-b",
+            "GET",
+            "/api/users",
+            "/api/users",
+            (1_000, 1_100),
+            None,
+        ),
+    ];
+    let queries = vec![
+        QueryBuilder::new(
+            "q-overlap",
+            "conn-shared",
+            "SELECT $1",
+            "fp-1",
+            (1_020, 1_030),
+        )
+        .build(),
+    ];
+
+    let out = correlate(&requests, &queries, &[], &CorrelationConfig::default());
+    let detail = &out.window.attribution_details["q-overlap"];
+    assert_eq!(detail.attribution, Attribution::Ambiguous);
+    assert!(detail.confidence_bps <= 5_000);
+    assert_eq!(detail.reason, "ambiguous_overlap");
+    assert_eq!(detail.candidates.len(), 2);
+}
+
+#[test]
+fn parallel_overlap_with_sqlcommenter_traceparent_gives_exact_full_confidence() {
+    let tp_b = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
+    let requests = vec![
+        mk_http(
+            "req-a",
+            "GET",
+            "/api/orders",
+            "/api/orders",
+            (2_000, 2_120),
+            Some("00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-1111111111111111-01"),
+        ),
+        mk_http(
+            "req-b",
+            "POST",
+            "/api/checkout",
+            "/api/checkout",
+            (2_000, 2_120),
+            Some(tp_b),
+        ),
+    ];
+    let mut q2 = QueryBuilder::new(
+        "q-tp",
+        "conn-shared",
+        &format!("INSERT INTO orders VALUES ($1) /*traceparent='{tp_b}'*/"),
+        "fp-ins",
+        (2_030, 2_050),
+    )
+    .build();
+    q2.traceparent = Some(tp_b.to_owned());
+
+    let out = correlate(&requests, &[q2], &[], &CorrelationConfig::default());
+    let detail = &out.window.attribution_details["q-tp"];
+    assert_eq!(detail.request_id.as_deref(), Some("req-b"));
+    assert_eq!(detail.attribution, Attribution::Exact);
+    assert_eq!(detail.confidence_bps, 10_000);
+    assert_eq!(detail.reason, "traceparent");
+}
+
+#[test]
+fn parallel_overlap_uses_open_tx_connection_affinity() {
+    let requests = vec![
+        mk_http(
+            "req-a",
+            "POST",
+            "/api/orders",
+            "/api/orders",
+            (3_000, 3_150),
+            None,
+        ),
+        mk_http(
+            "req-b",
+            "GET",
+            "/api/catalog",
+            "/api/catalog",
+            (3_025, 3_160),
+            None,
+        ),
+    ];
+    // q1 starts inside req-a alone (before req-b starts), opening a transaction on conn-tx.
+    let q1 = QueryBuilder::new("q-tx-1", "conn-tx", "BEGIN", "fp-begin", (3_010, 3_020))
+        .tx(TxState::InTransaction)
+        .build();
+    // q2 runs 10ms later on the same conn-tx while BOTH req-a and req-b are open.
+    let q2 = QueryBuilder::new(
+        "q-tx-2",
+        "conn-tx",
+        "UPDATE inventory SET qty = $1",
+        "fp-upd",
+        (3_030, 3_055),
+    )
+    .tx(TxState::InTransaction)
+    .build();
+
+    let out = correlate(&requests, &[q1, q2], &[], &CorrelationConfig::default());
+    let d1 = &out.window.attribution_details["q-tx-1"];
+    assert_eq!(d1.request_id.as_deref(), Some("req-a"));
+    assert_eq!(d1.attribution, Attribution::Likely);
+    assert_eq!(d1.reason, "unique_window");
+
+    let d2 = &out.window.attribution_details["q-tx-2"];
+    assert_eq!(d2.request_id.as_deref(), Some("req-a"));
+    assert_eq!(d2.attribution, Attribution::Likely);
+    assert_eq!(d2.confidence_bps, 8_000);
+    assert_eq!(d2.reason, "tx_connection_affinity");
+}
+
+#[test]
+fn background_query_outside_http_window_stays_unattributed_zero_confidence() {
+    let requests = vec![mk_http(
+        "req-old",
+        "GET",
+        "/api/health",
+        "/api/health",
+        (1_000, 1_020),
+        None,
+    )];
+    let bg = QueryBuilder::new(
+        "q-bg",
+        "conn-bg",
+        "VACUUM ANALYZE",
+        "fp-vac",
+        (5_000, 5_040),
+    )
+    .build();
+
+    let out = correlate(&requests, &[bg], &[], &CorrelationConfig::default());
+    let detail = &out.window.attribution_details["q-bg"];
+    assert_eq!(detail.request_id, None);
+    assert_eq!(detail.attribution, Attribution::Background);
+    assert_eq!(detail.confidence_bps, 0);
+    assert_eq!(detail.reason, "background");
+}
