@@ -3,6 +3,13 @@ name = "vein-core"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+description = "Core event model, SQL AST normalizer, correlator, redaction, and runtime rules engine for Vein"
+repository.workspace = true
+homepage.workspace = true
+documentation.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
 
 [lints]
 workspace = true

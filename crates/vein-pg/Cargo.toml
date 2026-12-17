@@ -3,6 +3,13 @@ name = "vein-pg"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+description = "Local PostgreSQL wire protocol & TLS proxy with O(1) framing and SQL fingerprinting for Vein"
+repository.workspace = true
+homepage.workspace = true
+documentation.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
 
 [lints]
 workspace = true

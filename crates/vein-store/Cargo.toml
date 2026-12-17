@@ -3,6 +3,13 @@ name = "vein-store"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+description = "Redact-on-write SQLite storage and capture management layer for Vein"
+repository.workspace = true
+homepage.workspace = true
+documentation.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
 
 [lints]
 workspace = true

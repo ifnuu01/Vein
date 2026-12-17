@@ -3,6 +3,13 @@ name = "vein-cli"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+description = "Vein CLI daemon, local HTTP/PostgreSQL proxies, offline demo sandbox, dev wrapper, and embedded Web UI"
+repository.workspace = true
+homepage.workspace = true
+documentation.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
 
 [[bin]]
 name = "vein"

@@ -3,6 +3,13 @@ name = "vein-mcp"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+description = "Model Context Protocol (MCP) stdio bridge and bounded audit tool handlers for Vein"
+repository.workspace = true
+homepage.workspace = true
+documentation.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
 
 [lints]
 workspace = true

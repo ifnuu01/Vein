@@ -19,8 +19,8 @@ vein mcp --print-config
 ## Supported Platforms
 
 - Windows (`x86_64`)
-- macOS (`arm64` / Apple Silicon)
-- Linux (`x86_64`)
+- macOS (`arm64` / Apple Silicon & `x86_64` / Intel)
+- Linux (`x86_64` & `arm64`)
 
 For other architectures, build directly from source:
 

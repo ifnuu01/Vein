@@ -13,17 +13,23 @@ members = [
 version = "0.1.0"
 edition = "2024"
 license = "MIT"
+repository = "https://github.com/ifnuu01/Vein"
+homepage = "https://ifnuu01.github.io/Vein/"
+documentation = "https://ifnuu01.github.io/Vein/docs/"
+readme = "README.md"
+keywords = ["proxy", "postgres", "http", "debugging", "mcp"]
+categories = ["development-tools::debugging", "database", "web-programming"]
 
 [workspace.lints.clippy]
 unwrap_used = "deny"
 expect_used = "deny"
 
 [workspace.dependencies]
-vein-core = { path = "crates/vein-core" }
-vein-store = { path = "crates/vein-store" }
-vein-http = { path = "crates/vein-http" }
-vein-pg = { path = "crates/vein-pg" }
-vein-mcp = { path = "crates/vein-mcp" }
+vein-core = { version = "0.1.0", path = "crates/vein-core" }
+vein-store = { version = "0.1.0", path = "crates/vein-store" }
+vein-http = { version = "0.1.0", path = "crates/vein-http" }
+vein-pg = { version = "0.1.0", path = "crates/vein-pg" }
+vein-mcp = { version = "0.1.0", path = "crates/vein-mcp" }
 
 async-trait = "0.1"
 axum = { version = "0.8", features = ["ws"] }

@@ -6,7 +6,9 @@ export const DEFAULT_REPO = 'ifnuu01/Vein';
 const TARGET_MAP = new Map([
   ['win32:x64', { target: 'x86_64-pc-windows-msvc', ext: 'zip', binName: 'vein.exe' }],
   ['darwin:arm64', { target: 'aarch64-apple-darwin', ext: 'tar.gz', binName: 'vein' }],
-  ['linux:x64', { target: 'x86_64-unknown-linux-gnu', ext: 'tar.gz', binName: 'vein' }]
+  ['darwin:x64', { target: 'x86_64-apple-darwin', ext: 'tar.gz', binName: 'vein' }],
+  ['linux:x64', { target: 'x86_64-unknown-linux-gnu', ext: 'tar.gz', binName: 'vein' }],
+  ['linux:arm64', { target: 'aarch64-unknown-linux-gnu', ext: 'tar.gz', binName: 'vein' }]
 ]);
 
 export function resolveTarget(platform = process.platform, arch = process.arch) {
@@ -14,7 +16,7 @@ export function resolveTarget(platform = process.platform, arch = process.arch) 
   const info = TARGET_MAP.get(key);
   if (!info) {
     throw new Error(
-      `Unsupported platform/architecture "${key}". Prebuilt Vein binaries currently support win32/x64, darwin/arm64, and linux/x64. Build from source with: cargo install --git https://github.com/${DEFAULT_REPO} vein-cli`
+      `Unsupported platform/architecture "${key}". Prebuilt Vein binaries support win32/x64, darwin/arm64, darwin/x64, linux/x64, and linux/arm64. Build from source with: cargo install --git https://github.com/${DEFAULT_REPO} vein-cli`
     );
   }
   return info;

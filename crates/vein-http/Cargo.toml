@@ -3,6 +3,13 @@ name = "vein-http"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+description = "Zero-config local HTTP reverse proxy with W3C traceparent propagation and redaction metadata for Vein"
+repository.workspace = true
+homepage.workspace = true
+documentation.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
 
 [lints]
 workspace = true

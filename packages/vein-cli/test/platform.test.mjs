@@ -25,8 +25,18 @@ test('resolveTarget maps supported platforms accurately', () => {
     ext: 'tar.gz',
     binName: 'vein'
   });
+  assert.deepEqual(resolveTarget('darwin', 'x64'), {
+    target: 'x86_64-apple-darwin',
+    ext: 'tar.gz',
+    binName: 'vein'
+  });
   assert.deepEqual(resolveTarget('linux', 'x64'), {
     target: 'x86_64-unknown-linux-gnu',
+    ext: 'tar.gz',
+    binName: 'vein'
+  });
+  assert.deepEqual(resolveTarget('linux', 'arm64'), {
+    target: 'aarch64-unknown-linux-gnu',
     ext: 'tar.gz',
     binName: 'vein'
   });
@@ -45,6 +55,12 @@ test('buildReleaseUrls formats GitHub release asset URLs', () => {
     urls.checksumsUrl,
     'https://github.com/ifnuu01/Vein/releases/download/v0.1.0/SHA256SUMS.txt'
   );
+
+  const armUrls = buildReleaseUrls('0.2.0', resolveTarget('linux', 'arm64'), '');
+  assert.equal(armUrls.archiveName, 'vein-v0.2.0-aarch64-unknown-linux-gnu.tar.gz');
+
+  const intelMacUrls = buildReleaseUrls('0.2.0', resolveTarget('darwin', 'x64'), '');
+  assert.equal(intelMacUrls.archiveName, 'vein-v0.2.0-x86_64-apple-darwin.tar.gz');
 });
 
 test('parseSha256Sums and verifySha256 validate digests and reject tampered payloads', () => {
