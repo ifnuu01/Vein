@@ -71,11 +71,7 @@
         </a>
 
         <nav class="header-actions" aria-label="Primary navigation">
-          <!-- TODO: replace with ./docs/ link once docs pages are built -->
-          <span class="nav-soon" title="Documentation pages coming soon">
-            <span>Docs</span>
-            <span class="soon-tag">Soon</span>
-          </span>
+          <a class="nav-link" href="./docs/">Docs</a>
           <a
             class="nav-link"
             href="https://github.com/ifnuu01/Vein"
@@ -456,7 +452,7 @@
                   </span>
                   <span class="tree-meta">
                     <span class="tree-title">Vein Engine</span>
-                    <span class="tree-sub">Redaction, 47 rules &amp; SQLite</span>
+                    <span class="tree-sub">Redaction, 60 rules &amp; SQLite</span>
                   </span>
                 </button>
 
@@ -521,12 +517,12 @@
         </div>
       </section>
 
-      <!-- Band 5: 47 Automated Checks Architectural 2x3 Matrix -->
+      <!-- Band 5: 60 Automated Checks Architectural 2x3 Matrix -->
       <section id="rules" class="band" aria-labelledby="rules-heading">
         <div class="rail checks-split">
           <div class="checks-intro">
             <div>
-              <h2 id="rules-heading" class="section-title">47 automated checks, zero guesswork</h2>
+              <h2 id="rules-heading" class="section-title">60 automated checks, zero guesswork</h2>
               <p class="section-sub" style="margin-top: 0.75rem">
                 Vein audits live traffic continuously across five categories, flagging runtime bugs that static linters miss.
               </p>
@@ -541,33 +537,33 @@
 
           <div class="checks-matrix" aria-label="Rule audit packs matrix">
             <article class="check-cell">
-              <span class="check-count">15</span>
+              <span class="check-count">17</span>
               <h3 class="check-title">Security</h3>
-              <p class="check-desc">Leaked fields, exposed credentials, unsafe inputs, missing access scopes.</p>
+              <p class="check-desc">Leaked fields, exposed credentials, CSRF, open redirects, unsafe inputs.</p>
+            </article>
+
+            <article class="check-cell">
+              <span class="check-count">18</span>
+              <h3 class="check-title">Integrity</h3>
+              <p class="check-desc">Soft-delete leaks, lost updates, silent no-ops, broken transactions.</p>
             </article>
 
             <article class="check-cell">
               <span class="check-count">15</span>
-              <h3 class="check-title">Integrity</h3>
-              <p class="check-desc">Unscoped mass writes, silent DB failures, broken transactions, lock risks.</p>
-            </article>
-
-            <article class="check-cell">
-              <span class="check-count">11</span>
               <h3 class="check-title">Database</h3>
-              <p class="check-desc">Runaway query loops, slow scans, unbounded fetches, chatty endpoints.</p>
+              <p class="check-desc">Runaway query loops, polling storms, overfetch discard, pooler safety.</p>
             </article>
 
             <article class="check-cell">
-              <span class="check-count">3</span>
+              <span class="check-count">4</span>
               <h3 class="check-title">Hygiene</h3>
-              <p class="check-desc">Bloated responses, wasted empty transactions, oversized request bodies.</p>
+              <p class="check-desc">Unhandled DB 500s, bloated responses, wasted transactions, oversized bodies.</p>
             </article>
 
             <article class="check-cell">
-              <span class="check-count">3</span>
+              <span class="check-count">6</span>
               <h3 class="check-title">AI Agentic</h3>
-              <p class="check-desc">Unscoped agent writes, context data leaks, unsafe generated queries.</p>
+              <p class="check-desc">Runaway tool loops, unbounded RAG fetches, unthrottled LLM routes.</p>
             </article>
 
             <article class="check-cell check-cell-config">
@@ -941,10 +937,10 @@ vein status</code></pre>
         </div>
 
         <nav class="footer-links" aria-label="Footer links">
+          <a class="footer-link" href="./docs/">Docs</a>
           <a class="footer-link" href="https://github.com/ifnuu01/Vein" target="_blank" rel="noopener noreferrer">GitHub</a>
           <a class="footer-link" href="https://github.com/ifnuu01/Vein/releases" target="_blank" rel="noopener noreferrer">Releases</a>
           <a class="footer-link" href="https://github.com/ifnuu01/Vein#readme" target="_blank" rel="noopener noreferrer">README</a>
-          <span class="nav-soon" title="Documentation pages coming soon">Docs <span class="soon-tag">Soon</span></span>
         </nav>
       </div>
     </footer>
