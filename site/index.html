@@ -42,7 +42,7 @@
       href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="./assets/styles.css?v=4" />
+    <link rel="stylesheet" href="./assets/styles.css?v=5" />
     <script type="module" src="./assets/app.js?v=3"></script>
   </head>
   <body id="top">
@@ -607,7 +607,11 @@
                 aria-controls="panel-npm"
                 class="pack-btn"
               >
-                npm / npx
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 3L20 7.5V16.5L12 21L4 16.5V7.5L12 3Z" />
+                  <path d="M12 12L20 7.5M12 12V21M12 12L4 7.5" />
+                </svg>
+                <span>npm / npx</span>
               </button>
               <button
                 id="tab-release"
@@ -618,7 +622,11 @@
                 aria-controls="panel-release"
                 class="pack-btn"
               >
-                Download v0.1.0
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 4V15M12 15L7.5 10.5M12 15L16.5 10.5" />
+                  <path d="M4 17.5V19.5C4 20.05 4.45 20.5 5 20.5H19C19.55 20.5 20 20.05 20 19.5V17.5" />
+                </svg>
+                <span>Download v0.1.0</span>
               </button>
               <button
                 id="tab-cargo"
@@ -629,7 +637,11 @@
                 aria-controls="panel-cargo"
                 class="pack-btn"
               >
-                Build with Cargo
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="5 8 9 12 5 16" />
+                  <line x1="12" y1="16" x2="19" y2="16" />
+                </svg>
+                <span>Build with Cargo</span>
               </button>
               <button
                 id="tab-run"
@@ -640,7 +652,10 @@
                 aria-controls="panel-run"
                 class="pack-btn"
               >
-                Start Proxy
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polygon points="6 4 20 12 6 20 6 4" />
+                </svg>
+                <span>Start Proxy</span>
               </button>
             </div>
 
@@ -677,34 +692,89 @@ npx vein-cli start</code></pre>
                 <a
                   class="release-card"
                   href="https://github.com/ifnuu01/Vein/releases/download/v0.1.0/vein-v0.1.0-x86_64-pc-windows-msvc.zip"
+                  title="vein-v0.1.0-x86_64-pc-windows-msvc.zip"
                 >
-                  <span class="release-card-top">
-                    <span class="release-os">Windows (x64)</span>
-                    <span class="release-meta">10.6 MB · .zip</span>
-                  </span>
-                  <span class="release-file">vein-v0.1.0-x86_64-pc-windows-msvc.zip</span>
+                  <div class="release-card-head">
+                    <span class="release-icon" aria-hidden="true">
+                      <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M3 5.45L10.94 4.35V11.4H3V5.45ZM11.86 4.22L21 2.95V11.4H11.86V4.22ZM3 12.6H10.94V19.65L3 18.55V12.6ZM11.86 12.6H21V21.05L11.86 19.78V12.6Z" />
+                      </svg>
+                    </span>
+                    <span class="release-identity">
+                      <span class="release-os">Windows</span>
+                      <span class="release-arch">x64 · Windows 10/11</span>
+                    </span>
+                    <span class="release-dl-icon" aria-hidden="true">
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M12 4V15M12 15L7.5 10.5M12 15L16.5 10.5" />
+                        <path d="M4 18V19.5C4 20.05 4.45 20.5 5 20.5H19C19.55 20.5 20 20.05 20 19.5V18" />
+                      </svg>
+                    </span>
+                  </div>
+                  <div class="release-card-foot">
+                    <span class="release-file">windows-msvc.zip</span>
+                    <span class="release-size">10.6 MB</span>
+                  </div>
                 </a>
 
                 <a
                   class="release-card"
                   href="https://github.com/ifnuu01/Vein/releases/download/v0.1.0/vein-v0.1.0-aarch64-apple-darwin.tar.gz"
+                  title="vein-v0.1.0-aarch64-apple-darwin.tar.gz"
                 >
-                  <span class="release-card-top">
-                    <span class="release-os">macOS (arm64)</span>
-                    <span class="release-meta">10.4 MB · .tar.gz</span>
-                  </span>
-                  <span class="release-file">vein-v0.1.0-aarch64-apple-darwin.tar.gz</span>
+                  <div class="release-card-head">
+                    <span class="release-icon" aria-hidden="true">
+                      <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M16.36 12.82c-.03-2.66 2.18-3.95 2.28-4.01-1.24-1.81-3.17-2.06-3.85-2.09-1.62-.17-3.19.97-4.02.97-.84 0-2.12-.95-3.49-.92-1.79.03-3.45 1.05-4.37 2.66-1.88 3.25-.48 8.05 1.34 10.69.89 1.29 1.95 2.74 3.35 2.69 1.35-.05 1.86-.87 3.49-.87 1.62 0 2.09.87 3.5.84 1.45-.03 2.36-1.31 3.24-2.61 1.03-1.5 1.45-2.96 1.47-3.03-.03-.02-2.91-1.12-2.94-4.32ZM13.72 5.01c.74-.9 1.24-2.15 1.1-3.4-1.07.04-2.37.71-3.14 1.61-.68.78-1.28 2.06-1.12 3.28 1.2.09 2.42-.6 3.16-1.49Z" />
+                      </svg>
+                    </span>
+                    <span class="release-identity">
+                      <span class="release-os">macOS</span>
+                      <span class="release-arch">Apple Silicon · arm64</span>
+                    </span>
+                    <span class="release-dl-icon" aria-hidden="true">
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M12 4V15M12 15L7.5 10.5M12 15L16.5 10.5" />
+                        <path d="M4 18V19.5C4 20.05 4.45 20.5 5 20.5H19C19.55 20.5 20 20.05 20 19.5V18" />
+                      </svg>
+                    </span>
+                  </div>
+                  <div class="release-card-foot">
+                    <span class="release-file">apple-darwin.tar.gz</span>
+                    <span class="release-size">10.4 MB</span>
+                  </div>
                 </a>
 
                 <a
                   class="release-card"
                   href="https://github.com/ifnuu01/Vein/releases/download/v0.1.0/vein-v0.1.0-x86_64-unknown-linux-gnu.tar.gz"
+                  title="vein-v0.1.0-x86_64-unknown-linux-gnu.tar.gz"
                 >
-                  <span class="release-card-top">
-                    <span class="release-os">Linux (x64)</span>
-                    <span class="release-meta">11.3 MB · .tar.gz</span>
-                  </span>
-                  <span class="release-file">vein-v0.1.0-x86_64-unknown-linux-gnu.tar.gz</span>
+                  <div class="release-card-head">
+                    <span class="release-icon" aria-hidden="true">
+                      <svg width="17" height="17" viewBox="0 0 24 24" fill="none">
+                        <path d="M12 2.4C9.5 2.4 8 4.2 8 6.9c0 1.3.35 2.1.05 3.1C7.3 11.7 5.7 13.7 5.7 16.4c0 2.1 1 3.7 2.7 4.3.7.25 1.8.35 3.6.35s2.9-.1 3.6-.35c1.7-.6 2.7-2.2 2.7-4.3 0-2.7-1.6-4.7-2.35-6.4-.3-1 .05-1.8.05-3.1C16 4.2 14.5 2.4 12 2.4Z" fill="currentColor" />
+                        <ellipse cx="12" cy="14.7" rx="3.35" ry="4.45" fill="#0F1115" />
+                        <circle cx="10.4" cy="6.6" r="0.85" fill="#0F1115" />
+                        <circle cx="13.6" cy="6.6" r="0.85" fill="#0F1115" />
+                        <path d="M10.4 8.5L12 9.9L13.6 8.5L12 7.8Z" fill="#EA4B3E" />
+                      </svg>
+                    </span>
+                    <span class="release-identity">
+                      <span class="release-os">Linux</span>
+                      <span class="release-arch">x64 · GNU Linux</span>
+                    </span>
+                    <span class="release-dl-icon" aria-hidden="true">
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M12 4V15M12 15L7.5 10.5M12 15L16.5 10.5" />
+                        <path d="M4 18V19.5C4 20.05 4.45 20.5 5 20.5H19C19.55 20.5 20 20.05 20 19.5V18" />
+                      </svg>
+                    </span>
+                  </div>
+                  <div class="release-card-foot">
+                    <span class="release-file">linux-gnu.tar.gz</span>
+                    <span class="release-size">11.3 MB</span>
+                  </div>
                 </a>
               </div>
             </div>
@@ -747,7 +817,11 @@ vein status</code></pre>
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                Download v0.1.0
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 4V15M12 15L7.5 10.5M12 15L16.5 10.5" />
+                  <path d="M4 18V19.5C4 20.05 4.45 20.5 5 20.5H19C19.55 20.5 20 20.05 20 19.5V18" />
+                </svg>
+                <span>Download v0.1.0</span>
               </a>
               <a
                 class="btn btn-secondary"
@@ -755,7 +829,11 @@ vein status</code></pre>
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                View on npm
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 3L20 7.5V16.5L12 21L4 16.5V7.5L12 3Z" />
+                  <path d="M12 12L20 7.5M12 12V21M12 12L4 7.5" />
+                </svg>
+                <span>View on npm</span>
               </a>
               <a
                 class="btn btn-secondary"
@@ -763,7 +841,10 @@ vein status</code></pre>
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                View repository on GitHub
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z" />
+                </svg>
+                <span>View repository on GitHub</span>
               </a>
             </div>
           </div>
