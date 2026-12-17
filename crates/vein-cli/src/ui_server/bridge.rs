@@ -344,8 +344,7 @@ fn is_loopback_origin(origin: &str) -> bool {
         return false;
     }
     if let Some(rest) = authority.strip_prefix("[::1]") {
-        return rest.is_empty()
-            || rest.strip_prefix(':').is_some_and(is_valid_port);
+        return rest.is_empty() || rest.strip_prefix(':').is_some_and(is_valid_port);
     }
     match authority.split_once(':') {
         Some((host, port)) => (host == "127.0.0.1" || host == "localhost") && is_valid_port(port),

@@ -1,0 +1,43 @@
+{
+  "name": "vein-cli",
+  "version": "0.1.0",
+  "description": "Local HTTP & PostgreSQL wire proxy, live flow canvas, 47 runtime checks, and MCP audit bridge.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "bin": {
+    "vein": "./bin/vein.mjs"
+  },
+  "files": [
+    "bin/",
+    "lib/",
+    "scripts/",
+    "README.md"
+  ],
+  "scripts": {
+    "postinstall": "node ./scripts/install.mjs",
+    "test": "node --test ./test/*.test.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ifnuu01/Vein.git",
+    "directory": "packages/vein-cli"
+  },
+  "homepage": "https://ifnuu01.github.io/Vein/",
+  "bugs": {
+    "url": "https://github.com/ifnuu01/Vein/issues"
+  },
+  "keywords": [
+    "vein",
+    "postgresql",
+    "http-proxy",
+    "runtime-checks",
+    "mcp",
+    "observability",
+    "sql",
+    "debugging",
+    "ai-agents"
+  ]
+}

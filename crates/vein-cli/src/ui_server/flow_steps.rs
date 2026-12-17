@@ -232,8 +232,12 @@ mod tests {
 
     #[test]
     fn distinct_trace_ids_split_steps_even_within_gap_window() {
-        let tid_a = extract_trace_id(Some("00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-1111111111111111-01"));
-        let tid_b = extract_trace_id(Some("00-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb-2222222222222222-01"));
+        let tid_a = extract_trace_id(Some(
+            "00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-1111111111111111-01",
+        ));
+        let tid_b = extract_trace_id(Some(
+            "00-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb-2222222222222222-01",
+        ));
         let inputs = vec![
             StepInput {
                 id: "r1".into(),
@@ -269,8 +273,9 @@ mod tests {
 
     #[test]
     fn page_load_without_trace_splits_from_first_browser_click() {
-        let tid_click =
-            extract_trace_id(Some("00-cccccccccccccccccccccccccccccccc-3333333333333333-01"));
+        let tid_click = extract_trace_id(Some(
+            "00-cccccccccccccccccccccccccccccccc-3333333333333333-01",
+        ));
         let inputs = vec![
             StepInput {
                 id: "r_page".into(),
