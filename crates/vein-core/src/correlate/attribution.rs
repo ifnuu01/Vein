@@ -474,7 +474,12 @@ fn extract_w3c_trace_id(tp: &str) -> Option<&str> {
     Some(trace_id)
 }
 
-fn request_covers_span(req: &HttpEvent, span_start: i64, span_end: i64, skew_ms: i64) -> bool {
+pub(super) fn request_covers_span(
+    req: &HttpEvent,
+    span_start: i64,
+    span_end: i64,
+    skew_ms: i64,
+) -> bool {
     let effective_start = req.start_ts_ms.saturating_sub(skew_ms);
     let req_end = req.end_ts_ms.max(req.start_ts_ms);
     let effective_end = req_end.saturating_add(skew_ms);
@@ -510,7 +515,7 @@ fn rank_candidates(
     scored.into_iter().map(|(score, _, _)| score).collect()
 }
 
-fn score_candidate(req: &HttpEvent, span: (i64, i64), skew_ms: i64) -> CandidateScore {
+pub(super) fn score_candidate(req: &HttpEvent, span: (i64, i64), skew_ms: i64) -> CandidateScore {
     let (span_start, span_end) = span;
     let span_end = span_end.max(span_start);
     let req_effective_start = req.start_ts_ms.saturating_sub(skew_ms);

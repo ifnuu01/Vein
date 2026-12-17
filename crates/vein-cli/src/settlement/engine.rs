@@ -6,8 +6,8 @@ use super::{
 };
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::sync::Arc;
-use vein_core::correlate::correlate_with_commenters;
-use vein_core::event::{HttpEvent, QueryEvent, TxState};
+use vein_core::correlate::{correlate_redis_events, correlate_with_commenters};
+use vein_core::event::{HttpEvent, QueryEvent, RedisEvent, TxState};
 use vein_core::sql::SqlCommenter;
 use vein_core::view::{RequestView, WindowView};
 use vein_store::{
@@ -67,12 +67,17 @@ pub(super) fn execute_settlement_sync(
         SettleMode::Flush => i64::MAX,
     };
 
-    let unsettled_bounds = store.unsettled_window_bounds(cutoff_ms, MAX_SETTLEMENT_BATCH)?;
-    let combined_bounds = match (unsettled_bounds, matured_tx_span) {
+    let unsettled_pg_bounds = store.unsettled_window_bounds(cutoff_ms, MAX_SETTLEMENT_BATCH)?;
+    let unsettled_redis_bounds = store.unsettled_redis_bounds(cutoff_ms, MAX_SETTLEMENT_BATCH)?;
+    let merge_bounds = |a: Option<(i64, i64)>, b: Option<(i64, i64)>| match (a, b) {
         (Some((s1, e1)), Some((s2, e2))) => Some((s1.min(s2), e1.max(e2))),
-        (Some(b), None) | (None, Some(b)) => Some(b),
+        (Some(x), None) | (None, Some(x)) => Some(x),
         (None, None) => None,
     };
+    let combined_bounds = merge_bounds(
+        merge_bounds(unsettled_pg_bounds, unsettled_redis_bounds),
+        matured_tx_span,
+    );
     let Some((min_start, max_end)) = combined_bounds else {
         return Ok((PassStats::default(), Vec::new()));
     };
@@ -141,12 +146,35 @@ pub(super) fn execute_settlement_sync(
 
     store.apply_settlement_updates(&diff.req_updates, &diff.qry_updates, now_ms)?;
 
+    let raw_redis =
+        store.list_redis_events_in_window(lookback_start, context_end, MAX_SETTLEMENT_BATCH)?;
+    let settled_redis: Vec<RedisEvent> = if raw_redis.is_empty() {
+        Vec::new()
+    } else {
+        let correlated_redis = correlate_redis_events(&requests, &raw_redis, &options.correlation);
+        let redis_updates: Vec<_> = correlated_redis
+            .iter()
+            .filter(|ev| ev.end_ts_ms <= cutoff_ms)
+            .map(|ev| (ev.id.clone(), ev.request_id.clone(), ev.attribution))
+            .collect();
+        store.apply_redis_settlement(&redis_updates)?;
+        correlated_redis
+            .into_iter()
+            .filter(|ev| cutoff_ms == i64::MAX || ev.end_ts_ms <= cutoff_ms)
+            .collect()
+    };
+
     if let Some(observer) = options.observer.as_ref() {
         filter_window_to_settled(&mut correlated.window, cutoff_ms);
         if matured_tx_span.is_some() || matches!(mode, SettleMode::Flush) {
             correlated.window.window_end_ms = correlated.window.window_end_ms.max(now_ms);
         }
         stats.findings_emitted = observer.on_settled(&correlated.window, &diff.affected_requests);
+        if !settled_redis.is_empty() {
+            stats.findings_emitted = stats
+                .findings_emitted
+                .saturating_add(observer.on_settled_redis(&correlated.window, &settled_redis));
+        }
     }
 
     Ok((stats, diff.new_tx_watch))

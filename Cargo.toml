@@ -5,6 +5,7 @@ members = [
     "crates/vein-store",
     "crates/vein-http",
     "crates/vein-pg",
+    "crates/vein-redis",
     "crates/vein-mcp",
     "crates/vein-cli",
 ]
@@ -29,6 +30,7 @@ vein-core = { version = "0.1.0", path = "crates/vein-core" }
 vein-store = { version = "0.1.0", path = "crates/vein-store" }
 vein-http = { version = "0.1.0", path = "crates/vein-http" }
 vein-pg = { version = "0.1.0", path = "crates/vein-pg" }
+vein-redis = { version = "0.1.0", path = "crates/vein-redis" }
 vein-mcp = { version = "0.1.0", path = "crates/vein-mcp" }
 
 async-trait = "0.1"

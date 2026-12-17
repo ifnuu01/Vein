@@ -82,6 +82,33 @@ fn parses_pg_strip_channel_binding_modes_and_rejects_invalid() {
 }
 
 #[test]
+fn parses_redis_config_defaults_and_validation() {
+    let default_cfg = VeinConfig::from_yaml_str("").unwrap();
+    assert!(!default_cfg.redis.enabled);
+    assert_eq!(default_cfg.redis.listen, None);
+    assert_eq!(default_cfg.redis.upstream, None);
+    assert_eq!(
+        default_cfg.redis.oversized_bytes_threshold,
+        DEFAULT_REDIS_OVERSIZED_BYTES
+    );
+
+    let custom_cfg = VeinConfig::from_yaml_str(
+        "redis:\n  enabled: true\n  listen: 6389\n  upstream: redis://127.0.0.1:6379/0\n  oversized_bytes_threshold: 65536\n",
+    )
+    .unwrap();
+    assert!(custom_cfg.redis.enabled);
+    assert_eq!(custom_cfg.redis.listen, Some(6389));
+    assert_eq!(
+        custom_cfg.redis.upstream.as_deref(),
+        Some("redis://127.0.0.1:6379/0")
+    );
+    assert_eq!(custom_cfg.redis.oversized_bytes_threshold, 65536);
+
+    assert!(VeinConfig::from_yaml_str("redis:\n  upstream: http://bad\n").is_err());
+    assert!(VeinConfig::from_yaml_str("redis:\n  oversized_bytes_threshold: 0\n").is_err());
+}
+
+#[test]
 fn rejects_unknown_top_level_and_nested_keys_with_key_and_line() {
     let yaml = "upstream:\n  app: http://127.0.0.1:3000\n  unknown_knob: true\n";
     let err = VeinConfig::from_yaml_str(yaml).unwrap_err();

@@ -8,7 +8,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex};
 use tracing::{debug, warn};
 use vein_core::config::VeinConfig;
-use vein_core::event::{Attribution, Finding, RuleClass};
+use vein_core::event::{Attribution, Finding, RedisEvent, RuleClass};
 use vein_core::rules::RuleEngine;
 use vein_core::view::{RequestView, WindowView};
 use vein_store::{AttributionMix, Store};
@@ -237,6 +237,56 @@ impl SettlementObserver for RuleEngineObserver {
         }
 
         persisted_count
+    }
+
+    fn on_settled_redis(&self, window: &WindowView, redis_events: &[RedisEvent]) -> u64 {
+        let tracked = self
+            .engine
+            .evaluate_redis_tracked(window, redis_events, &self.config);
+        if tracked.is_empty() {
+            return 0;
+        }
+
+        let new_findings = {
+            let Ok(mut seen) = self.seen.lock() else {
+                warn!("rule observer seen-sources lock poisoned");
+                return 0;
+            };
+            tracked
+                .into_iter()
+                .filter(|item| seen.insert_if_new(item.source_key.clone()))
+                .map(|item| item.finding)
+                .collect::<Vec<_>>()
+        };
+
+        if new_findings.is_empty() {
+            return 0;
+        }
+
+        let deduped = RuleEngine::deduplicate(new_findings);
+        if let Err(err) = self.store.upsert_findings(&deduped) {
+            warn!(error = %err, "failed to persist settled Redis findings");
+            return 0;
+        }
+
+        let count = u64::try_from(deduped.len()).unwrap_or(u64::MAX);
+        if let Some(broadcaster) = &self.broadcaster {
+            let now_ms = Utc::now().timestamp_millis();
+            for f in &deduped {
+                broadcaster.emit(UiEvent::FindingDetected {
+                    ts_ms: now_ms,
+                    capture_id: f.capture_id.clone(),
+                    finding_id: f.id.clone(),
+                    rule_id: f.rule_id.clone(),
+                    class: f.class,
+                    endpoint: f.endpoint(),
+                    route: f.route.clone(),
+                    sql_fingerprint: f.sql_fingerprint.clone(),
+                    summary: f.summary.clone(),
+                });
+            }
+        }
+        count
     }
 }
 

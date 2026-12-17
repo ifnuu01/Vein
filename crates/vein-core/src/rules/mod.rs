@@ -37,6 +37,7 @@ pub mod overfetch_row_discard;
 pub mod oversized_body;
 pub mod payload_bloat;
 pub mod pooler_incompatible_session_state;
+pub mod redis_rules;
 pub mod rollback_storm;
 pub mod runtime_ddl;
 pub mod select_star;
@@ -63,11 +64,11 @@ pub use common::TrackedFinding;
 pub use meta::{ALL_RULE_META, AuditPack, RuleMeta, rule_meta};
 
 use crate::config::VeinConfig;
-use crate::event::{Attribution, Finding, RuleClass};
+use crate::event::{Attribution, Finding, RedisEvent, RuleClass};
 use crate::view::{RequestView, WindowView};
 use dedup::{deduplicate_findings, enrich_ambiguous_finding};
 
-/// All known Vein rule IDs (17 v0.1 + 21 Tier-1 + 9 Tier-2 + 10 Expansion + 3 AI Agentic = 60) ordered Critical -> High -> Performance.
+/// All known Vein rule IDs (64 rules) ordered Critical -> High -> Performance.
 pub const KNOWN_RULE_IDS: &[&str] = &[
     // Critical
     mass_write::RULE_ID,
@@ -78,6 +79,7 @@ pub const KNOWN_RULE_IDS: &[&str] = &[
     unauthenticated_admin::RULE_ID,
     idempotency::RULE_ID_CACHED_5XX,
     soft_delete_filter_missing::RULE_ID,
+    redis_rules::RULE_ID_KEYS_SCAN_BLOCKING,
     ai_guardrails::RULE_ID_EXCESSIVE_AGENCY,
     ai_guardrails::RULE_ID_AGENT_PII_EXFIL,
     ai_guardrails::RULE_ID_RAW_SQL_RISK,
@@ -113,6 +115,7 @@ pub const KNOWN_RULE_IDS: &[&str] = &[
     pooler_incompatible_session_state::RULE_ID,
     open_redirect_unvalidated::RULE_ID,
     cookie_mutation_missing_csrf::RULE_ID,
+    redis_rules::RULE_ID_MISSING_TTL,
     ai_guardrails::RULE_ID_UNBOUNDED_RAG,
     ai_guardrails::RULE_ID_UNTHROTTLED_LLM,
     // Performance
@@ -132,6 +135,8 @@ pub const KNOWN_RULE_IDS: &[&str] = &[
     unindexed_jsonb::RULE_ID,
     sequential_api_waterfall::RULE_ID,
     overfetch_row_discard::RULE_ID,
+    redis_rules::RULE_ID_N_PLUS_ONE,
+    redis_rules::RULE_ID_OVERSIZED_VALUE,
 ];
 
 /// Returns `true` if `rule_id` is a valid registered rule identifier.
@@ -223,10 +228,23 @@ pub trait WindowRule: Send + Sync {
     }
 }
 
-/// Registry and deterministic evaluator for all v0.1 `RequestRule` and `WindowRule` checks.
+/// Pure rule evaluated against settled Redis RESP2/RESP3 events.
+pub trait RedisRule: Send + Sync {
+    fn id(&self) -> &'static str;
+    fn class(&self) -> RuleClass;
+    fn check_redis(
+        &self,
+        window: &WindowView,
+        redis_events: &[RedisEvent],
+        config: &VeinConfig,
+    ) -> Vec<TrackedFinding>;
+}
+
+/// Registry and deterministic evaluator for all Vein request, window, and protocol rules.
 pub struct RuleEngine {
     request_rules: Vec<Box<dyn RequestRule>>,
     window_rules: Vec<Box<dyn WindowRule>>,
+    redis_rules: Vec<Box<dyn RedisRule>>,
 }
 
 impl Default for RuleEngine {
@@ -329,10 +347,24 @@ impl RuleEngine {
             Box::new(ai_guardrails::AgentToolLoopRunawayRule),
         ];
 
+        let redis_rules: Vec<Box<dyn RedisRule>> = vec![
+            Box::new(redis_rules::RedisNPlusOneRule),
+            Box::new(redis_rules::RedisMissingTtlRule),
+            Box::new(redis_rules::RedisOversizedValueRule),
+            Box::new(redis_rules::RedisKeysScanBlockingRule),
+        ];
+
         Self {
             request_rules,
             window_rules,
+            redis_rules,
         }
+    }
+
+    /// Returns the registered Redis-scoped rules.
+    #[must_use]
+    pub fn redis_rules(&self) -> &[Box<dyn RedisRule>] {
+        &self.redis_rules
     }
 
     /// Returns the registered request-scoped rules.
@@ -416,6 +448,17 @@ impl RuleEngine {
         }
 
         tracked
+    }
+
+    /// Evaluates all enabled Redis rules and returns tracked findings.
+    #[must_use]
+    pub fn evaluate_redis_tracked(
+        &self,
+        window: &WindowView,
+        redis_events: &[RedisEvent],
+        config: &VeinConfig,
+    ) -> Vec<TrackedFinding> {
+        redis_rules::evaluate_redis_rules(&self.redis_rules, window, redis_events, config)
     }
 
     /// Deduplicates and orders a batch of findings by `(capture_id, rule_id, route, sql_fingerprint)`

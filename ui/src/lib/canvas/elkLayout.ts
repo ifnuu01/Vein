@@ -23,22 +23,33 @@ const elk = new ELK();
 function partitionForKind(
   kind: CanvasNodeKind,
   hasPatternNodes: boolean,
-  hasFeOrigins = false
+  hasFeOrigins = false,
+  hasRedis = false,
+  hasTables = false
 ): string {
   const offset = hasFeOrigins ? 1 : 0;
+  const tableShift = hasRedis ? 1 : 0;
   switch (kind) {
     case 'fe_origin':
       return '0';
     case 'endpoint':
     case 'background':
       return String(offset);
-    case 'table':
+    case 'redis':
       return String(1 + offset);
+    case 'table':
+      return String(1 + offset + tableShift);
     case 'pattern':
-      return String(2 + offset);
+      return String(2 + offset + tableShift);
     case 'finding':
-    case 'response':
-      return String((hasPatternNodes ? 3 : 2) + offset);
+    case 'response': {
+      let col = 1 + offset;
+      if (hasRedis) col += 1;
+      if (hasTables) col += hasPatternNodes ? 2 : 1;
+      else if (hasPatternNodes) col += 1;
+      if (!hasRedis && !hasTables) col += 1;
+      return String(col);
+    }
   }
 }
 
@@ -54,12 +65,14 @@ function snapToColumns(
   nodes: readonly LayoutInputNode[],
   hasPatterns: boolean,
   hasFeOrigins: boolean,
+  hasRedis: boolean,
+  hasTables: boolean,
   dimsById: Map<string, ReturnType<typeof nodeDimensionsForKind>>
 ): void {
   const byPartition = new Map<string, LayoutInputNode[]>();
   for (const n of nodes) {
     if (!positions.has(n.id)) continue;
-    const key = partitionForKind(n.kind, hasPatterns, hasFeOrigins);
+    const key = partitionForKind(n.kind, hasPatterns, hasFeOrigins, hasRedis, hasTables);
     const list = byPartition.get(key) ?? [];
     list.push(n);
     byPartition.set(key, list);
@@ -95,6 +108,8 @@ export async function layoutGraphWithElk(
 
   const hasPatterns = Boolean(options.hasPatternNodes) || nodes.some((n) => n.kind === 'pattern');
   const hasFeOrigins = nodes.some((n) => n.kind === 'fe_origin');
+  const hasRedis = nodes.some((n) => n.kind === 'redis');
+  const hasTables = nodes.some((n) => n.kind === 'table');
   const nodeIds = new Set(nodes.map((n) => n.id));
   const dimsById = new Map(nodes.map((n) => [n.id, nodeDimensionsForKind(n.kind)]));
 
@@ -105,7 +120,13 @@ export async function layoutGraphWithElk(
       width: dims.elkWidth,
       height: dims.elkHeight,
       layoutOptions: {
-        'elk.partitioning.partition': partitionForKind(n.kind, hasPatterns, hasFeOrigins)
+        'elk.partitioning.partition': partitionForKind(
+          n.kind,
+          hasPatterns,
+          hasFeOrigins,
+          hasRedis,
+          hasTables
+        )
       }
     };
   });
@@ -146,7 +167,7 @@ export async function layoutGraphWithElk(
         });
       }
     }
-    snapToColumns(positions, nodes, hasPatterns, hasFeOrigins, dimsById);
+    snapToColumns(positions, nodes, hasPatterns, hasFeOrigins, hasRedis, hasTables, dimsById);
   } catch {
     // Fallback to builder coordinates if ELK rejects an unusual graph shape.
   }

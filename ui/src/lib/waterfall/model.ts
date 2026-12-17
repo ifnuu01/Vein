@@ -9,7 +9,7 @@
  * - DB time is the union of query intervals (parallel connections are not double counted); app
  *   time is the rest of the window.
  */
-import type { EnrichedQueryEvent, TxState } from '../api/types';
+import type { EnrichedQueryEvent, RedisEvent, TxState } from '../api/types';
 
 export type TxMark = 'I' | 'T' | 'E';
 
@@ -66,12 +66,24 @@ export interface WaterfallWindow {
  */
 export function buildWaterfall(
   queries: readonly EnrichedQueryEvent[],
-  window?: WaterfallWindow
+  window?: WaterfallWindow,
+  redisEvents: readonly RedisEvent[] = []
 ): WaterfallModel {
   const sorted = [...queries].sort((a, b) => a.start_ts_ms - b.start_ts_ms || (a.id < b.id ? -1 : 1));
-  const windowStart = Math.min(window?.start ?? Infinity, ...sorted.map((q) => q.start_ts_ms));
-  const windowEnd = Math.max(window?.end ?? -Infinity, ...sorted.map((q) => q.end_ts_ms));
-  if (sorted.length === 0) {
+  const sortedRedis = [...redisEvents].sort(
+    (a, b) => a.start_ts_ms - b.start_ts_ms || (a.id < b.id ? -1 : 1)
+  );
+  const windowStart = Math.min(
+    window?.start ?? Infinity,
+    ...sorted.map((q) => q.start_ts_ms),
+    ...sortedRedis.map((r) => r.start_ts_ms)
+  );
+  const windowEnd = Math.max(
+    window?.end ?? -Infinity,
+    ...sorted.map((q) => q.end_ts_ms),
+    ...sortedRedis.map((r) => r.end_ts_ms)
+  );
+  if (sorted.length === 0 && sortedRedis.length === 0) {
     const start = Number.isFinite(windowStart) ? windowStart : 0;
     const end = Number.isFinite(windowEnd) ? windowEnd : start;
     return {
@@ -119,7 +131,52 @@ export function buildWaterfall(
     };
   });
 
-  const busy = mergeIntervals(sorted.map((q) => ({ start: q.start_ts_ms, end: q.end_ts_ms })));
+  const byRedisConn = new Map<string, RedisEvent[]>();
+  for (const r of sortedRedis) {
+    const list = byRedisConn.get(r.connection_id) ?? [];
+    list.push(r);
+    byRedisConn.set(r.connection_id, list);
+  }
+  const redisLanes: WaterfallLane[] = [...byRedisConn.entries()].map(
+    ([connectionId, list], index) => {
+      const repeats = new Map<string, number>();
+      for (const r of list) {
+        const key = `${r.command}:${r.key_pattern ?? '*'}`;
+        repeats.set(key, (repeats.get(key) ?? 0) + 1);
+      }
+      const n = index + 1;
+      const cmds = `${list.length} cmds`;
+      return {
+        connectionId,
+        label: `Redis conn-${n} · ${cmds}`,
+        tooltip: `Redis connection ${connectionId} · ${cmds}`,
+        ticks: list.map((r) => {
+          const patKey = `${r.command}:${r.key_pattern ?? '*'}`;
+          return {
+            queryId: r.id,
+            requestId: r.request_id,
+            connectionId,
+            start: r.start_ts_ms,
+            end: r.end_ts_ms,
+            durationMs: r.duration_ms,
+            offsetMs: r.start_ts_ms - windowStart,
+            tx: 'I' as TxMark,
+            fingerprint: patKey,
+            sqlNormalized: `${r.command} ${r.key_redacted ?? ''}`.trim(),
+            tables: ['redis'],
+            repeat: repeats.get(patKey) ?? 1,
+            failed: r.error_message !== null
+          };
+        })
+      };
+    }
+  );
+  const allLanes = [...lanes, ...redisLanes];
+
+  const busy = mergeIntervals([
+    ...sorted.map((q) => ({ start: q.start_ts_ms, end: q.end_ts_ms })),
+    ...sortedRedis.map((r) => ({ start: r.start_ts_ms, end: r.end_ts_ms }))
+  ]);
   const dbTimeMs = busy.reduce((sum, iv) => sum + (iv.end - iv.start), 0);
   const appGaps: Interval[] = [];
   let cursor = windowStart;
@@ -132,7 +189,7 @@ export function buildWaterfall(
   return {
     windowStart,
     windowEnd,
-    lanes,
+    lanes: allLanes,
     dbTimeMs,
     appTimeMs: Math.max(0, windowEnd - windowStart - dbTimeMs),
     appGaps

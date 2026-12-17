@@ -13,6 +13,26 @@ export interface DaemonPorts {
   http: number;
   pg: number;
   ui: number;
+  redis?: number | null;
+}
+
+export interface RedisEvent {
+  id: string;
+  capture_id: string | null;
+  connection_id: string;
+  request_id: string | null;
+  attribution: Attribution;
+  command: string;
+  key_redacted: string | null;
+  key_pattern: string | null;
+  payload_bytes: number;
+  has_ttl: boolean;
+  has_count: boolean;
+  is_hit: boolean | null;
+  error_message: string | null;
+  start_ts_ms: number;
+  end_ts_ms: number;
+  duration_ms: number;
 }
 
 export interface Capture {
@@ -237,6 +257,7 @@ export interface UiRequestDetail {
   twin: TwinMetadata | null;
   attribution_mix: AttributionMix;
   queries: EnrichedQueryEvent[];
+  redis_events?: RedisEvent[];
 }
 
 export interface EndpointMapNode {

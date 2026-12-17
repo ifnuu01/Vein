@@ -1,4 +1,4 @@
-//! Static metadata registry (`RuleMeta` and `AuditPack`) for all 60 Vein rules.
+//! Static metadata registry (`RuleMeta` and `AuditPack`) for all 64 Vein rules.
 
 use crate::event::RuleClass;
 use serde::{Deserialize, Serialize};
@@ -82,7 +82,7 @@ const fn r(
 use AuditPack::{AiAgentic, Hygiene, Integrity, Performance, Security};
 use RuleClass::{Critical, High, Performance as Perf};
 
-/// Complete metadata table for all 60 Vein rules (17 v0.1 + 21 Tier-1 + 9 Tier-2 + 10 Expansion + 3 AI Agentic).
+/// Complete metadata table for all 64 Vein rules.
 pub const ALL_RULE_META: &[RuleMeta] = &[
     // --- Critical (v0.1 + Tier-1) ---
     r(
@@ -508,6 +508,35 @@ pub const ALL_RULE_META: &[RuleMeta] = &[
         High,
         AiAgentic,
         &["OWASP LLM10:2025", "OWASP API4:2023", "CWE-770"],
+        true,
+    ),
+    // --- Redis Wire Proxy Rules (TKT-VEIN-19) ---
+    r(
+        super::redis_rules::RULE_ID_KEYS_SCAN_BLOCKING,
+        Critical,
+        Performance,
+        &["CWE-400", "Redis Best Practices"],
+        true,
+    ),
+    r(
+        super::redis_rules::RULE_ID_MISSING_TTL,
+        High,
+        Integrity,
+        &["CWE-400", "Redis Best Practices"],
+        true,
+    ),
+    r(
+        super::redis_rules::RULE_ID_N_PLUS_ONE,
+        Perf,
+        Performance,
+        &["CWE-400", "Redis Best Practices"],
+        true,
+    ),
+    r(
+        super::redis_rules::RULE_ID_OVERSIZED_VALUE,
+        Perf,
+        Performance,
+        &["CWE-400", "Redis Best Practices"],
         true,
     ),
 ];

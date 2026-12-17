@@ -300,6 +300,7 @@ pub(crate) async fn handle_get_ui_request_detail(state: &ApiState, request_id: &
                 "twin": ui.detail.twin,
                 "attribution_mix": ui.attribution_mix,
                 "queries": queries_json,
+                "redis_events": ui.redis_events,
             }))
             .into_response()
         }

@@ -576,7 +576,7 @@ allow:
     };
 
     let engine = RuleEngine::new();
-    assert_eq!(KNOWN_RULE_IDS.len(), 60);
+    assert_eq!(KNOWN_RULE_IDS.len(), 64);
 
     let iterations = 50_u32;
     for rule in engine.request_rules() {
@@ -595,9 +595,9 @@ allow:
         );
     }
 
-    // Verify all 60 rule IDs produce valid findings JSON serialization
+    // Verify all 64 rule IDs produce valid findings JSON serialization
     let sample = json!(KNOWN_RULE_IDS);
-    assert_eq!(sample.as_array().unwrap().len(), 60);
+    assert_eq!(sample.as_array().unwrap().len(), 64);
 }
 
 #[test]

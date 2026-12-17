@@ -158,7 +158,7 @@ mod tests {
                 r.get(0)
             })
             .unwrap();
-        assert_eq!(version, 5);
+        assert_eq!(version, 6);
 
         let origin = mk_origin("fe-mig", "trace-mig", Some("cap-mig"), 4_200);
         insert_fe_origin(&conn, &origin).unwrap();

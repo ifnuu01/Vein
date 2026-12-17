@@ -1118,3 +1118,58 @@ fn background_query_outside_http_window_stays_unattributed_zero_confidence() {
     assert_eq!(detail.confidence_bps, 0);
     assert_eq!(detail.reason, "background");
 }
+
+fn mk_redis(id: &str, cmd: &str, key: &str, span: (i64, i64)) -> crate::event::RedisEvent {
+    let (start_ts_ms, end_ts_ms) = span;
+    crate::event::RedisEvent {
+        id: id.to_owned(),
+        capture_id: None,
+        connection_id: "redis-1".to_owned(),
+        request_id: None,
+        attribution: Attribution::Background,
+        command: cmd.to_owned(),
+        key_redacted: Some(key.to_owned()),
+        key_pattern: Some(key.to_owned()),
+        payload_bytes: 32,
+        has_ttl: true,
+        has_count: true,
+        is_hit: Some(true),
+        error_message: None,
+        start_ts_ms,
+        end_ts_ms,
+        duration_ms: u64::try_from(end_ts_ms.saturating_sub(start_ts_ms).max(0)).unwrap_or(0),
+    }
+}
+
+#[test]
+fn correlates_redis_events_across_single_overlap_and_background() {
+    let requests = vec![
+        mk_http(
+            "r1",
+            "GET",
+            "/api/orders",
+            "/api/orders",
+            (1_000, 1_100),
+            None,
+        ),
+        mk_http("r2", "GET", "/api/cart", "/api/cart", (1_050, 1_150), None),
+    ];
+    let redis_events = vec![
+        mk_redis("red-single", "GET", "orders:1", (1_010, 1_015)),
+        mk_redis("red-overlap", "GET", "cart:2", (1_060, 1_080)),
+        mk_redis("red-bg", "KEYS", "*", (5_000, 5_020)),
+    ];
+
+    let correlated =
+        correlate_redis_events(&requests, &redis_events, &CorrelationConfig::default());
+    assert_eq!(correlated.len(), 3);
+
+    assert_eq!(correlated[0].request_id.as_deref(), Some("r1"));
+    assert_eq!(correlated[0].attribution, Attribution::Likely);
+
+    assert!(correlated[1].request_id.is_some());
+    assert_eq!(correlated[1].attribution, Attribution::Ambiguous);
+
+    assert_eq!(correlated[2].request_id, None);
+    assert_eq!(correlated[2].attribution, Attribution::Background);
+}

@@ -20,6 +20,9 @@ pub const DEFAULT_MAX_BODY_BYTES: usize = 64 * 1024;
 /// Default maximum rows allowed before `mass-write` triggers.
 pub const DEFAULT_MASS_WRITE_MAX_ROWS: u64 = 50;
 
+/// Default payload byte threshold before `redis-oversized-value` triggers (100 KB).
+pub const DEFAULT_REDIS_OVERSIZED_BYTES: u64 = 100 * 1024;
+
 /// Errors produced when parsing or validating `vein.yml`.
 #[derive(Debug, Error)]
 pub enum ConfigError {
@@ -49,6 +52,8 @@ pub struct VeinConfig {
     #[serde(default)]
     pub pg: PgConfig,
     #[serde(default)]
+    pub redis: RedisConfig,
+    #[serde(default)]
     pub routes: RoutesConfig,
     #[serde(default)]
     pub client_facing: ClientFacingConfig,
@@ -76,6 +81,7 @@ impl Default for VeinConfig {
             ports: PortsConfig::default(),
             upstream: UpstreamConfig::default(),
             pg: PgConfig::default(),
+            redis: RedisConfig::default(),
             routes: RoutesConfig::default(),
             client_facing: ClientFacingConfig::default(),
             ignore_tables: default_ignore_tables(),
@@ -160,6 +166,29 @@ impl PgStripChannelBinding {
 pub struct PgConfig {
     #[serde(default)]
     pub strip_channel_binding: PgStripChannelBinding,
+}
+
+/// Optional Redis RESP2/RESP3 wire-proxy configuration (`vein.yml` `redis:` section).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RedisConfig {
+    #[serde(default)]
+    pub enabled: bool,
+    pub listen: Option<u16>,
+    pub upstream: Option<String>,
+    #[serde(default = "default_redis_oversized_bytes")]
+    pub oversized_bytes_threshold: u64,
+}
+
+impl Default for RedisConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            listen: None,
+            upstream: None,
+            oversized_bytes_threshold: DEFAULT_REDIS_OVERSIZED_BYTES,
+        }
+    }
 }
 
 /// Route normalization overrides.
@@ -331,6 +360,10 @@ const fn default_max_body_bytes() -> usize {
     DEFAULT_MAX_BODY_BYTES
 }
 
+const fn default_redis_oversized_bytes() -> u64 {
+    DEFAULT_REDIS_OVERSIZED_BYTES
+}
+
 impl VeinConfig {
     /// Parses and validates a `vein.yml` document via `serde_norway`.
     ///
@@ -411,6 +444,25 @@ impl VeinConfig {
                 key: "upstream.postgres".to_owned(),
                 line: find_key_line(raw_yaml, "postgres"),
                 message: "must start with `postgres://` or `postgresql://`".to_owned(),
+            });
+        }
+
+        if let Some(redis_up) = &self.redis.upstream
+            && !redis_up.starts_with("redis://")
+            && !redis_up.starts_with("rediss://")
+        {
+            return Err(ConfigError::Validation {
+                key: "redis.upstream".to_owned(),
+                line: find_key_line(raw_yaml, "upstream"),
+                message: "must start with `redis://` or `rediss://`".to_owned(),
+            });
+        }
+
+        if self.redis.oversized_bytes_threshold == 0 {
+            return Err(ConfigError::Validation {
+                key: "redis.oversized_bytes_threshold".to_owned(),
+                line: find_key_line(raw_yaml, "oversized_bytes_threshold"),
+                message: "must be greater than 0".to_owned(),
             });
         }
 

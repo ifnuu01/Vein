@@ -144,6 +144,28 @@ pub fn rewrite_postgres_url_to_proxy(raw_url: &str, proxy_port: u16) -> Result<S
     ))
 }
 
+/// Rewrites `redis://` or `rediss://` URL host:port to `127.0.0.1:<proxy_port>`.
+pub fn rewrite_redis_url_to_proxy(raw_url: &str, proxy_port: u16) -> Option<String> {
+    let trimmed = raw_url.trim();
+    let (scheme, after_scheme) = if let Some(rest) = trimmed.strip_prefix("redis://") {
+        ("redis://", rest)
+    } else {
+        ("redis://", trimmed.strip_prefix("rediss://")?)
+    };
+
+    let split_idx = after_scheme
+        .find(['/', '?', '#'])
+        .unwrap_or(after_scheme.len());
+    let (authority, suffix) = after_scheme.split_at(split_idx);
+    let userinfo_prefix = match authority.rsplit_once('@') {
+        Some((creds, _host)) => format!("{creds}@"),
+        None => String::new(),
+    };
+    Some(format!(
+        "{scheme}{userinfo_prefix}127.0.0.1:{proxy_port}{suffix}"
+    ))
+}
+
 /// Formats the startup banner for `vein dev`, masking any embedded database password.
 #[must_use]
 pub fn format_startup_banner(
@@ -218,13 +240,23 @@ pub async fn run_dev_command(options: DevOptions) -> Result<ExitCode, String> {
         eprintln!("  UI URL exported as VEIN_UI_URL={ui_url}");
     }
 
+    let rewritten_redis = ports.redis.and_then(|redis_port| {
+        std::env::var("REDIS_URL")
+            .ok()
+            .and_then(|raw| rewrite_redis_url_to_proxy(&raw, redis_port))
+    });
+
     let mut child = match spawn_child_process(
         &options.command,
         &options.start_dir,
-        rewritten_db.as_deref(),
-        &ui_url,
-        &http_proxy_url,
-        ports.pg,
+        ChildProxyEnv {
+            db_url: rewritten_db.as_deref(),
+            redis_url: rewritten_redis.as_deref(),
+            ui_url: &ui_url,
+            http_proxy_url: &http_proxy_url,
+            pg_port: ports.pg,
+            redis_port: ports.redis,
+        },
     ) {
         Ok(c) => c,
         Err(err) => {
@@ -344,13 +376,19 @@ async fn shutdown_if_owned(daemon: Option<RunningDaemon>) {
     }
 }
 
+struct ChildProxyEnv<'a> {
+    db_url: Option<&'a str>,
+    redis_url: Option<&'a str>,
+    ui_url: &'a str,
+    http_proxy_url: &'a str,
+    pg_port: u16,
+    redis_port: Option<u16>,
+}
+
 fn spawn_child_process(
     command: &[String],
     cwd: &Path,
-    rewritten_db_url: Option<&str>,
-    ui_url: &str,
-    http_proxy_url: &str,
-    pg_port: u16,
+    proxy_env: ChildProxyEnv<'_>,
 ) -> Result<tokio::process::Child, String> {
     let program = &command[0];
     let args = &command[1..];
@@ -360,11 +398,17 @@ fn spawn_child_process(
             .stdin(Stdio::inherit())
             .stdout(Stdio::inherit())
             .stderr(Stdio::inherit())
-            .env("VEIN_UI_URL", ui_url)
-            .env("VEIN_HTTP_PROXY_URL", http_proxy_url)
-            .env("VEIN_PG_PROXY_PORT", pg_port.to_string());
-        if let Some(db_url) = rewritten_db_url {
+            .env("VEIN_UI_URL", proxy_env.ui_url)
+            .env("VEIN_HTTP_PROXY_URL", proxy_env.http_proxy_url)
+            .env("VEIN_PG_PROXY_PORT", proxy_env.pg_port.to_string());
+        if let Some(db_url) = proxy_env.db_url {
             cmd.env("DATABASE_URL", db_url);
+        }
+        if let Some(rp) = proxy_env.redis_port {
+            cmd.env("VEIN_REDIS_PROXY_PORT", rp.to_string());
+        }
+        if let Some(r_url) = proxy_env.redis_url {
+            cmd.env("REDIS_URL", r_url);
         }
     };
 

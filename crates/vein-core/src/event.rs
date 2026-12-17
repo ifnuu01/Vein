@@ -236,6 +236,27 @@ pub struct QueryEvent {
     pub meta: IngestMeta,
 }
 
+/// Recorded Redis command telemetry (never stores raw command/response values or credentials).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RedisEvent {
+    pub id: String,
+    pub capture_id: Option<String>,
+    pub connection_id: String,
+    pub request_id: Option<String>,
+    pub attribution: Attribution,
+    pub command: String,
+    pub key_redacted: Option<String>,
+    pub key_pattern: Option<String>,
+    pub payload_bytes: u64,
+    pub has_ttl: bool,
+    pub has_count: bool,
+    pub is_hit: Option<bool>,
+    pub error_message: Option<String>,
+    pub start_ts_ms: i64,
+    pub end_ts_ms: i64,
+    pub duration_ms: u64,
+}
+
 /// Recorded database connection transaction-state transition.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ConnectionStateEvent {
@@ -361,4 +382,10 @@ pub trait EventSink: Send + Sync {
     async fn record_http(&self, event: HttpEvent) -> Result<(), SinkError>;
     async fn record_query(&self, event: QueryEvent) -> Result<(), SinkError>;
     async fn record_connection_state(&self, event: ConnectionStateEvent) -> Result<(), SinkError>;
+
+    /// Records a redacted Redis command event. Default implementation is a no-op so
+    /// existing non-Redis sinks remain source-compatible.
+    async fn record_redis(&self, _event: RedisEvent) -> Result<(), SinkError> {
+        Ok(())
+    }
 }

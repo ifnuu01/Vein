@@ -4,6 +4,7 @@ mod fe_origins;
 mod findings;
 pub(crate) mod flows;
 mod pruning;
+pub(crate) mod redis;
 #[cfg(test)]
 mod tests;
 mod trace_export;
@@ -28,7 +29,8 @@ use std::path::Path;
 use std::sync::Mutex;
 use vein_core::compare::CaptureSnapshot;
 use vein_core::event::{
-    Capture, CaptureStatus, ConnectionStateEvent, FeOrigin, Finding, HttpEvent, RuleClass,
+    Attribution, Capture, CaptureStatus, ConnectionStateEvent, FeOrigin, Finding, HttpEvent,
+    RedisEvent, RuleClass,
 };
 use vein_core::redact::{RedactedHttpEvent, RedactedQueryEvent};
 use vein_core::view::{RequestAggregates, TwinMetadata};
@@ -486,5 +488,37 @@ impl Store for SqliteStore {
     fn prune(&self, now_ms: i64, policy: &PruningPolicy) -> Result<PruneReport, StoreError> {
         let mut conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
         prune_store(&mut conn, now_ms, policy)
+    }
+
+    fn insert_redis_event(&self, event: &RedisEvent) -> Result<(), StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
+        redis::insert_redis_event(&conn, event)
+    }
+
+    fn unsettled_redis_bounds(
+        &self,
+        cutoff_ms: i64,
+        limit: usize,
+    ) -> Result<Option<(i64, i64)>, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
+        redis::unsettled_redis_bounds(&conn, cutoff_ms, limit)
+    }
+
+    fn list_redis_events_in_window(
+        &self,
+        start_ts_ms: i64,
+        end_ts_ms: i64,
+        limit: usize,
+    ) -> Result<Vec<RedisEvent>, StoreError> {
+        let conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
+        redis::list_redis_events_in_window(&conn, start_ts_ms, end_ts_ms, limit)
+    }
+
+    fn apply_redis_settlement(
+        &self,
+        updates: &[(String, Option<String>, Attribution)],
+    ) -> Result<(), StoreError> {
+        let mut conn = self.conn.lock().map_err(|_| StoreError::LockPoisoned)?;
+        redis::apply_redis_settlement(&mut conn, updates)
     }
 }

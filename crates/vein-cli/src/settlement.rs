@@ -20,6 +20,7 @@ use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
 use tracing::{debug, warn};
 use vein_core::correlate::CorrelationConfig;
+use vein_core::event::RedisEvent;
 use vein_core::view::{RequestView, WindowView};
 use vein_store::Store;
 
@@ -70,6 +71,11 @@ pub struct SettlementReport {
 /// Hook invoked after each correlation & persistence pass for rule evaluation (`TKT-VEIN-05`).
 pub trait SettlementObserver: Send + Sync {
     fn on_settled(&self, window: &WindowView, affected_requests: &[RequestView]) -> u64;
+
+    /// Evaluates protocol-specific Redis findings for settled Redis command events.
+    fn on_settled_redis(&self, _window: &WindowView, _redis_events: &[RedisEvent]) -> u64 {
+        0
+    }
 }
 
 /// Optional configuration and rule-evaluation hook for the settlement loop.

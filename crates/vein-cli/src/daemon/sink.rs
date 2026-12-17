@@ -9,7 +9,7 @@ use std::sync::Arc;
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
 use vein_core::event::{
-    ConnectionStateEvent, EventSink, HttpEvent, QueryEvent, SinkError, format_endpoint,
+    ConnectionStateEvent, EventSink, HttpEvent, QueryEvent, RedisEvent, SinkError, format_endpoint,
 };
 use vein_core::redact::{redact_http_event, redact_query_event};
 use vein_store::{PruningPolicy, Store};
@@ -128,6 +128,28 @@ impl EventSink for DaemonEventSink {
         .await
         .map_err(|err| SinkError::Storage(err.to_string()))?
         .map_err(|err| SinkError::Storage(err.to_string()))
+    }
+
+    async fn record_redis(&self, mut event: RedisEvent) -> Result<(), SinkError> {
+        let store = Arc::clone(&self.store);
+        let captures = Arc::clone(&self.captures);
+        let cap_and_ts = tokio::task::spawn_blocking(move || {
+            if event.capture_id.is_none() {
+                event.capture_id = captures.resolve_for_ingest_sync(event.end_ts_ms);
+            }
+            let cap_id = event.capture_id.clone();
+            let end_ts_ms = event.end_ts_ms;
+            store.insert_redis_event(&event)?;
+            Ok::<_, vein_store::StoreError>((cap_id, end_ts_ms))
+        })
+        .await
+        .map_err(|err| SinkError::Storage(err.to_string()))?
+        .map_err(|err| SinkError::Storage(err.to_string()))?;
+
+        if let Some(broadcaster) = &self.broadcaster {
+            broadcaster.record_query_ingested(cap_and_ts.0, cap_and_ts.1);
+        }
+        Ok(())
     }
 }
 

@@ -97,7 +97,7 @@ fn migration_v3_to_v4_preserves_findings_and_infers_method() {
             r.get(0)
         })
         .unwrap();
-    assert_eq!(v, 5);
+    assert_eq!(v, 6);
 }
 
 #[test]

@@ -4,8 +4,8 @@ use std::collections::HashSet;
 
 #[test]
 fn all_rule_meta_matches_known_rule_ids_one_to_one() {
-    assert_eq!(ALL_RULE_META.len(), 60);
-    assert_eq!(KNOWN_RULE_IDS.len(), 60);
+    assert_eq!(ALL_RULE_META.len(), 64);
+    assert_eq!(KNOWN_RULE_IDS.len(), 64);
 
     let meta_ids: HashSet<&str> = ALL_RULE_META.iter().map(|m| m.id).collect();
     assert_eq!(meta_ids.len(), ALL_RULE_META.len());
@@ -53,6 +53,15 @@ fn all_rule_meta_has_matching_engine_class_and_non_empty_standards() {
     }
     for rule in engine.window_rules() {
         let meta = rule_meta(rule.id()).expect("window rule must have meta");
+        assert_eq!(
+            meta.class,
+            rule.class(),
+            "class mismatch for `{}`",
+            rule.id()
+        );
+    }
+    for rule in engine.redis_rules() {
+        let meta = rule_meta(rule.id()).expect("redis rule must have meta");
         assert_eq!(
             meta.class,
             rule.class(),

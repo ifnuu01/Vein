@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import type { EnrichedQueryEvent, UiRequestDetail } from '../api/types';
+import type { EnrichedQueryEvent, RedisEvent, UiRequestDetail } from '../api/types';
 import { buildWaterfall, mergeIntervals, stepFrames, waterfallFrames } from './model';
 
 function live(name: string): UiRequestDetail {
@@ -123,5 +123,49 @@ describe('waterfall model (C2)', () => {
       { start: 0, end: 8 },
       { start: 10, end: 12 }
     ]);
+  });
+
+  it('appends Redis connection lanes alongside Postgres lanes', () => {
+    const redisEvents: RedisEvent[] = [
+      {
+        id: 'red-1',
+        capture_id: null,
+        connection_id: 'redis-c1',
+        request_id: 'r1',
+        attribution: 'likely',
+        command: 'GET',
+        key_redacted: 'user:1',
+        key_pattern: 'user::id',
+        payload_bytes: 32,
+        has_ttl: false,
+        has_count: false,
+        is_hit: true,
+        error_message: null,
+        start_ts_ms: 20,
+        end_ts_ms: 23,
+        duration_ms: 3
+      },
+      {
+        id: 'red-2',
+        capture_id: null,
+        connection_id: 'redis-c1',
+        request_id: 'r1',
+        attribution: 'likely',
+        command: 'SET',
+        key_redacted: 'user:1',
+        key_pattern: 'user::id',
+        payload_bytes: 40,
+        has_ttl: false,
+        has_count: false,
+        is_hit: null,
+        error_message: null,
+        start_ts_ms: 25,
+        end_ts_ms: 28,
+        duration_ms: 3
+      }
+    ];
+    const m = buildWaterfall([q('q1', 'pg-c1', 10, 5)], { start: 0, end: 40 }, redisEvents);
+    expect(m.lanes.map((l) => l.label)).toEqual(['PG conn-1 · 1 SQL', 'Redis conn-1 · 2 cmds']);
+    expect(m.dbTimeMs).toBe(11);
   });
 });

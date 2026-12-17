@@ -9,11 +9,13 @@ mod twins;
 mod tests;
 
 use crate::config::VeinConfig;
-use crate::event::{ConnectionStateEvent, HttpEvent, QueryEvent};
+use crate::event::{Attribution, ConnectionStateEvent, HttpEvent, QueryEvent, RedisEvent};
 use crate::route::NoiseFilter;
 use crate::sql::SqlCommenter;
 use crate::view::{ConnectionLatestState, RequestView, WindowView, compute_request_aggregates};
-use attribution::{ConnectionAffinity, attribute_query, build_query_bursts};
+use attribution::{
+    ConnectionAffinity, attribute_query, build_query_bursts, request_covers_span, score_candidate,
+};
 use std::collections::{BTreeMap, HashMap};
 use twins::link_strict_mode_twins;
 
@@ -203,6 +205,79 @@ pub fn correlate_with_commenters(
             attribution_details,
         },
     }
+}
+
+/// Attributes Redis command events against eligible non-noise HTTP requests using active time windows.
+#[must_use]
+pub fn correlate_redis_events(
+    requests: &[HttpEvent],
+    redis_events: &[RedisEvent],
+    config: &CorrelationConfig,
+) -> Vec<RedisEvent> {
+    let mut eligible_requests: Vec<&HttpEvent> = requests
+        .iter()
+        .filter(|req| !config.noise_filter.is_noise(&req.path))
+        .collect();
+    eligible_requests.sort_by(|a, b| {
+        (a.start_ts_ms, a.end_ts_ms, a.id.as_str()).cmp(&(
+            b.start_ts_ms,
+            b.end_ts_ms,
+            b.id.as_str(),
+        ))
+    });
+
+    let mut out = Vec::with_capacity(redis_events.len());
+    for ev in redis_events {
+        let mut updated = ev.clone();
+        let span_start = ev.start_ts_ms;
+        let span_end = ev.end_ts_ms.max(ev.start_ts_ms);
+        let covering: Vec<&HttpEvent> = eligible_requests
+            .iter()
+            .copied()
+            .filter(|req| {
+                request_covers_span(req, span_start, span_end, config.clock_skew_tolerance_ms)
+            })
+            .collect();
+
+        match covering.as_slice() {
+            [] => {
+                updated.request_id = None;
+                updated.attribution = Attribution::Background;
+            }
+            [single] => {
+                updated.request_id = Some(single.id.clone());
+                updated.attribution = Attribution::Likely;
+            }
+            many => {
+                let mut best: Option<(&HttpEvent, u32, u32, i64)> = None;
+                for &cand in many {
+                    let score = score_candidate(
+                        cand,
+                        (span_start, span_end),
+                        config.clock_skew_tolerance_ms,
+                    );
+                    let dist = (span_start - cand.start_ts_ms).abs();
+                    let replace = match best {
+                        None => true,
+                        Some((best_cand, best_share, best_tight, best_dist)) => {
+                            (score.share_bps, score.tightness_bps) > (best_share, best_tight)
+                                || ((score.share_bps, score.tightness_bps)
+                                    == (best_share, best_tight)
+                                    && (dist, cand.id.as_str())
+                                        < (best_dist, best_cand.id.as_str()))
+                        }
+                    };
+                    if replace {
+                        best = Some((cand, score.share_bps, score.tightness_bps, dist));
+                    }
+                }
+                updated.request_id = best.map(|(req, _, _, _)| req.id.clone());
+                updated.attribution = Attribution::Ambiguous;
+            }
+        }
+        out.push(updated);
+    }
+    out
 }
 
 fn latest_connection_states(events: &[ConnectionStateEvent]) -> Vec<ConnectionLatestState> {

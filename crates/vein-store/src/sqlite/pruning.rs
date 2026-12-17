@@ -165,12 +165,19 @@ fn delete_older_than(conn: &mut Connection, cutoff_ms: i64) -> Result<u64, Store
            AND (capture_id = '' OR capture_id NOT IN (SELECT id FROM captures WHERE pinned = 1))",
         [cutoff_ms],
     )?;
+    let d_redis = tx.execute(
+        "DELETE FROM redis_events
+         WHERE end_ts_ms < ?1
+           AND (capture_id IS NULL OR capture_id NOT IN (SELECT id FROM captures WHERE pinned = 1))",
+        [cutoff_ms],
+    )?;
 
     tx.commit()?;
     deleted = deleted
         .saturating_add(u64::try_from(d1)?)
         .saturating_add(u64::try_from(d2)?)
-        .saturating_add(u64::try_from(d3)?);
+        .saturating_add(u64::try_from(d3)?)
+        .saturating_add(u64::try_from(d_redis)?);
     Ok(deleted)
 }
 

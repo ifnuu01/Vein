@@ -8,7 +8,7 @@ struct Migration {
     sql: &'static str,
 }
 
-const MIGRATIONS: [Migration; 5] = [
+const MIGRATIONS: [Migration; 6] = [
     Migration {
         version: 1,
         sql: r#"
@@ -227,6 +227,34 @@ CREATE TABLE IF NOT EXISTS fe_origins (
 );
 CREATE INDEX IF NOT EXISTS idx_fe_origins_capture_ts ON fe_origins (capture_id, ts_ms DESC);
 CREATE INDEX IF NOT EXISTS idx_fe_origins_trace ON fe_origins (trace_id);
+"#,
+    },
+    Migration {
+        version: 6,
+        sql: r#"
+CREATE TABLE IF NOT EXISTS redis_events (
+    id TEXT PRIMARY KEY,
+    capture_id TEXT,
+    connection_id TEXT NOT NULL,
+    request_id TEXT,
+    attribution TEXT NOT NULL,
+    command TEXT NOT NULL,
+    key_redacted TEXT,
+    key_pattern TEXT,
+    payload_bytes INTEGER NOT NULL DEFAULT 0,
+    has_ttl INTEGER NOT NULL DEFAULT 0,
+    has_count INTEGER NOT NULL DEFAULT 0,
+    is_hit INTEGER,
+    error_message TEXT,
+    start_ts_ms INTEGER NOT NULL,
+    end_ts_ms INTEGER NOT NULL,
+    duration_ms INTEGER NOT NULL,
+    settled INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_redis_end_ts ON redis_events (end_ts_ms);
+CREATE INDEX IF NOT EXISTS idx_redis_capture ON redis_events (capture_id);
+CREATE INDEX IF NOT EXISTS idx_redis_request ON redis_events (request_id);
+CREATE INDEX IF NOT EXISTS idx_redis_settled ON redis_events (settled, end_ts_ms);
 "#,
     },
 ];

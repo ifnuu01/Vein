@@ -40,6 +40,7 @@ vein-core.workspace = true
 vein-http.workspace = true
 vein-mcp.workspace = true
 vein-pg.workspace = true
+vein-redis.workspace = true
 vein-store.workspace = true
 
 [dev-dependencies]

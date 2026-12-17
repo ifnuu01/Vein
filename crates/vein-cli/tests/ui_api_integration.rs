@@ -655,7 +655,7 @@ async fn rules_catalog_findings_pack_filter_and_cli_pack_work() {
         .unwrap();
     assert_eq!(unauth.status(), StatusCode::UNAUTHORIZED);
 
-    // Authenticated `/api/rules` returns 60 registered rules with pack & standards.
+    // Authenticated `/api/rules` returns 64 registered rules with pack & standards.
     let rules_resp = client
         .get(format!("{base}/api/rules"))
         .header("Authorization", &auth)
@@ -665,7 +665,7 @@ async fn rules_catalog_findings_pack_filter_and_cli_pack_work() {
     assert_eq!(rules_resp.status(), StatusCode::OK);
     let rules: Value = rules_resp.json().await.unwrap();
     let rules_arr = rules.as_array().expect("/api/rules must return array");
-    assert_eq!(rules_arr.len(), 60);
+    assert_eq!(rules_arr.len(), 64);
     assert_eq!(
         rules_arr
             .iter()

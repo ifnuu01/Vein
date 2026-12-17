@@ -10,7 +10,7 @@ pub use sink::DaemonEventSink;
 
 use crate::ca::{CaError, ensure_global_ca};
 use crate::capture::{CaptureManager, spawn_capture_watchdog};
-use crate::ports::{BoundListeners, PortError, bind_all};
+use crate::ports::{BoundListeners, PortError, bind_all, bind_loopback_or_fallback};
 use crate::settlement::{
     RuleEngineObserver, SettlementHandle, SettlementOptions, spawn_settlement_loop_with_options,
 };
@@ -74,6 +74,8 @@ pub struct DaemonPorts {
     pub http: u16,
     pub pg: u16,
     pub ui: u16,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub redis: Option<u16>,
 }
 
 /// Metadata persisted to `.vein/daemon.json`.
@@ -275,6 +277,15 @@ pub async fn start_daemon_with_overrides(
         ui_port,
     } = bind_all(preferred_http, preferred_pg, preferred_ui).await?;
 
+    let redis_enabled = workspace.config.redis.enabled || workspace.config.redis.upstream.is_some();
+    let (redis_listener, redis_port) = if redis_enabled {
+        let (listener, port) =
+            bind_loopback_or_fallback(workspace.config.redis.listen.unwrap_or(6389)).await?;
+        (Some(listener), Some(port))
+    } else {
+        (None, None)
+    };
+
     let info = DaemonInfo {
         version: env!("CARGO_PKG_VERSION").to_owned(),
         pid: std::process::id(),
@@ -284,6 +295,7 @@ pub async fn start_daemon_with_overrides(
             http: http_port,
             pg: pg_port,
             ui: ui_port,
+            redis: redis_port,
         },
         started_at: Utc::now().to_rfc3339(),
     };
@@ -381,6 +393,35 @@ pub async fn start_daemon_with_overrides(
     let pg_analyzer = Arc::clone(&pg_handle.analyzer);
     let pg_task = pg_handle.task;
 
+    let mut tasks = vec![
+        http_task,
+        pg_task,
+        settlement_task,
+        prune_task,
+        capture_watchdog,
+    ];
+
+    if let Some(redis_tcp_listener) = redis_listener {
+        let redis_config = vein_redis::RedisProxyConfig {
+            upstream_redis: workspace.config.redis.upstream.clone(),
+            capture_id: None,
+            event_channel_capacity: vein_redis::DEFAULT_EVENT_CHANNEL_CAPACITY,
+        };
+        let redis_sink: Arc<dyn EventSink> = Arc::clone(&sink) as Arc<dyn EventSink>;
+        let redis_handle = vein_redis::spawn_redis_proxy(
+            redis_tcp_listener,
+            redis_config,
+            redis_sink,
+            shutdown_rx.clone(),
+        )
+        .await
+        .map_err(|err| DaemonError::Io {
+            path: workspace.vein_dir.clone(),
+            source: std::io::Error::other(err.to_string()),
+        })?;
+        tasks.push(redis_handle.task);
+    }
+
     let api_state = ApiState {
         info: info.clone(),
         workspace: workspace.clone(),
@@ -392,6 +433,7 @@ pub async fn start_daemon_with_overrides(
         shutdown_tx: shutdown_tx.clone(),
     };
     let ui_task = spawn_api_server(ui_listener, api_state, shutdown_rx.clone());
+    tasks.push(ui_task);
 
     Ok(StartOutcome::Started {
         daemon: Box::new(RunningDaemon {
@@ -405,14 +447,7 @@ pub async fn start_daemon_with_overrides(
             broadcaster,
             shutdown_tx,
             shutdown_rx,
-            tasks: vec![
-                ui_task,
-                http_task,
-                pg_task,
-                settlement_task,
-                prune_task,
-                capture_watchdog,
-            ],
+            tasks,
         }),
         stale_notice,
     })

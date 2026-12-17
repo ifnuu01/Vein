@@ -26,6 +26,14 @@ export interface CanvasNodeData extends Record<string, unknown> {
   queryCount?: number;
   patternCount?: number;
   patterns?: { sqlFingerprint: string; sqlNormalized?: string; count: number; totalMs: number }[];
+  redisCommands?: {
+    command: string;
+    keyPattern: string | null;
+    count: number;
+    totalMs: number;
+    hits: number;
+    misses: number;
+  }[];
   queryRuns?: PatternQueryRun[];
   findingId?: string;
   ruleId?: string;
@@ -91,7 +99,7 @@ export interface NodeDimensions {
 }
 
 export function nodeDimensionsForKind(kind: CanvasNodeKind): NodeDimensions {
-  if (kind === 'endpoint' || kind === 'background' || kind === 'fe_origin') {
+  if (kind === 'endpoint' || kind === 'background' || kind === 'fe_origin' || kind === 'redis') {
     return {
       width: HUB_WIDTH,
       height: HUB_HEIGHT,

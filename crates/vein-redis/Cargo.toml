@@ -1,0 +1,27 @@
+[package]
+name = "vein-redis"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Streaming O(1) memory Redis RESP2/RESP3 wire-protocol proxy for Vein"
+repository.workspace = true
+homepage.workspace = true
+documentation.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+async-trait.workspace = true
+chrono.workspace = true
+rand.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+vein-core.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

@@ -102,6 +102,65 @@ export function buildTraceGraph(
     }
   }
 
+  const redisEvents = detail.redis_events ?? [];
+  const hasRedis = redisEvents.length > 0;
+  const redisNodeId = `trace:redis:${req.id}`;
+  const tableX = hasRedis ? reqX + 680 : reqX + 360;
+
+  if (hasRedis) {
+    const cmdGroups = new Map<
+      string,
+      { command: string; keyPattern: string | null; count: number; totalMs: number; hits: number; misses: number }
+    >();
+    let totalMs = 0;
+    let hits = 0;
+    let reads = 0;
+    for (const r of redisEvents) {
+      totalMs += r.duration_ms;
+      if (r.is_hit !== null) {
+        reads += 1;
+        if (r.is_hit) hits += 1;
+      }
+      const key = `${r.command}:${r.key_pattern ?? '*'}`;
+      const grp = cmdGroups.get(key) ?? {
+        command: r.command,
+        keyPattern: r.key_pattern,
+        count: 0,
+        totalMs: 0,
+        hits: 0,
+        misses: 0
+      };
+      grp.count += 1;
+      grp.totalMs += r.duration_ms;
+      if (r.is_hit === true) grp.hits += 1;
+      else if (r.is_hit === false) grp.misses += 1;
+      cmdGroups.set(key, grp);
+    }
+    const redisFindings = findings.filter((f) => f.rule_id.startsWith('redis-'));
+    const hitLabel = reads > 0 ? `${hits}/${reads} hit · ` : '';
+    nodes.push({
+      id: redisNodeId,
+      type: 'veinNode',
+      position: { x: reqX + 340, y: 120 },
+      data: {
+        kind: 'redis',
+        label: 'Redis Cache',
+        subtitle: `${redisEvents.length} cmds · ${hitLabel}${totalMs} ms`,
+        queryCount: redisEvents.length,
+        findingCount: redisFindings.length,
+        severity: highestClass(redisFindings),
+        redisCommands: Array.from(cmdGroups.values())
+      }
+    });
+    edges.push({
+      id: `trace:edge:${reqNodeId}->${redisNodeId}`,
+      source: reqNodeId,
+      target: redisNodeId,
+      label: `${redisEvents.length} Redis`,
+      data: { kind: 'trace_flow' }
+    });
+  }
+
   let tableIdx = 0;
   for (const [table, grp] of tableGroups.entries()) {
     const tableNodeId = `trace:table:${table}`;
@@ -114,7 +173,7 @@ export function buildTraceGraph(
     nodes.push({
       id: tableNodeId,
       type: 'veinNode',
-      position: { x: reqX + 360, y: 40 + tableIdx * 108 },
+      position: { x: tableX, y: 40 + tableIdx * 108 },
       data: {
         kind: 'table',
         label: table,
@@ -142,17 +201,28 @@ export function buildTraceGraph(
 
   if (tableGroups.size === 0) {
     edges.push({
-      id: `trace:edge:${reqNodeId}->${respNodeId}`,
-      source: reqNodeId,
+      id: `trace:edge:${hasRedis ? redisNodeId : reqNodeId}->${respNodeId}`,
+      source: hasRedis ? redisNodeId : reqNodeId,
       target: respNodeId,
       data: { kind: 'trace_flow' }
     });
+  } else if (hasRedis) {
+    const firstTable = tableGroups.keys().next().value;
+    if (firstTable) {
+      edges.push({
+        id: `trace:edge:${redisNodeId}->trace:table:${firstTable}`,
+        source: redisNodeId,
+        target: `trace:table:${firstTable}`,
+        data: { kind: 'trace_flow' }
+      });
+    }
   }
 
+  const respX = hasRedis && tableGroups.size > 0 ? reqX + 1020 : reqX + 720;
   nodes.push({
     id: respNodeId,
     type: 'veinNode',
-    position: { x: reqX + 720, y: 120 },
+    position: { x: respX, y: 120 },
     data: {
       kind: 'response',
       label: `HTTP ${req.status}`,
@@ -167,7 +237,7 @@ export function buildTraceGraph(
     nodes.push({
       id: fId,
       type: 'veinNode',
-      position: { x: reqX + 720, y: 240 + idx * 96 },
+      position: { x: respX, y: 240 + idx * 96 },
       data: {
         kind: 'finding',
         label: f.rule_id,
@@ -178,6 +248,15 @@ export function buildTraceGraph(
         endpointNodeId: reqNodeId
       }
     });
+    if (hasRedis && f.rule_id.startsWith('redis-')) {
+      edges.push({
+        id: `trace:edge:${redisNodeId}->${fId}`,
+        source: redisNodeId,
+        target: fId,
+        data: { kind: 'table_finding' }
+      });
+      return;
+    }
     const owners = [...tableGroups.entries()]
       .filter(([, grp]) => f.sql_fingerprint !== '' && grp.patterns.has(f.sql_fingerprint))
       .map(([table]) => `trace:table:${table}`);

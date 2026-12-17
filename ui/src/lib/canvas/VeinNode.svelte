@@ -128,6 +128,67 @@
         </div>
       </div>
     </div>
+  {:else if data.kind === 'redis'}
+    <div
+      data-testid="trace-redis-node"
+      class="node-surface relative flex items-center gap-3 rounded-xl border px-3.5 py-2.5"
+      style:width="{HUB_WIDTH}px"
+      style:height="{HUB_HEIGHT}px"
+      style:background-color="var(--card)"
+      style:border-color={data.selected || data.playActive ? '#EA4B3E' : toneBorder}
+      style:box-shadow={surfaceShadow}
+      style:animation={surfaceAnim}
+    >
+      <Handle
+        type="target"
+        position={Position.Left}
+        isConnectable={false}
+        style="width:8px;height:8px;background:var(--card);border:1px solid var(--muted-foreground);pointer-events:none;"
+      />
+      <Handle
+        type="source"
+        position={Position.Right}
+        isConnectable={false}
+        style="width:8px;height:8px;background:var(--card);border:1px solid var(--muted-foreground);pointer-events:none;"
+      />
+      <div class="flex shrink-0 items-center justify-center" style="color: #EA4B3E;">
+        <Layers class="h-5 w-5" />
+      </div>
+      <div class="min-w-0 flex-1">
+        <div class="flex items-center gap-1.5 min-w-0">
+          <span
+            class="code-font shrink-0 rounded px-1 py-0.5 text-[10px] font-semibold uppercase leading-none"
+            style="background-color: rgba(234, 75, 62, 0.14); color: #EA4B3E;"
+          >
+            REDIS
+          </span>
+          <span
+            class="code-font truncate text-[12.5px] font-semibold tracking-tight"
+            style:color="var(--foreground)"
+            title={data.label}
+          >
+            {data.label}
+          </span>
+        </div>
+        <div
+          class="code-font num-tabular mt-0.5 truncate text-[11px]"
+          style:color="var(--muted-foreground)"
+          title={data.subtitle}
+        >
+          {data.subtitle}
+        </div>
+      </div>
+      {#if (data.findingCount ?? 0) > 0}
+        <span
+          class="code-font num-tabular shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold"
+          style:color={sevColor}
+          style:background-color="var(--background)"
+          style:border="1px solid {toneBorder}"
+        >
+          {data.findingCount}
+        </span>
+      {/if}
+    </div>
   {:else if data.kind === 'endpoint' || data.kind === 'background'}
     <div
       class="node-surface relative flex items-center gap-3 rounded-xl border px-3.5 py-2.5"

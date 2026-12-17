@@ -100,6 +100,8 @@
     switch (selectedNode.data.kind) {
       case 'fe_origin':
         return 'FE ORIGIN';
+      case 'redis':
+        return 'REDIS CACHE';
       case 'endpoint':
         return 'HTTP REQUEST';
       case 'table':

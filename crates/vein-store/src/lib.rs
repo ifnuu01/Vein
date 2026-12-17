@@ -25,7 +25,7 @@ use thiserror::Error;
 use vein_core::compare::CaptureSnapshot;
 use vein_core::event::{
     Attribution, Capture, CaptureStatus, ConnectionStateEvent, FeOrigin, Finding, HttpEvent,
-    QueryEvent, RuleClass,
+    QueryEvent, RedisEvent, RuleClass,
 };
 use vein_core::redact::{RedactedHttpEvent, RedactedQueryEvent};
 use vein_core::view::{CandidateScore, RequestAggregates, TwinMetadata};
@@ -293,4 +293,29 @@ pub trait Store: Send + Sync {
     ) -> Result<Option<(RequestAggregates, Option<TwinMetadata>, bool)>, StoreError>;
     fn stats(&self) -> Result<StoreStats, StoreError>;
     fn prune(&self, now_ms: i64, policy: &PruningPolicy) -> Result<PruneReport, StoreError>;
+
+    fn insert_redis_event(&self, _event: &RedisEvent) -> Result<(), StoreError> {
+        Ok(())
+    }
+    fn unsettled_redis_bounds(
+        &self,
+        _cutoff_ms: i64,
+        _limit: usize,
+    ) -> Result<Option<(i64, i64)>, StoreError> {
+        Ok(None)
+    }
+    fn list_redis_events_in_window(
+        &self,
+        _start_ts_ms: i64,
+        _end_ts_ms: i64,
+        _limit: usize,
+    ) -> Result<Vec<RedisEvent>, StoreError> {
+        Ok(Vec::new())
+    }
+    fn apply_redis_settlement(
+        &self,
+        _updates: &[(String, Option<String>, Attribution)],
+    ) -> Result<(), StoreError> {
+        Ok(())
+    }
 }

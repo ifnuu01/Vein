@@ -139,4 +139,43 @@ describe('1-Endpoint Trace builder (live request detail)', () => {
     const sub = computeConnectedSubgraph(`trace:resp:${d.request.id}`, g.nodes, g.edges);
     expect(sub.nodeIds.size).toBe(g.nodes.length);
   });
+
+  it('renders a Redis Cache node and routes redis-* findings cleanly', () => {
+    const d = live<UiRequestDetail>('request_b_products.json');
+    const withRedis: UiRequestDetail = {
+      ...d,
+      redis_events: [
+        {
+          id: 'red-1',
+          capture_id: d.request.capture_id,
+          connection_id: 'redis-1',
+          request_id: d.request.id,
+          attribution: 'likely',
+          command: 'SET',
+          key_redacted: 'cache:k',
+          key_pattern: 'cache:k',
+          payload_bytes: 24,
+          has_ttl: false,
+          has_count: false,
+          is_hit: null,
+          error_message: null,
+          start_ts_ms: d.request.start_ts_ms + 2,
+          end_ts_ms: d.request.start_ts_ms + 4,
+          duration_ms: 2
+        }
+      ]
+    };
+    const crit = findings.find((f) => f.class === 'high') ?? findings[0];
+    if (!crit) throw new Error('seed lost findings');
+    const redisFinding: Finding = {
+      ...crit,
+      id: 'f-redis-ttl',
+      rule_id: 'redis-missing-ttl',
+      sql_fingerprint: 'redis:redis-missing-ttl:cache:k'
+    };
+    const g = buildTraceGraph(withRedis, [redisFinding]);
+    const redisNodeId = `trace:redis:${d.request.id}`;
+    expect(g.nodes.some((n) => n.id === redisNodeId && n.data.kind === 'redis')).toBe(true);
+    expect(g.edges.some((e) => e.source === redisNodeId && e.target === 'trace:finding:f-redis-ttl')).toBe(true);
+  });
 });

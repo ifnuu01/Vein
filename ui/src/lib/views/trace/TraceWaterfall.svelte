@@ -61,10 +61,14 @@
 
   const model = $derived(
     detail
-      ? buildWaterfall(detail.queries, {
-          start: detail.request.start_ts_ms,
-          end: detail.request.end_ts_ms
-        })
+      ? buildWaterfall(
+          detail.queries,
+          {
+            start: detail.request.start_ts_ms,
+            end: detail.request.end_ts_ms
+          },
+          detail.redis_events ?? []
+        )
       : null
   );
 

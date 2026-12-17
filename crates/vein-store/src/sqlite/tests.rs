@@ -126,15 +126,15 @@ fn pruning_shrinks_live_size_with_incremental_vacuum_and_keeps_pinned_captures()
     let policy = PruningPolicy {
         max_age_ms: DEFAULT_MAX_AGE_MS,
         max_events: 50_000,
-        max_live_bytes: 160 * 1024,
+        max_live_bytes: 192 * 1024,
         batch_size: 25,
     };
     let report = store.prune(20_000, &policy).unwrap();
     assert!(report.vacuumed);
     assert!(report.deleted_by_size > 0);
     assert!(
-        report.live_bytes_after <= 160 * 1024,
-        "expected live bytes <= 160 KB after prune, got {}",
+        report.live_bytes_after <= 192 * 1024,
+        "expected live bytes <= 192 KB after prune, got {}",
         report.live_bytes_after
     );
     assert!(report.live_bytes_after < report.live_bytes_before);
@@ -372,4 +372,51 @@ fn delete_oldest_non_pinned_prunes_old_non_pinned_findings_and_preserves_pinned(
 
     assert!(store.list_findings(None).unwrap().is_empty());
     assert_eq!(store.list_findings(Some("cap-pinned")).unwrap().len(), 1);
+}
+
+#[test]
+fn redis_events_round_trip_settlement_and_ui_request_detail() {
+    let store = SqliteStore::open_in_memory().unwrap();
+    let req = sample_http("req-r1", None, 2_000, None);
+    store
+        .insert_request(&redact_http_event(req, 64 * 1024))
+        .unwrap();
+
+    let ev = vein_core::event::RedisEvent {
+        id: "red-1".to_owned(),
+        capture_id: None,
+        connection_id: "redis-1".to_owned(),
+        request_id: None,
+        attribution: Attribution::Background,
+        command: "GET".to_owned(),
+        key_redacted: Some("user:42".to_owned()),
+        key_pattern: Some("user::id".to_owned()),
+        payload_bytes: 128,
+        has_ttl: false,
+        has_count: false,
+        is_hit: Some(false),
+        error_message: None,
+        start_ts_ms: 1_992,
+        end_ts_ms: 1_995,
+        duration_ms: 3,
+    };
+    store.insert_redis_event(&ev).unwrap();
+    assert_eq!(
+        store.unsettled_redis_bounds(3_000, 100).unwrap(),
+        Some((1_992, 1_995))
+    );
+
+    store
+        .apply_redis_settlement(&[(
+            "red-1".to_owned(),
+            Some("req-r1".to_owned()),
+            Attribution::Likely,
+        )])
+        .unwrap();
+    assert_eq!(store.unsettled_redis_bounds(3_000, 100).unwrap(), None);
+
+    let detail = store.get_ui_request_detail("req-r1").unwrap().unwrap();
+    assert_eq!(detail.redis_events.len(), 1);
+    assert_eq!(detail.redis_events[0].command, "GET");
+    assert_eq!(detail.redis_events[0].is_hit, Some(false));
 }

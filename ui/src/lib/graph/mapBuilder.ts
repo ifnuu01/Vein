@@ -9,7 +9,7 @@ import type {
 } from '../api/types';
 
 export interface VeinGraphNodeData extends Record<string, unknown> {
-  kind: 'endpoint' | 'background' | 'table' | 'finding' | 'response' | 'fe_origin';
+  kind: 'endpoint' | 'background' | 'redis' | 'table' | 'finding' | 'response' | 'fe_origin';
   label: string;
   subtitle: string;
   method?: string;
@@ -19,6 +19,14 @@ export interface VeinGraphNodeData extends Record<string, unknown> {
   queryCount?: number;
   patternCount?: number;
   patterns?: { sqlFingerprint: string; sqlNormalized?: string; count: number; totalMs: number }[];
+  redisCommands?: {
+    command: string;
+    keyPattern: string | null;
+    count: number;
+    totalMs: number;
+    hits: number;
+    misses: number;
+  }[];
   findingId?: string;
   ruleId?: string;
   /** For finding nodes: id of the endpoint node the finding belongs to (scopes the X2 highlight). */

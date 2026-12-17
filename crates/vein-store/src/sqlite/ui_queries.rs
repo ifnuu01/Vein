@@ -7,7 +7,7 @@ use crate::{ROLLING_CAPTURE_SENTINEL, StoreError, StoredRequestDetail};
 use rusqlite::{Connection, Row, params_from_iter, types::Value};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use vein_core::event::{Attribution, RuleClass, format_endpoint};
+use vein_core::event::{Attribution, RedisEvent, RuleClass, format_endpoint};
 use vein_core::route::NoiseFilter;
 use vein_core::view::{CandidateScore, TwinRole};
 
@@ -103,6 +103,7 @@ pub struct UiRequestDetail {
     pub detail: StoredRequestDetail,
     pub attribution_mix: AttributionMix,
     pub query_candidates: HashMap<String, Vec<CandidateScore>>,
+    pub redis_events: Vec<RedisEvent>,
 }
 
 struct ParsedCursor {
@@ -287,10 +288,13 @@ pub(crate) fn get_ui_request_detail(
         query_candidates.insert(qid, candidates);
     }
 
+    let redis_events = crate::sqlite::redis::list_redis_events_for_request(conn, request_id)?;
+
     Ok(Some(UiRequestDetail {
         detail,
         attribution_mix: mix,
         query_candidates,
+        redis_events,
     }))
 }
 
