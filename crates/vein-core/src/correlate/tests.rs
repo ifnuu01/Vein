@@ -474,13 +474,30 @@ fn five_ms_clock_skew_is_tolerated_while_six_ms_is_background() {
 
 #[test]
 fn five_ms_end_clock_skew_is_tolerated_while_six_ms_and_post_end_start_are_background() {
-    let req = mk_http("r1", "POST", "/api/profile", "/api/profile", (1_000, 1_050), None);
-    let q_end_within =
-        QueryBuilder::new("q-end-5ms", "c1", "update users set name = ?", "fp-u", (1_010, 1_055))
-            .build();
-    let q_end_outside =
-        QueryBuilder::new("q-end-6ms", "c2", "update users set name = ?", "fp-u", (1_010, 1_056))
-            .build();
+    let req = mk_http(
+        "r1",
+        "POST",
+        "/api/profile",
+        "/api/profile",
+        (1_000, 1_050),
+        None,
+    );
+    let q_end_within = QueryBuilder::new(
+        "q-end-5ms",
+        "c1",
+        "update users set name = ?",
+        "fp-u",
+        (1_010, 1_055),
+    )
+    .build();
+    let q_end_outside = QueryBuilder::new(
+        "q-end-6ms",
+        "c2",
+        "update users set name = ?",
+        "fp-u",
+        (1_010, 1_056),
+    )
+    .build();
     let q_started_after = QueryBuilder::new(
         "q-post-end",
         "c3",

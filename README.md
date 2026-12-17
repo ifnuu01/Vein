@@ -56,24 +56,37 @@ Vein/
 │   ├── vein-mcp/     # MCP Streamable HTTP server + stdio bridge (8 tools)
 │   └── vein-cli/     # Single binary `vein`: daemon, proxy runner, UI server, check/report CLI
 ├── ui/               # Embedded Svelte 5 Flow Canvas & inspection UI
+├── packages/
+│   └── vein-cli/     # npm CLI wrapper (downloads & verifies GitHub Release binary)
 └── site/             # Landing page deployed to GitHub Pages (https://ifnuu01.github.io/Vein/)
 ```
 
+## Download
+
+Get the latest prebuilt binaries for **Windows (x64)**, **macOS (Apple Silicon)**, and **Linux (x64)** from **[GitHub Latest Release](https://github.com/ifnuu01/Vein/releases/latest)** or browse **[All Releases](https://github.com/ifnuu01/Vein/releases)**:
+
+| Platform | Archive | Notes |
+|---|---|---|
+| Windows (`x86_64`) | `vein-v0.1.0-x86_64-pc-windows-msvc.zip` | Contains `vein.exe` with embedded Web UI |
+| macOS (`arm64`) | `vein-v0.1.0-aarch64-apple-darwin.tar.gz` | Apple Silicon binary (`vein`) |
+| Linux (`x86_64`) | `vein-v0.1.0-x86_64-unknown-linux-gnu.tar.gz` | x86_64 GNU Linux binary (`vein`) |
+| Checksums | `SHA256SUMS.txt` | SHA256 verification digests |
+
 ## Quick Start
 
-Install the `vein` binary via Cargo and wire it to your local app and AI agent:
+Run directly with Node.js (via `packages/vein-cli`) or install via Cargo:
 
 ```bash
-# 1. Install vein-cli
+# Run via npx (or npm install -g vein-cli once published)
+npx vein-cli start --upstream http://127.0.0.1:3000 --pg-upstream 127.0.0.1:5432
+
+# Or build & install from source with Cargo
 cargo install --git https://github.com/ifnuu01/Vein vein-cli
 
-# 2. Start proxies + embedded UI against your local backend & Postgres target
-vein start --upstream http://127.0.0.1:3000 --pg-upstream 127.0.0.1:5432
-
-# 3. Print MCP client config for Claude Code / Cursor / Antigravity
+# Print MCP client config for Claude Code / Cursor / Antigravity
 vein mcp --print-config
 
-# 4. Enforce runtime budgets & compare before/after captures in CI
+# Enforce runtime budgets & compare before/after captures in CI
 vein check --baseline before --capture after --fail-on high
 ```
 

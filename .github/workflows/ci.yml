@@ -68,3 +68,21 @@ jobs:
 
       - name: Build bundle
         run: npm run build
+
+  npm-wrapper:
+    name: npm Wrapper (packages/vein-cli)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: packages/vein-cli
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run wrapper tests
+        run: npm test

@@ -835,7 +835,12 @@ async fn bridge_js_post_events_redaction_auth_and_list_fe_origins_work() {
         .await
         .unwrap();
     assert_eq!(preflight_bad.status(), StatusCode::FORBIDDEN);
-    assert!(preflight_bad.headers().get("access-control-allow-origin").is_none());
+    assert!(
+        preflight_bad
+            .headers()
+            .get("access-control-allow-origin")
+            .is_none()
+    );
 
     // Start an active capture so capture_id auto-resolves when omitted.
     let cap_resp: Value = client
