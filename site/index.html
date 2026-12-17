@@ -186,13 +186,13 @@
 
             <div class="hero-cta-row">
               <div class="cmd-pill">
-                <code class="cmd-text"><span class="cmd-prompt">$</span>cargo install --git https://github.com/ifnuu01/Vein vein-cli</code>
+                <code class="cmd-text"><span class="cmd-prompt">$</span>npm install -g vein-cli</code>
                 <button
                   type="button"
                   class="copy-icon-btn"
-                  data-copy-text="cargo install --git https://github.com/ifnuu01/Vein vein-cli"
+                  data-copy-text="npm install -g vein-cli"
                   data-copy-icon="true"
-                  aria-label="Copy cargo install command"
+                  aria-label="Copy npm install command"
                   title="Copy command"
                 >
                   <svg data-icon-copy width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -599,11 +599,22 @@
 
             <div class="install-tabs" role="tablist" aria-label="Installation options" data-tablist="install-methods">
               <button
-                id="tab-release"
+                id="tab-npm"
                 type="button"
                 role="tab"
                 aria-selected="true"
                 tabindex="0"
+                aria-controls="panel-npm"
+                class="pack-btn"
+              >
+                npm / npx
+              </button>
+              <button
+                id="tab-release"
+                type="button"
+                role="tab"
+                aria-selected="false"
+                tabindex="-1"
                 aria-controls="panel-release"
                 class="pack-btn"
               >
@@ -633,7 +644,24 @@
               </button>
             </div>
 
-            <div id="panel-release" role="tabpanel" aria-labelledby="tab-release" class="install-panel">
+            <div id="panel-npm" role="tabpanel" aria-labelledby="tab-npm" class="install-panel">
+              <div class="install-panel-head">
+                <p class="install-note">Requires Node.js 18+. Downloads and SHA256-verifies the native v0.1.0 binary automatically (no Rust required).</p>
+                <button
+                  type="button"
+                  class="copy-btn"
+                  data-copy-text="npm install -g vein-cli"
+                  data-copy-label="Copy"
+                >
+                  Copy
+                </button>
+              </div>
+              <pre class="cli-pre"><code>npm install -g vein-cli
+# or run directly without installing
+npx vein-cli start</code></pre>
+            </div>
+
+            <div id="panel-release" role="tabpanel" aria-labelledby="tab-release" class="install-panel" hidden>
               <div class="install-panel-head">
                 <p class="install-note">
                   Prebuilt standalone binaries with embedded Web UI. Verify digests in
@@ -720,6 +748,14 @@ vein status</code></pre>
                 rel="noopener noreferrer"
               >
                 Download v0.1.0
+              </a>
+              <a
+                class="btn btn-secondary"
+                href="https://www.npmjs.com/package/vein-cli"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                View on npm
               </a>
               <a
                 class="btn btn-secondary"
