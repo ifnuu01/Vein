@@ -8,6 +8,7 @@ use vein_cli::catalog::{CatalogFormatArg, run_catalog_command};
 use vein_cli::check::run_check_command;
 use vein_cli::compare::run_compare_command;
 use vein_cli::daemon::{DaemonOptions, StartOutcome, StopOutcome, start_daemon, stop_daemon};
+use vein_cli::demo::{DemoOptions, run_demo_command};
 use vein_cli::explain::run_explain_command;
 use vein_cli::export_otlp::run_export_otlp_command;
 use vein_cli::findings::{PackArg, SeverityArg, run_findings_command};
@@ -139,6 +140,15 @@ enum Command {
         /// Output format (`json`, `openapi`, or `matrix`).
         #[arg(long, value_enum, default_value_t = CatalogFormatArg::Json)]
         format: CatalogFormatArg,
+    },
+    /// Launch an offline sandbox seeded with realistic before/after captures and open the UI.
+    Demo {
+        /// Do not attempt to open the default web browser automatically.
+        #[arg(long)]
+        no_open: bool,
+        /// Preferred UI port (`127.0.0.1:<PORT>`). Fails if already in use.
+        #[arg(long)]
+        port: Option<u16>,
     },
 }
 
@@ -310,6 +320,10 @@ async fn run(cli: Cli) -> Result<ExitCode, String> {
         Command::Catalog { capture, format } => {
             let out = run_catalog_command(&cwd, capture.as_deref(), format).await?;
             println!("{out}");
+            Ok(ExitCode::SUCCESS)
+        }
+        Command::Demo { no_open, port } => {
+            run_demo_command(DemoOptions { no_open, port }).await?;
             Ok(ExitCode::SUCCESS)
         }
     }
