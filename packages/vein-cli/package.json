@@ -8,7 +8,7 @@
     "node": ">=18.0.0"
   },
   "bin": {
-    "vein": "./bin/vein.mjs"
+    "vein": "bin/vein.mjs"
   },
   "files": [
     "bin/",
@@ -22,7 +22,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/ifnuu01/Vein.git",
+    "url": "git+https://github.com/ifnuu01/Vein.git",
     "directory": "packages/vein-cli"
   },
   "homepage": "https://ifnuu01.github.io/Vein/",
