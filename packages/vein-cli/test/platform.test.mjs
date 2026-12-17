@@ -127,3 +127,50 @@ test('ensureBinary downloads, verifies SHA256, extracts, and caches binary', asy
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
 });
+
+test('ensureBinary rejects tampered archive checksum and leaves vendor untouched', async () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'vein-wrapper-tamper-'));
+  const targetInfo = resolveTarget(process.platform, process.arch);
+  const archiveName = `vein-v0.1.0-${targetInfo.target}.${targetInfo.ext}`;
+  const fakePkgRoot = path.join(tmpRoot, 'pkg');
+  fs.mkdirSync(fakePkgRoot, { recursive: true });
+
+  const tamperedBuf = Buffer.from('not-a-valid-archive');
+  const wrongSha = '0'.repeat(64);
+  const sumsText = `${wrongSha}  ${archiveName}\n`;
+
+  const server = http.createServer((req, res) => {
+    if (req.url === `/${archiveName}`) {
+      res.writeHead(200, { 'Content-Type': 'application/octet-stream' });
+      res.end(tamperedBuf);
+      return;
+    }
+    if (req.url === '/SHA256SUMS.txt') {
+      res.writeHead(200, { 'Content-Type': 'text/plain' });
+      res.end(sumsText);
+      return;
+    }
+    res.writeHead(404);
+    res.end('Not found');
+  });
+
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+
+  try {
+    await assert.rejects(
+      () =>
+        ensureBinary({
+          pkgRoot: fakePkgRoot,
+          version: '0.1.0',
+          baseUrlOverride: `http://127.0.0.1:${port}`,
+          quiet: true
+        }),
+      /SHA256 mismatch/
+    );
+    assert.equal(fs.existsSync(path.join(fakePkgRoot, 'vendor')), false);
+  } finally {
+    server.close();
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});

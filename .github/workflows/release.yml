@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
@@ -88,6 +88,8 @@ jobs:
     needs: build
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Download all release archives
         uses: actions/download-artifact@v4
@@ -122,6 +124,9 @@ jobs:
     needs: publish
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -132,16 +137,22 @@ jobs:
           node-version: "22"
           registry-url: "https://registry.npmjs.org"
 
-      - name: Publish vein-cli to npm (when NPM_TOKEN is configured)
+      - name: Publish vein-cli to npm (OIDC Trusted Publishing or NPM_TOKEN)
         working-directory: packages/vein-cli
         shell: bash
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          NPM_TRUSTED_PUBLISHER: ${{ vars.NPM_TRUSTED_PUBLISHER }}
           TAG: ${{ github.ref_name }}
         run: |
-          if [ -z "$NODE_AUTH_TOKEN" ]; then
-            echo "NPM_TOKEN secret is not configured; skipping automatic npm publish."
+          if [ -z "$NODE_AUTH_TOKEN" ] && [ "$NPM_TRUSTED_PUBLISHER" != "true" ]; then
+            echo "Neither NPM_TOKEN nor NPM_TRUSTED_PUBLISHER=true is configured; skipping automatic npm publish."
             exit 0
+          fi
+          if [ -z "$NODE_AUTH_TOKEN" ]; then
+            unset NODE_AUTH_TOKEN
+            rm -f ~/.npmrc "${NPM_CONFIG_USERCONFIG:-}"
+            npm install -g npm@latest
           fi
           VERSION="${TAG#v}"
           VERSION="$VERSION" node -e "
@@ -151,4 +162,4 @@ jobs:
             fs.writeFileSync('package.json', JSON.stringify(pkg, null, 2) + '\n');
           "
           npm test
-          npm publish --access public
+          npm publish --provenance --access public
