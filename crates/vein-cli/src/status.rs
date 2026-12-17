@@ -204,10 +204,20 @@ pub fn format_status(snapshot: &StatusSnapshot) -> String {
         DaemonRunState::Stale { pid } => format!("stale (dead pid {pid})"),
     };
     let ports_str = match snapshot.ports {
-        Some(p) => format!(
-            "http=127.0.0.1:{}, pg=127.0.0.1:{}, ui=127.0.0.1:{}",
-            p.http, p.pg, p.ui
-        ),
+        Some(p) => {
+            let mut parts = vec![
+                format!("http=127.0.0.1:{}", p.http),
+                format!("pg=127.0.0.1:{}", p.pg),
+                format!("ui=127.0.0.1:{}", p.ui),
+            ];
+            if let Some(mysql_port) = p.mysql {
+                parts.push(format!("mysql=127.0.0.1:{mysql_port}"));
+            }
+            if let Some(redis_port) = p.redis {
+                parts.push(format!("redis=127.0.0.1:{redis_port}"));
+            }
+            parts.join(", ")
+        }
         None => "none".to_owned(),
     };
     let app_str = snapshot

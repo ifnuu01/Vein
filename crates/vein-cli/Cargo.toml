@@ -39,6 +39,7 @@ tracing-subscriber.workspace = true
 vein-core.workspace = true
 vein-http.workspace = true
 vein-mcp.workspace = true
+vein-mysql.workspace = true
 vein-pg.workspace = true
 vein-redis.workspace = true
 vein-store.workspace = true

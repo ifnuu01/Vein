@@ -13,6 +13,7 @@ export interface DaemonPorts {
   http: number;
   pg: number;
   ui: number;
+  mysql?: number | null;
   redis?: number | null;
 }
 
@@ -181,6 +182,7 @@ export interface IngestMeta {
   params_hmac: string | null;
   sql_facts: SqlFacts | null;
   sqlcommenter: SqlCommenter | null;
+  db_dialect?: string | null;
 }
 
 export interface HttpEvent {

@@ -187,6 +187,9 @@ pub struct IngestMeta {
     /// Trailing `sqlcommenter` attributes (`route`, `controller`, `traceparent`, etc.) extracted prior to normalization.
     #[serde(default)]
     pub sqlcommenter: Option<SqlCommenter>,
+    /// Optional database engine dialect tag (e.g. `"mysql"`; omitted/`None` for PostgreSQL).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub db_dialect: Option<String>,
 }
 
 /// Recorded HTTP request/response event.

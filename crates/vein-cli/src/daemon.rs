@@ -75,6 +75,8 @@ pub struct DaemonPorts {
     pub pg: u16,
     pub ui: u16,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mysql: Option<u16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub redis: Option<u16>,
 }
 
@@ -191,6 +193,7 @@ pub(crate) struct ApiState {
     pub(crate) captures: Arc<CaptureManager>,
     pub(crate) settlement: SettlementHandle,
     pub(crate) pg_analyzer: Arc<SqlAnalyzer>,
+    pub(crate) mysql_analyzer: Option<Arc<SqlAnalyzer>>,
     pub(crate) broadcaster: Arc<UiBroadcaster>,
     pub(crate) shutdown_tx: watch::Sender<bool>,
 }
@@ -277,6 +280,15 @@ pub async fn start_daemon_with_overrides(
         ui_port,
     } = bind_all(preferred_http, preferred_pg, preferred_ui).await?;
 
+    let mysql_enabled = workspace.config.mysql.enabled || workspace.config.mysql.upstream.is_some();
+    let (mysql_listener, mysql_port) = if mysql_enabled {
+        let (listener, port) =
+            bind_loopback_or_fallback(workspace.config.mysql.listen.unwrap_or(3307)).await?;
+        (Some(listener), Some(port))
+    } else {
+        (None, None)
+    };
+
     let redis_enabled = workspace.config.redis.enabled || workspace.config.redis.upstream.is_some();
     let (redis_listener, redis_port) = if redis_enabled {
         let (listener, port) =
@@ -295,6 +307,7 @@ pub async fn start_daemon_with_overrides(
             http: http_port,
             pg: pg_port,
             ui: ui_port,
+            mysql: mysql_port,
             redis: redis_port,
         },
         started_at: Utc::now().to_rfc3339(),
@@ -401,6 +414,29 @@ pub async fn start_daemon_with_overrides(
         capture_watchdog,
     ];
 
+    let mut mysql_analyzer: Option<Arc<SqlAnalyzer>> = None;
+    if let Some(mysql_tcp_listener) = mysql_listener {
+        let mysql_config = vein_mysql::MysqlProxyConfig {
+            upstream_mysql: workspace.config.mysql.upstream.clone(),
+            capture_id: None,
+            event_channel_capacity: vein_mysql::DEFAULT_EVENT_CHANNEL_CAPACITY,
+        };
+        let mysql_sink: Arc<dyn EventSink> = Arc::clone(&sink) as Arc<dyn EventSink>;
+        let mysql_handle = vein_mysql::spawn_mysql_proxy(
+            mysql_tcp_listener,
+            mysql_config,
+            mysql_sink,
+            shutdown_rx.clone(),
+        )
+        .await
+        .map_err(|err| DaemonError::Io {
+            path: workspace.vein_dir.clone(),
+            source: std::io::Error::other(err.to_string()),
+        })?;
+        mysql_analyzer = Some(Arc::clone(&mysql_handle.analyzer));
+        tasks.push(mysql_handle.task);
+    }
+
     if let Some(redis_tcp_listener) = redis_listener {
         let redis_config = vein_redis::RedisProxyConfig {
             upstream_redis: workspace.config.redis.upstream.clone(),
@@ -429,6 +465,7 @@ pub async fn start_daemon_with_overrides(
         captures: Arc::clone(&captures),
         settlement: settlement.clone(),
         pg_analyzer: Arc::clone(&pg_analyzer),
+        mysql_analyzer,
         broadcaster: Arc::clone(&broadcaster),
         shutdown_tx: shutdown_tx.clone(),
     };

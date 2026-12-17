@@ -158,3 +158,52 @@ fn dynamic_literal_predicates_excludes_limit_offset_booleans_null_and_select_1()
     .unwrap();
     assert_eq!(insert_vals.dynamic_literal_predicates, 3);
 }
+
+#[test]
+fn mysql_dialect_extracts_backticks_limit_offset_double_quoted_literals_and_upsert() {
+    let analyzer = SqlAnalyzer::new();
+
+    let backtick = analyzer.analyze_with_dialect(
+        "SELECT `id`, `name` FROM `orders` WHERE `user_id` = ?",
+        SqlDialect::Mysql,
+    );
+    assert!(!backtick.parse_failed);
+    let backtick_facts = backtick.facts.as_ref().unwrap();
+    assert_eq!(backtick_facts.tables, vec!["orders"]);
+    assert!(backtick_facts.has_where);
+    assert!(!backtick_facts.has_limit);
+    assert_eq!(backtick_facts.where_columns, vec!["user_id"]);
+
+    let comma_limit = analyzer.analyze_with_dialect(
+        "SELECT `id` FROM `orders` ORDER BY `id` LIMIT 1000, 20",
+        SqlDialect::Mysql,
+    );
+    assert!(!comma_limit.parse_failed);
+    let limit_facts = comma_limit.facts.as_ref().unwrap();
+    assert!(limit_facts.has_limit);
+    assert_eq!(limit_facts.offset_value, Some(1000));
+
+    let dq_lit = analyzer.analyze_with_dialect(
+        r#"SELECT * FROM users WHERE email = "alice@example.com""#,
+        SqlDialect::Mysql,
+    );
+    assert!(!dq_lit.parse_failed);
+    assert!(
+        !dq_lit.sql_normalized.contains("alice@example.com"),
+        "normalized SQL must redact double-quoted MySQL literals: {}",
+        dq_lit.sql_normalized
+    );
+    assert!(dq_lit.sql_normalized.contains('?'));
+    let dq_facts = dq_lit.facts.as_ref().unwrap();
+    assert!(dq_facts.has_wildcard_projection);
+    assert!(dq_facts.dynamic_literal_predicates >= 1);
+
+    let upsert = analyzer.analyze_with_dialect(
+        "INSERT INTO `orders` (`user_id`, `total`) VALUES (?, ?) ON DUPLICATE KEY UPDATE `total` = VALUES(`total`)",
+        SqlDialect::Mysql,
+    );
+    assert!(!upsert.parse_failed);
+    let upsert_facts = upsert.facts.as_ref().unwrap();
+    assert_eq!(upsert_facts.kind, StatementKind::Insert);
+    assert_eq!(upsert_facts.write_tables, vec!["orders"]);
+}

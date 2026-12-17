@@ -1,8 +1,8 @@
 //! Token-based PostgreSQL SQL fingerprinting with deterministic fallback.
 
-use super::sha256_hex;
+use super::{SqlDialect, sha256_hex};
 use serde::{Deserialize, Serialize};
-use sqlparser::dialect::PostgreSqlDialect;
+use sqlparser::dialect::{Dialect, MySqlDialect, PostgreSqlDialect};
 use sqlparser::tokenizer::{Token, Tokenizer, Whitespace};
 
 /// Normalized SQL pattern and deterministic SHA-256 hex fingerprint.
@@ -19,18 +19,33 @@ pub struct SqlFingerprint {
 /// parsing or tokenization fails.
 #[must_use]
 pub fn fingerprint_sql(sql: &str) -> SqlFingerprint {
-    fingerprint_sql_with_literals(sql).0
+    fingerprint_sql_for_dialect(sql, SqlDialect::Postgres)
+}
+
+/// Computes a stable normalized SQL pattern and SHA-256 hex fingerprint using
+/// the requested `sqlparser` dialect tokenizer.
+#[must_use]
+pub fn fingerprint_sql_for_dialect(sql: &str, dialect: SqlDialect) -> SqlFingerprint {
+    fingerprint_sql_with_literals_for_dialect(sql, dialect).0
 }
 
 /// Computes [`SqlFingerprint`] and reports whether the raw SQL contained any
 /// non-placeholder numeric or string literal tokens prior to normalization.
 #[must_use]
-pub(super) fn fingerprint_sql_with_literals(sql: &str) -> (SqlFingerprint, bool) {
-    let dialect = PostgreSqlDialect {};
-    let (normalized, has_raw_literals) = match Tokenizer::new(&dialect, sql).tokenize() {
+pub(super) fn fingerprint_sql_with_literals_for_dialect(
+    sql: &str,
+    dialect: SqlDialect,
+) -> (SqlFingerprint, bool) {
+    let pg = PostgreSqlDialect {};
+    let mysql = MySqlDialect {};
+    let dialect_ref: &dyn Dialect = match dialect {
+        SqlDialect::Postgres => &pg,
+        SqlDialect::Mysql => &mysql,
+    };
+    let (normalized, has_raw_literals) = match Tokenizer::new(dialect_ref, sql).tokenize() {
         Ok(tokens) => (
-            normalize_tokens(&tokens),
-            tokens_contain_raw_literal(&tokens),
+            normalize_tokens(&tokens, dialect),
+            tokens_contain_raw_literal(&tokens, dialect),
         ),
         Err(_) => (normalize_fallback(sql), true),
     };
@@ -38,8 +53,11 @@ pub(super) fn fingerprint_sql_with_literals(sql: &str) -> (SqlFingerprint, bool)
     (SqlFingerprint { normalized, hash }, has_raw_literals)
 }
 
-fn tokens_contain_raw_literal(tokens: &[Token]) -> bool {
+fn tokens_contain_raw_literal(tokens: &[Token], dialect: SqlDialect) -> bool {
     tokens.iter().any(|token| {
+        if dialect == SqlDialect::Mysql && matches!(token, Token::DoubleQuotedString(_)) {
+            return true;
+        }
         matches!(
             token,
             Token::Number(_, _)
@@ -79,11 +97,11 @@ enum NormToken {
     Op(String),
 }
 
-fn normalize_tokens(tokens: &[Token]) -> String {
+fn normalize_tokens(tokens: &[Token], dialect: SqlDialect) -> String {
     let mut raw: Vec<NormToken> = Vec::with_capacity(tokens.len());
 
     for token in tokens {
-        push_normalized_token(token, &mut raw);
+        push_normalized_token(token, dialect, &mut raw);
     }
 
     while matches!(raw.last(), Some(NormToken::SemiColon)) {
@@ -94,7 +112,7 @@ fn normalize_tokens(tokens: &[Token]) -> String {
     render_norm_tokens(&collapsed)
 }
 
-fn push_normalized_token(token: &Token, raw: &mut Vec<NormToken>) {
+fn push_normalized_token(token: &Token, dialect: SqlDialect, raw: &mut Vec<NormToken>) {
     match token {
         Token::Whitespace(
             Whitespace::Space
@@ -143,10 +161,16 @@ fn push_normalized_token(token: &Token, raw: &mut Vec<NormToken>) {
         | Token::UnicodeStringLiteral(_)
         | Token::HexStringLiteral(_)
         | Token::Placeholder(_) => raw.push(NormToken::Placeholder),
-        Token::DoubleQuotedString(s) => raw.push(NormToken::Word {
-            text: format!("\"{}\"", s.replace('"', "\"\"")),
-            quoted: true,
-        }),
+        Token::DoubleQuotedString(s) => {
+            if dialect == SqlDialect::Mysql {
+                raw.push(NormToken::Placeholder);
+            } else {
+                raw.push(NormToken::Word {
+                    text: format!("\"{}\"", s.replace('"', "\"\"")),
+                    quoted: true,
+                });
+            }
+        }
         Token::LParen => raw.push(NormToken::LParen),
         Token::RParen => raw.push(NormToken::RParen),
         Token::Comma => raw.push(NormToken::Comma),

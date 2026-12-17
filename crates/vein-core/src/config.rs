@@ -52,6 +52,8 @@ pub struct VeinConfig {
     #[serde(default)]
     pub pg: PgConfig,
     #[serde(default)]
+    pub mysql: MysqlConfig,
+    #[serde(default)]
     pub redis: RedisConfig,
     #[serde(default)]
     pub routes: RoutesConfig,
@@ -81,6 +83,7 @@ impl Default for VeinConfig {
             ports: PortsConfig::default(),
             upstream: UpstreamConfig::default(),
             pg: PgConfig::default(),
+            mysql: MysqlConfig::default(),
             redis: RedisConfig::default(),
             routes: RoutesConfig::default(),
             client_facing: ClientFacingConfig::default(),
@@ -166,6 +169,16 @@ impl PgStripChannelBinding {
 pub struct PgConfig {
     #[serde(default)]
     pub strip_channel_binding: PgStripChannelBinding,
+}
+
+/// Optional MySQL/MariaDB wire-proxy configuration (`vein.yml` `mysql:` section).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MysqlConfig {
+    #[serde(default)]
+    pub enabled: bool,
+    pub listen: Option<u16>,
+    pub upstream: Option<String>,
 }
 
 /// Optional Redis RESP2/RESP3 wire-proxy configuration (`vein.yml` `redis:` section).
@@ -444,6 +457,17 @@ impl VeinConfig {
                 key: "upstream.postgres".to_owned(),
                 line: find_key_line(raw_yaml, "postgres"),
                 message: "must start with `postgres://` or `postgresql://`".to_owned(),
+            });
+        }
+
+        if let Some(mysql_up) = &self.mysql.upstream
+            && !mysql_up.starts_with("mysql://")
+            && !mysql_up.starts_with("mariadb://")
+        {
+            return Err(ConfigError::Validation {
+                key: "mysql.upstream".to_owned(),
+                line: find_key_line(raw_yaml, "upstream"),
+                message: "must start with `mysql://` or `mariadb://`".to_owned(),
             });
         }
 

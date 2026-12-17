@@ -1,5 +1,6 @@
 //! PostgreSQL AST fact extraction (statement kind, tables, WHERE/LIMIT, INSERT columns, DDL, CTEs).
 
+use super::SqlDialect;
 use super::facts_expr::{
     higher_impact_kind, merge_facts, query_has_for_update, query_offset_value,
     try_parse_pg_for_no_key_update,
@@ -10,7 +11,7 @@ use sqlparser::ast::{
     OnConflictAction, OnInsert, Query, Select, SelectItem, SetExpr, Statement, TableObject, Update,
     UpdateTableFromKind,
 };
-use sqlparser::dialect::PostgreSqlDialect;
+use sqlparser::dialect::{MySqlDialect, PostgreSqlDialect};
 use sqlparser::parser::Parser;
 use std::collections::HashSet;
 
@@ -80,10 +81,26 @@ pub struct SqlFacts {
 /// Returns `None` on parse failure or empty SQL — never guesses.
 #[must_use]
 pub fn extract_sql_facts(sql: &str) -> Option<SqlFacts> {
-    let dialect = PostgreSqlDialect {};
-    let statements = match Parser::parse_sql(&dialect, sql) {
-        Ok(stmts) => stmts,
-        Err(_) => try_parse_pg_for_no_key_update(&dialect, sql)?,
+    extract_sql_facts_for_dialect(sql, SqlDialect::Postgres)
+}
+
+/// Parses `sql` with the requested SQL dialect and extracts [`SqlFacts`].
+///
+/// Returns `None` on parse failure or empty SQL — never guesses.
+#[must_use]
+pub fn extract_sql_facts_for_dialect(sql: &str, dialect: SqlDialect) -> Option<SqlFacts> {
+    let statements = match dialect {
+        SqlDialect::Postgres => {
+            let pg = PostgreSqlDialect {};
+            match Parser::parse_sql(&pg, sql) {
+                Ok(stmts) => stmts,
+                Err(_) => try_parse_pg_for_no_key_update(&pg, sql)?,
+            }
+        }
+        SqlDialect::Mysql => {
+            let mysql = MySqlDialect {};
+            Parser::parse_sql(&mysql, sql).ok()?
+        }
     };
     if statements.is_empty() {
         return None;

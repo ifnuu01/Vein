@@ -166,6 +166,29 @@ pub fn rewrite_redis_url_to_proxy(raw_url: &str, proxy_port: u16) -> Option<Stri
     ))
 }
 
+/// Rewrites `mysql://` or `mariadb://` URL host:port to `127.0.0.1:<proxy_port>`.
+#[must_use]
+pub fn rewrite_mysql_url_to_proxy(raw_url: &str, proxy_port: u16) -> Option<String> {
+    let trimmed = raw_url.trim();
+    let (scheme, after_scheme) = if let Some(rest) = trimmed.strip_prefix("mysql://") {
+        ("mysql://", rest)
+    } else {
+        ("mariadb://", trimmed.strip_prefix("mariadb://")?)
+    };
+
+    let split_idx = after_scheme
+        .find(['/', '?', '#'])
+        .unwrap_or(after_scheme.len());
+    let (authority, suffix) = after_scheme.split_at(split_idx);
+    let userinfo_prefix = match authority.rsplit_once('@') {
+        Some((creds, _host)) => format!("{creds}@"),
+        None => String::new(),
+    };
+    Some(format!(
+        "{scheme}{userinfo_prefix}127.0.0.1:{proxy_port}{suffix}"
+    ))
+}
+
 /// Formats the startup banner for `vein dev`, masking any embedded database password.
 #[must_use]
 pub fn format_startup_banner(
@@ -240,6 +263,12 @@ pub async fn run_dev_command(options: DevOptions) -> Result<ExitCode, String> {
         eprintln!("  UI URL exported as VEIN_UI_URL={ui_url}");
     }
 
+    let rewritten_mysql = ports.mysql.and_then(|mysql_port| {
+        std::env::var("MYSQL_URL")
+            .ok()
+            .and_then(|raw| rewrite_mysql_url_to_proxy(&raw, mysql_port))
+    });
+
     let rewritten_redis = ports.redis.and_then(|redis_port| {
         std::env::var("REDIS_URL")
             .ok()
@@ -251,10 +280,12 @@ pub async fn run_dev_command(options: DevOptions) -> Result<ExitCode, String> {
         &options.start_dir,
         ChildProxyEnv {
             db_url: rewritten_db.as_deref(),
+            mysql_url: rewritten_mysql.as_deref(),
             redis_url: rewritten_redis.as_deref(),
             ui_url: &ui_url,
             http_proxy_url: &http_proxy_url,
             pg_port: ports.pg,
+            mysql_port: ports.mysql,
             redis_port: ports.redis,
         },
     ) {
@@ -378,10 +409,12 @@ async fn shutdown_if_owned(daemon: Option<RunningDaemon>) {
 
 struct ChildProxyEnv<'a> {
     db_url: Option<&'a str>,
+    mysql_url: Option<&'a str>,
     redis_url: Option<&'a str>,
     ui_url: &'a str,
     http_proxy_url: &'a str,
     pg_port: u16,
+    mysql_port: Option<u16>,
     redis_port: Option<u16>,
 }
 
@@ -403,6 +436,12 @@ fn spawn_child_process(
             .env("VEIN_PG_PROXY_PORT", proxy_env.pg_port.to_string());
         if let Some(db_url) = proxy_env.db_url {
             cmd.env("DATABASE_URL", db_url);
+        }
+        if let Some(mp) = proxy_env.mysql_port {
+            cmd.env("VEIN_MYSQL_PROXY_PORT", mp.to_string());
+        }
+        if let Some(m_url) = proxy_env.mysql_url {
+            cmd.env("MYSQL_URL", m_url);
         }
         if let Some(rp) = proxy_env.redis_port {
             cmd.env("VEIN_REDIS_PROXY_PORT", rp.to_string());

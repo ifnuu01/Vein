@@ -63,6 +63,7 @@ pub(super) fn is_leading_wildcard_pattern(pattern: &Expr) -> bool {
         Expr::Nested(inner) | Expr::Cast { expr: inner, .. } => is_leading_wildcard_pattern(inner),
         Expr::Value(val) => match &val.value {
             Value::SingleQuotedString(s)
+            | Value::DoubleQuotedString(s)
             | Value::EscapedStringLiteral(s)
             | Value::UnicodeStringLiteral(s)
             | Value::NationalStringLiteral(s) => s.starts_with('%'),
@@ -79,6 +80,7 @@ pub(super) const fn is_counted_literal(value: &Value) -> bool {
         value,
         Value::Number(_, _)
             | Value::SingleQuotedString(_)
+            | Value::DoubleQuotedString(_)
             | Value::DollarQuotedString(_)
             | Value::EscapedStringLiteral(_)
             | Value::UnicodeStringLiteral(_)

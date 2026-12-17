@@ -178,4 +178,21 @@ describe('1-Endpoint Trace builder (live request detail)', () => {
     expect(g.nodes.some((n) => n.id === redisNodeId && n.data.kind === 'redis')).toBe(true);
     expect(g.edges.some((e) => e.source === redisNodeId && e.target === 'trace:finding:f-redis-ttl')).toBe(true);
   });
+
+  it('prefixes MySQL table node subtitles while leaving PostgreSQL nodes untouched', () => {
+    const d = live<UiRequestDetail>('request_b_products.json');
+    const pgGraph = buildTraceGraph(d, []);
+    const pgTable = pgGraph.nodes.find((n) => n.data.kind === 'table');
+    expect(pgTable?.data.subtitle).not.toContain('MySQL ·');
+
+    const withMysql: UiRequestDetail = {
+      ...d,
+      queries: d.queries.map((q, idx) =>
+        idx === 0 ? { ...q, meta: { ...q.meta, db_dialect: 'mysql' } } : q
+      )
+    };
+    const mysqlGraph = buildTraceGraph(withMysql, []);
+    const mysqlTable = mysqlGraph.nodes.find((n) => n.data.kind === 'table');
+    expect(mysqlTable?.data.subtitle).toContain('MySQL ·');
+  });
 });

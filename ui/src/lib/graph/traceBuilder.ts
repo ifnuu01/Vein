@@ -73,6 +73,7 @@ export function buildTraceGraph(
       count: number;
       totalMs: number;
       hasAmbiguous: boolean;
+      hasMysql: boolean;
       patterns: Map<string, { sqlNormalized: string; count: number; totalMs: number }>;
     }
   >();
@@ -80,15 +81,17 @@ export function buildTraceGraph(
   for (const q of detail.queries) {
     const tables = q.meta.sql_facts?.tables ?? [];
     const targets = tables.length > 0 ? tables : [UNPARSED_TABLE];
+    const isMysql = q.meta.db_dialect === 'mysql';
     for (const table of targets) {
       let grp = tableGroups.get(table);
       if (!grp) {
-        grp = { count: 0, totalMs: 0, hasAmbiguous: false, patterns: new Map() };
+        grp = { count: 0, totalMs: 0, hasAmbiguous: false, hasMysql: false, patterns: new Map() };
         tableGroups.set(table, grp);
       }
       grp.count += 1;
       grp.totalMs += q.duration_ms;
       if (q.attribution === 'ambiguous') grp.hasAmbiguous = true;
+      if (isMysql) grp.hasMysql = true;
 
       const pat = grp.patterns.get(q.sql_fingerprint) ?? {
         sqlNormalized: q.sql_normalized,
@@ -177,7 +180,7 @@ export function buildTraceGraph(
       data: {
         kind: 'table',
         label: table,
-        subtitle: `${grp.count} SQL · ${grp.totalMs} ms · ${patterns.length} ${patterns.length === 1 ? 'pattern' : 'patterns'}`,
+        subtitle: `${grp.hasMysql ? 'MySQL · ' : ''}${grp.count} SQL · ${grp.totalMs} ms · ${patterns.length} ${patterns.length === 1 ? 'pattern' : 'patterns'}`,
         queryCount: grp.count,
         patternCount: patterns.length,
         patterns

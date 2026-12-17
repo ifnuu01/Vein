@@ -420,3 +420,74 @@ fn redis_events_round_trip_settlement_and_ui_request_detail() {
     assert_eq!(detail.redis_events[0].command, "GET");
     assert_eq!(detail.redis_events[0].is_hit, Some(false));
 }
+
+#[test]
+fn mysql_and_postgres_queries_persist_together_with_optional_dialect_tag() {
+    let store = SqliteStore::open_in_memory().unwrap();
+    let pg_query = QueryEvent {
+        id: "q-pg-1".to_owned(),
+        capture_id: None,
+        connection_id: "pg-conn".to_owned(),
+        request_id: None,
+        attribution: Attribution::Background,
+        sql_normalized: "select id from users where id = $1".to_owned(),
+        sql_fingerprint: "fp-pg".to_owned(),
+        param_count: 1,
+        param_types: None,
+        params_redacted: vec!["[REDACTED]".to_owned()],
+        command_tag: Some("SELECT 1".to_owned()),
+        rows_affected: Some(1),
+        tx_state: TxState::Idle,
+        error_message: None,
+        parse_failed: false,
+        start_ts_ms: 1_000,
+        end_ts_ms: 1_005,
+        duration_ms: 5,
+        traceparent: None,
+        meta: IngestMeta::default(),
+    };
+    let mysql_query = QueryEvent {
+        id: "q-mysql-1".to_owned(),
+        capture_id: None,
+        connection_id: "mysql-conn".to_owned(),
+        request_id: None,
+        attribution: Attribution::Background,
+        sql_normalized: "select `id` from `orders` where `id` = ?".to_owned(),
+        sql_fingerprint: "fp-mysql".to_owned(),
+        param_count: 1,
+        param_types: None,
+        params_redacted: vec!["$?".to_owned()],
+        command_tag: Some("SELECT 2".to_owned()),
+        rows_affected: Some(2),
+        tx_state: TxState::Idle,
+        error_message: None,
+        parse_failed: false,
+        start_ts_ms: 1_010,
+        end_ts_ms: 1_015,
+        duration_ms: 5,
+        traceparent: None,
+        meta: IngestMeta {
+            db_dialect: Some("mysql".to_owned()),
+            ..IngestMeta::default()
+        },
+    };
+
+    store.insert_query(&redact_query_event(pg_query)).unwrap();
+    store
+        .insert_query(&redact_query_event(mysql_query))
+        .unwrap();
+
+    let window = store.load_settlement_window(0, 2_000, 50).unwrap();
+    let loaded_pg = window
+        .queries
+        .iter()
+        .find(|q| q.event.id == "q-pg-1")
+        .unwrap();
+    let loaded_mysql = window
+        .queries
+        .iter()
+        .find(|q| q.event.id == "q-mysql-1")
+        .unwrap();
+    assert_eq!(loaded_pg.event.meta.db_dialect, None);
+    assert_eq!(loaded_mysql.event.meta.db_dialect.as_deref(), Some("mysql"));
+}

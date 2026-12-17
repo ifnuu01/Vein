@@ -163,6 +163,7 @@ async fn stale_daemon_json_with_dead_pid_is_replaced_with_notice() {
             http: 14710,
             pg: 15433,
             ui: 14711,
+            mysql: None,
             redis: None,
         },
         started_at: "2025-01-01T00:00:00Z".to_owned(),

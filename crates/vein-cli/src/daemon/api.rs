@@ -229,9 +229,14 @@ async fn handle_status(State(state): State<ApiState>) -> Response {
         active_capture,
         rolling_buffer_events: stats.rolling_event_count,
         rolling_buffer_live_bytes: stats.live_bytes,
-        sql_parse_failure_count: stats
-            .sql_parse_failure_count
-            .max(state.pg_analyzer.parse_failure_count()),
+        sql_parse_failure_count: stats.sql_parse_failure_count.max(
+            state.pg_analyzer.parse_failure_count().saturating_add(
+                state
+                    .mysql_analyzer
+                    .as_ref()
+                    .map_or(0, |a| a.parse_failure_count()),
+            ),
+        ),
     })
     .into_response()
 }

@@ -257,3 +257,35 @@ budgets:
             .unwrap_err();
     assert!(empty_route.to_string().contains("budgets.routes"));
 }
+
+#[test]
+fn parses_and_validates_mysql_config_backward_compatibly() {
+    let legacy = VeinConfig::from_yaml_str("upstream:\n  app: http://127.0.0.1:3000\n").unwrap();
+    assert_eq!(legacy.mysql, MysqlConfig::default());
+    assert!(!legacy.mysql.enabled);
+    assert_eq!(legacy.mysql.listen, None);
+    assert_eq!(legacy.mysql.upstream, None);
+
+    let mysql_cfg = VeinConfig::from_yaml_str(
+        "mysql:\n  enabled: true\n  listen: 3308\n  upstream: mysql://root:pw@127.0.0.1:3306/app\n",
+    )
+    .unwrap();
+    assert!(mysql_cfg.mysql.enabled);
+    assert_eq!(mysql_cfg.mysql.listen, Some(3308));
+    assert_eq!(
+        mysql_cfg.mysql.upstream.as_deref(),
+        Some("mysql://root:pw@127.0.0.1:3306/app")
+    );
+
+    let mariadb_cfg =
+        VeinConfig::from_yaml_str("mysql:\n  upstream: mariadb://127.0.0.1:3306/app\n").unwrap();
+    assert_eq!(
+        mariadb_cfg.mysql.upstream.as_deref(),
+        Some("mariadb://127.0.0.1:3306/app")
+    );
+
+    let bad_scheme =
+        VeinConfig::from_yaml_str("mysql:\n  upstream: postgres://127.0.0.1:5432/app\n")
+            .unwrap_err();
+    assert!(bad_scheme.to_string().contains("mysql.upstream"));
+}

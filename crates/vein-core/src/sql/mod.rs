@@ -13,9 +13,11 @@ mod fingerprint;
 mod tests;
 
 pub use commenter::{SqlCommenter, extract_insert_literals, extract_sqlcommenter};
-pub use facts::{DdlKind, SqlFacts, StatementKind, extract_sql_facts};
-use fingerprint::fingerprint_sql_with_literals;
-pub use fingerprint::{SqlFingerprint, fingerprint_sql};
+pub use facts::{
+    DdlKind, SqlFacts, StatementKind, extract_sql_facts, extract_sql_facts_for_dialect,
+};
+use fingerprint::fingerprint_sql_with_literals_for_dialect;
+pub use fingerprint::{SqlFingerprint, fingerprint_sql, fingerprint_sql_for_dialect};
 
 use hmac::{Hmac, KeyInit, Mac};
 use sha2::{Digest, Sha256};
@@ -28,6 +30,25 @@ use std::sync::atomic::{AtomicU64, Ordering};
 pub const DEFAULT_CACHE_CAPACITY: usize = 4_096;
 
 type HmacSha256 = Hmac<Sha256>;
+
+/// SQL dialect handled by [`SqlAnalyzer`], [`fingerprint_sql_for_dialect`], and [`extract_sql_facts_for_dialect`].
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub enum SqlDialect {
+    #[default]
+    Postgres,
+    Mysql,
+}
+
+impl SqlDialect {
+    /// Returns the canonical lowercase dialect name used in cache keys and telemetry.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Postgres => "postgres",
+            Self::Mysql => "mysql",
+        }
+    }
+}
 
 /// Complete analysis output for a SQL query string.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -108,26 +129,33 @@ impl SqlAnalyzer {
         }
     }
 
-    /// Fingerprints `sql`, extracts trailing `sqlcommenter` attributes, and looks up
-    /// (or computes and caches) [`SqlFacts`] keyed by the fingerprint.
+    /// Fingerprints `sql` using PostgreSQL dialect semantics, extracts trailing `sqlcommenter`
+    /// attributes, and looks up (or computes and caches) [`SqlFacts`] keyed by the fingerprint.
     ///
     /// On AST parse failure, `facts` is `None`, `parse_failed` is `true`, and
     /// [`Self::parse_failure_count`] is incremented.
     #[must_use]
     pub fn analyze(&self, sql: &str) -> SqlAnalysis {
-        let (fp, has_raw_literals) = fingerprint_sql_with_literals(sql);
+        self.analyze_with_dialect(sql, SqlDialect::Postgres)
+    }
+
+    /// Dialect-aware variant of [`Self::analyze`], namespacing cached fingerprints by `dialect`.
+    #[must_use]
+    pub fn analyze_with_dialect(&self, sql: &str, dialect: SqlDialect) -> SqlAnalysis {
+        let (fp, has_raw_literals) = fingerprint_sql_with_literals_for_dialect(sql, dialect);
         let commenter = extract_sqlcommenter(sql);
+        let cache_key = format!("{}:{}", dialect.as_str(), fp.hash);
 
         let cached = self
             .cache
             .lock()
             .ok()
-            .and_then(|guard| guard.get(&fp.hash).cloned());
+            .and_then(|guard| guard.get(&cache_key).cloned());
 
         let facts = match cached {
             Some(Some(mut existing)) => {
                 if has_raw_literals {
-                    extract_sql_facts(sql)
+                    extract_sql_facts_for_dialect(sql, dialect)
                 } else {
                     existing.offset_value = None;
                     existing.has_leading_wildcard_like = false;
@@ -137,9 +165,9 @@ impl SqlAnalyzer {
             }
             Some(None) => None,
             None => {
-                let parsed = extract_sql_facts(sql);
+                let parsed = extract_sql_facts_for_dialect(sql, dialect);
                 if let Ok(mut guard) = self.cache.lock() {
-                    guard.insert(fp.hash.clone(), parsed.clone());
+                    guard.insert(cache_key, parsed.clone());
                 }
                 parsed
             }
