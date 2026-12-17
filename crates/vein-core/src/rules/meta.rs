@@ -1,4 +1,4 @@
-//! Static metadata registry (`RuleMeta` and `AuditPack`) for all 57 Vein rules.
+//! Static metadata registry (`RuleMeta` and `AuditPack`) for all 60 Vein rules.
 
 use crate::event::RuleClass;
 use serde::{Deserialize, Serialize};
@@ -82,7 +82,7 @@ const fn r(
 use AuditPack::{AiAgentic, Hygiene, Integrity, Performance, Security};
 use RuleClass::{Critical, High, Performance as Perf};
 
-/// Complete metadata table for all 57 Vein rules (17 v0.1 + 21 Tier-1 + 9 Tier-2 + 10 Expansion).
+/// Complete metadata table for all 60 Vein rules (17 v0.1 + 21 Tier-1 + 9 Tier-2 + 10 Expansion + 3 AI Agentic).
 pub const ALL_RULE_META: &[RuleMeta] = &[
     // --- Critical (v0.1 + Tier-1) ---
     r(
@@ -486,6 +486,28 @@ pub const ALL_RULE_META: &[RuleMeta] = &[
         Perf,
         Performance,
         &["PG & ORM", "OWASP API4:2023"],
+        true,
+    ),
+    // --- Expansion (TKT-VEIN-22 AI Agentic) ---
+    r(
+        super::ai_guardrails::RULE_ID_TOOL_LOOP_RUNAWAY,
+        Critical,
+        AiAgentic,
+        &["OWASP LLM10:2025", "OWASP ASI"],
+        true,
+    ),
+    r(
+        super::ai_guardrails::RULE_ID_UNBOUNDED_RAG,
+        High,
+        AiAgentic,
+        &["OWASP LLM10:2025", "RAG Hygiene"],
+        true,
+    ),
+    r(
+        super::ai_guardrails::RULE_ID_UNTHROTTLED_LLM,
+        High,
+        AiAgentic,
+        &["OWASP LLM10:2025", "OWASP API4:2023", "CWE-770"],
         true,
     ),
 ];

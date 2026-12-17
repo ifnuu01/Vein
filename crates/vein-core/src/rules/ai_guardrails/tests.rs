@@ -233,3 +233,223 @@ fn ai_raw_sql_risk_allows_parameterized_writes_and_parsed_selects() {
     );
     assert!(AiRawSqlRiskRule.check(&param_write, &cfg).is_empty());
 }
+
+#[test]
+fn agent_tool_loop_runaway_flags_errors_or_identical_payloads_and_allows_distinct_ok() {
+    use crate::view::{TwinMetadata, TwinRole};
+    use std::collections::{BTreeMap, BTreeSet};
+
+    let cfg = VeinConfig::default();
+    let mk_tool_rv = |id: &str, status: u16, qs: Option<&str>, body_bytes: u64, ts: i64| {
+        let mut rv = mk_req("/api/mcp/tools", vec![], vec![], Vec::new());
+        rv.request.id = id.to_owned();
+        rv.request.status = status;
+        rv.request.query_string = qs.map(ToOwned::to_owned);
+        rv.request.request_meta.body_bytes = body_bytes;
+        rv.request.start_ts_ms = ts;
+        rv.request.end_ts_ms = ts + 20;
+        rv
+    };
+
+    // 6 calls in 3s with 4 errors -> triggers
+    let err_loop: Vec<_> = (0..6)
+        .map(|i| {
+            let status = if i < 4 { 500 } else { 200 };
+            mk_tool_rv(
+                &format!("e{i}"),
+                status,
+                Some(&format!("q={i}")),
+                100 + i as u64,
+                1_000 + i * 500,
+            )
+        })
+        .collect();
+    let w_err = WindowView {
+        window_start_ms: 0,
+        window_end_ms: 30_000,
+        requests: err_loop,
+        queries: Vec::new(),
+        connection_states: Vec::new(),
+        twin_links: Vec::new(),
+        deduplicated_query_ids: BTreeSet::new(),
+        attribution_details: BTreeMap::new(),
+    };
+    let findings = AgentToolLoopRunawayRule.check(&w_err, &cfg);
+    assert_eq!(findings.len(), 1);
+    assert_eq!(findings[0].rule_id, RULE_ID_TOOL_LOOP_RUNAWAY);
+    assert_eq!(findings[0].class, RuleClass::Critical);
+
+    // 6 identical payload 200 OK calls -> triggers
+    let ident_loop: Vec<_> = (0..6)
+        .map(|i| {
+            mk_tool_rv(
+                &format!("id{i}"),
+                200,
+                Some("tool=lookup"),
+                64,
+                1_000 + i * 400,
+            )
+        })
+        .collect();
+    let w_ident = WindowView {
+        window_start_ms: 0,
+        window_end_ms: 30_000,
+        requests: ident_loop,
+        queries: Vec::new(),
+        connection_states: Vec::new(),
+        twin_links: Vec::new(),
+        deduplicated_query_ids: BTreeSet::new(),
+        attribution_details: BTreeMap::new(),
+    };
+    assert_eq!(AgentToolLoopRunawayRule.check(&w_ident, &cfg).len(), 1);
+
+    // 6 distinct payload 200 OK calls -> safe
+    let distinct_ok: Vec<_> = (0..6)
+        .map(|i| {
+            mk_tool_rv(
+                &format!("ok{i}"),
+                200,
+                Some(&format!("q={i}")),
+                50 + i as u64,
+                1_000 + i * 400,
+            )
+        })
+        .collect();
+    let w_ok = WindowView {
+        window_start_ms: 0,
+        window_end_ms: 30_000,
+        requests: distinct_ok,
+        queries: Vec::new(),
+        connection_states: Vec::new(),
+        twin_links: Vec::new(),
+        deduplicated_query_ids: BTreeSet::new(),
+        attribution_details: BTreeMap::new(),
+    };
+    assert!(AgentToolLoopRunawayRule.check(&w_ok, &cfg).is_empty());
+
+    // Spread over 20s or secondary twins -> safe
+    let mut spread: Vec<_> = (0..6)
+        .map(|i| mk_tool_rv(&format!("sp{i}"), 500, Some("same"), 64, 1_000 + i * 4_000))
+        .collect();
+    spread[0].twin = Some(TwinMetadata {
+        group_id: "g".to_owned(),
+        role: TwinRole::Secondary,
+        peer_request_id: "p".to_owned(),
+        delta_ms: 10,
+    });
+    let w_spread = WindowView {
+        window_start_ms: 0,
+        window_end_ms: 40_000,
+        requests: spread,
+        queries: Vec::new(),
+        connection_states: Vec::new(),
+        twin_links: Vec::new(),
+        deduplicated_query_ids: BTreeSet::new(),
+        attribution_details: BTreeMap::new(),
+    };
+    assert!(AgentToolLoopRunawayRule.check(&w_spread, &cfg).is_empty());
+}
+
+#[test]
+fn unbounded_rag_retrieval_flags_missing_limit_or_excess_chunks_and_allows_bounded() {
+    let cfg = VeinConfig::default();
+
+    let no_limit = mk_req(
+        "/api/rag/query",
+        vec![],
+        vec![],
+        vec![mk_q(
+            "q1",
+            "SELECT content FROM document_chunks ORDER BY embedding <-> $1",
+            1,
+            false,
+            "SELECT 12",
+        )],
+    );
+    let f1 = UnboundedRagRetrievalRule.check(&no_limit, &cfg);
+    assert_eq!(f1.len(), 1);
+    assert_eq!(f1[0].rule_id, RULE_ID_UNBOUNDED_RAG);
+    assert_eq!(f1[0].class, RuleClass::High);
+
+    let too_many = mk_req(
+        "/api/chat",
+        vec![],
+        vec![],
+        vec![mk_q(
+            "q2",
+            "SELECT content FROM knowledge_chunks LIMIT 200",
+            0,
+            false,
+            "SELECT 120",
+        )],
+    );
+    assert_eq!(UnboundedRagRetrievalRule.check(&too_many, &cfg).len(), 1);
+
+    let bounded = mk_req(
+        "/api/rag/query",
+        vec![],
+        vec![],
+        vec![mk_q(
+            "q3",
+            "SELECT content FROM document_chunks ORDER BY embedding <-> $1 LIMIT 10",
+            1,
+            false,
+            "SELECT 10",
+        )],
+    );
+    assert!(UnboundedRagRetrievalRule.check(&bounded, &cfg).is_empty());
+
+    let non_ai = mk_req(
+        "/api/orders",
+        vec![],
+        vec![],
+        vec![mk_q(
+            "q4",
+            "SELECT id FROM document_chunks",
+            0,
+            false,
+            "SELECT 80",
+        )],
+    );
+    assert!(UnboundedRagRetrievalRule.check(&non_ai, &cfg).is_empty());
+}
+
+#[test]
+fn unthrottled_llm_endpoint_flags_missing_ratelimit_headers_and_allows_throttled() {
+    let cfg = VeinConfig::default();
+
+    let mut unthrottled = mk_req("/api/chat", vec![], vec![], Vec::new());
+    unthrottled.request.method = "POST".to_owned();
+    unthrottled.request.status = 200;
+    let f = UnthrottledLlmEndpointRule.check(&unthrottled, &cfg);
+    assert_eq!(f.len(), 1);
+    assert_eq!(f[0].rule_id, RULE_ID_UNTHROTTLED_LLM);
+    assert_eq!(f[0].class, RuleClass::High);
+    assert_eq!(f[0].evidence["has_auth"], false);
+
+    let mut throttled = unthrottled.clone();
+    throttled.request.response_headers =
+        vec![("X-RateLimit-Remaining".to_owned(), "19".to_owned())];
+    assert!(
+        UnthrottledLlmEndpointRule
+            .check(&throttled, &cfg)
+            .is_empty()
+    );
+
+    let mut get_req = unthrottled.clone();
+    get_req.request.method = "GET".to_owned();
+    assert!(UnthrottledLlmEndpointRule.check(&get_req, &cfg).is_empty());
+
+    let mut status_429 = unthrottled.clone();
+    status_429.request.status = 429;
+    assert!(
+        UnthrottledLlmEndpointRule
+            .check(&status_429, &cfg)
+            .is_empty()
+    );
+
+    let mut non_llm = unthrottled;
+    non_llm.request.path = "/api/orders".to_owned();
+    non_llm.request.normalized_route = "/api/orders".to_owned();
+    assert!(UnthrottledLlmEndpointRule.check(&non_llm, &cfg).is_empty());
+}

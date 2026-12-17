@@ -576,7 +576,7 @@ allow:
     };
 
     let engine = RuleEngine::new();
-    assert_eq!(KNOWN_RULE_IDS.len(), 57);
+    assert_eq!(KNOWN_RULE_IDS.len(), 60);
 
     let iterations = 50_u32;
     for rule in engine.request_rules() {
@@ -595,9 +595,9 @@ allow:
         );
     }
 
-    // Verify all 57 rule IDs produce valid findings JSON serialization
+    // Verify all 60 rule IDs produce valid findings JSON serialization
     let sample = json!(KNOWN_RULE_IDS);
-    assert_eq!(sample.as_array().unwrap().len(), 57);
+    assert_eq!(sample.as_array().unwrap().len(), 60);
 }
 
 #[test]
@@ -907,5 +907,80 @@ fn tkt_vein_21_all_ten_new_rules_fire_end_to_end_via_rule_engine() {
             .iter()
             .any(|f| f.rule_id == "cookie-mutation-missing-csrf"),
         "expected cookie-mutation-missing-csrf"
+    );
+}
+
+#[test]
+fn tkt_vein_22_ai_agentic_rules_fire_end_to_end_via_rule_engine() {
+    let cfg = VeinConfig::default();
+    let engine = RuleEngine::new();
+    let corr_cfg = CorrelationConfig::default();
+
+    // 11. agent-tool-loop-runaway (>= 6 calls in <= 10s with >= 3 errors)
+    let tool_http: Vec<HttpEvent> = (0..6)
+        .map(|i| {
+            let status = if i < 4 { 500 } else { 200 };
+            mk_http(
+                &format!("tool-{i}"),
+                "POST",
+                "/api/mcp/tools",
+                "/api/mcp/tools",
+                status,
+                (1_000 + i * 350, 1_020 + i * 350),
+            )
+        })
+        .collect();
+    let tool_findings = engine.evaluate(&correlate(&tool_http, &[], &[], &corr_cfg).window, &cfg);
+    assert!(
+        tool_findings
+            .iter()
+            .any(|f| f.rule_id == "agent-tool-loop-runaway"),
+        "expected agent-tool-loop-runaway"
+    );
+
+    // 12. unbounded-rag-retrieval
+    let rag_http = mk_http(
+        "rag-1",
+        "POST",
+        "/api/rag/query",
+        "/api/rag/query",
+        200,
+        (3_000, 3_080),
+    );
+    let rag_q = mk_query(
+        "rag-q1",
+        "c1",
+        "SELECT content FROM document_chunks ORDER BY embedding <-> $1",
+        "fp-rag1",
+        Some(("SELECT 80", 80)),
+        TxState::Idle,
+        (3_010, 3_040),
+    );
+    let rag_findings = engine.evaluate(
+        &correlate(&[rag_http], &[rag_q], &[], &corr_cfg).window,
+        &cfg,
+    );
+    assert!(
+        rag_findings
+            .iter()
+            .any(|f| f.rule_id == "unbounded-rag-retrieval"),
+        "expected unbounded-rag-retrieval"
+    );
+
+    // 13. unthrottled-llm-endpoint
+    let llm_http = mk_http(
+        "llm-1",
+        "POST",
+        "/api/chat",
+        "/api/chat",
+        200,
+        (5_000, 5_100),
+    );
+    let llm_findings = engine.evaluate(&correlate(&[llm_http], &[], &[], &corr_cfg).window, &cfg);
+    assert!(
+        llm_findings
+            .iter()
+            .any(|f| f.rule_id == "unthrottled-llm-endpoint"),
+        "expected unthrottled-llm-endpoint"
     );
 }

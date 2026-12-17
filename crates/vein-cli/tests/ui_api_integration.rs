@@ -655,7 +655,7 @@ async fn rules_catalog_findings_pack_filter_and_cli_pack_work() {
         .unwrap();
     assert_eq!(unauth.status(), StatusCode::UNAUTHORIZED);
 
-    // Authenticated `/api/rules` returns 57 registered rules with pack & standards.
+    // Authenticated `/api/rules` returns 60 registered rules with pack & standards.
     let rules_resp = client
         .get(format!("{base}/api/rules"))
         .header("Authorization", &auth)
@@ -665,7 +665,14 @@ async fn rules_catalog_findings_pack_filter_and_cli_pack_work() {
     assert_eq!(rules_resp.status(), StatusCode::OK);
     let rules: Value = rules_resp.json().await.unwrap();
     let rules_arr = rules.as_array().expect("/api/rules must return array");
-    assert_eq!(rules_arr.len(), 57);
+    assert_eq!(rules_arr.len(), 60);
+    assert_eq!(
+        rules_arr
+            .iter()
+            .filter(|r| r["pack"] == "ai_agentic")
+            .count(),
+        6
+    );
     assert!(rules_arr.iter().any(|r| {
         r["id"] == "mass-write" && r["pack"] == "integrity" && r["standards"].is_array()
     }));
@@ -749,6 +756,32 @@ async fn rules_catalog_findings_pack_filter_and_cli_pack_work() {
             .unwrap()
             .iter()
             .any(|f| f["rule_id"] == "mass-write" && f["pack"] == "integrity")
+    );
+
+    // Trigger a live AI Agentic finding (`unthrottled-llm-endpoint`) and verify `vein findings --pack ai-agentic --json`.
+    let mut llm_req = mk_http("req-llm", "POST", "/api/chat", 200, t0 + 100);
+    llm_req.request_headers = Vec::new();
+    daemon.sink.record_http(llm_req).await.unwrap();
+    daemon.settlement.flush().await.unwrap();
+
+    let ai_cli_out = Command::new(bin)
+        .args(["findings", "--pack", "ai-agentic", "--json"])
+        .current_dir(dir.path())
+        .output()
+        .await
+        .unwrap();
+    assert!(
+        ai_cli_out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&ai_cli_out.stderr)
+    );
+    let ai_cli_json: Value = serde_json::from_slice(&ai_cli_out.stdout).unwrap();
+    assert!(
+        ai_cli_json
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|f| f["rule_id"] == "unthrottled-llm-endpoint" && f["pack"] == "ai_agentic")
     );
 
     daemon.shutdown().await;

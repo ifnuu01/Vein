@@ -67,7 +67,7 @@ use crate::event::{Attribution, Finding, RuleClass};
 use crate::view::{RequestView, WindowView};
 use dedup::{deduplicate_findings, enrich_ambiguous_finding};
 
-/// All known Vein rule IDs (17 v0.1 + 21 Tier-1 + 9 Tier-2 + 10 Expansion = 57) ordered Critical -> High -> Performance.
+/// All known Vein rule IDs (17 v0.1 + 21 Tier-1 + 9 Tier-2 + 10 Expansion + 3 AI Agentic = 60) ordered Critical -> High -> Performance.
 pub const KNOWN_RULE_IDS: &[&str] = &[
     // Critical
     mass_write::RULE_ID,
@@ -81,6 +81,7 @@ pub const KNOWN_RULE_IDS: &[&str] = &[
     ai_guardrails::RULE_ID_EXCESSIVE_AGENCY,
     ai_guardrails::RULE_ID_AGENT_PII_EXFIL,
     ai_guardrails::RULE_ID_RAW_SQL_RISK,
+    ai_guardrails::RULE_ID_TOOL_LOOP_RUNAWAY,
     // High
     write_without_tx::RULE_ID,
     tenant_filter_missing::RULE_ID,
@@ -112,6 +113,8 @@ pub const KNOWN_RULE_IDS: &[&str] = &[
     pooler_incompatible_session_state::RULE_ID,
     open_redirect_unvalidated::RULE_ID,
     cookie_mutation_missing_csrf::RULE_ID,
+    ai_guardrails::RULE_ID_UNBOUNDED_RAG,
+    ai_guardrails::RULE_ID_UNTHROTTLED_LLM,
     // Performance
     n_plus_one::RULE_ID,
     duplicate_fetch::RULE_ID,
@@ -233,7 +236,7 @@ impl Default for RuleEngine {
 }
 
 impl RuleEngine {
-    /// Builds a [`RuleEngine`] with all 57 Critical, High, and Performance rules registered.
+    /// Builds a [`RuleEngine`] with all 60 Critical, High, and Performance rules registered.
     #[must_use]
     pub fn new() -> Self {
         let request_rules: Vec<Box<dyn RequestRule>> = vec![
@@ -290,6 +293,9 @@ impl RuleEngine {
             Box::new(pooler_incompatible_session_state::PoolerIncompatibleSessionStateRule),
             Box::new(open_redirect_unvalidated::OpenRedirectUnvalidatedRule),
             Box::new(cookie_mutation_missing_csrf::CookieMutationMissingCsrfRule),
+            // Expansion (TKT-VEIN-22 AI Agentic)
+            Box::new(ai_guardrails::UnboundedRagRetrievalRule),
+            Box::new(ai_guardrails::UnthrottledLlmEndpointRule),
         ];
 
         let window_rules: Vec<Box<dyn WindowRule>> = vec![
@@ -319,6 +325,8 @@ impl RuleEngine {
             Box::new(sequential_api_waterfall::SequentialApiWaterfallRule),
             Box::new(soft_delete_filter_missing::SoftDeleteFilterMissingRule),
             Box::new(pooler_incompatible_session_state::PoolerIncompatibleSessionStateRule),
+            // Expansion (TKT-VEIN-22 AI Agentic)
+            Box::new(ai_guardrails::AgentToolLoopRunawayRule),
         ];
 
         Self {
