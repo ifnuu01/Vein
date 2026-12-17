@@ -76,6 +76,10 @@ export async function ensureBinary({
     baseUrlOverride
   );
 
+  if (!baseUrlOverride && (!archiveUrl.startsWith('https://') || !checksumsUrl.startsWith('https://'))) {
+    throw new Error('Refusing non-HTTPS release download URL');
+  }
+
   if (!quiet) {
     process.stderr.write(`[vein-cli] Downloading ${archiveName}...\n`);
   }
@@ -94,13 +98,20 @@ export async function ensureBinary({
 
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vein-cli-'));
   const tmpArchive = path.join(tmpDir, archiveName);
+  const extractDir = path.join(tmpDir, 'extract');
   try {
     fs.writeFileSync(tmpArchive, archiveBuf);
-    fs.mkdirSync(vendorDir, { recursive: true });
-    extractArchive(tmpArchive, targetInfo.ext, vendorDir);
-    if (!fs.existsSync(binPath)) {
-      throw new Error(`Extracted archive did not contain expected binary "${targetInfo.binName}"`);
+    fs.mkdirSync(extractDir, { recursive: true });
+    extractArchive(tmpArchive, targetInfo.ext, extractDir);
+
+    // Extract in isolation and copy only the expected regular file to defend against Zip-Slip/symlinks
+    const extractedBin = path.join(extractDir, targetInfo.binName);
+    if (!fs.existsSync(extractedBin) || !fs.lstatSync(extractedBin).isFile()) {
+      throw new Error(`Extracted archive did not contain regular file "${targetInfo.binName}"`);
     }
+
+    fs.mkdirSync(vendorDir, { recursive: true });
+    fs.copyFileSync(extractedBin, binPath);
     if (platform !== 'win32') {
       fs.chmodSync(binPath, 0o755);
     }
