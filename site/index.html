@@ -42,7 +42,7 @@
       href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="./assets/styles.css?v=3" />
+    <link rel="stylesheet" href="./assets/styles.css?v=4" />
     <script type="module" src="./assets/app.js?v=3"></script>
   </head>
   <body id="top">
@@ -599,11 +599,22 @@
 
             <div class="install-tabs" role="tablist" aria-label="Installation options" data-tablist="install-methods">
               <button
-                id="tab-cargo"
+                id="tab-release"
                 type="button"
                 role="tab"
                 aria-selected="true"
                 tabindex="0"
+                aria-controls="panel-release"
+                class="pack-btn"
+              >
+                Download v0.1.0
+              </button>
+              <button
+                id="tab-cargo"
+                type="button"
+                role="tab"
+                aria-selected="false"
+                tabindex="-1"
                 aria-controls="panel-cargo"
                 class="pack-btn"
               >
@@ -620,20 +631,57 @@
               >
                 Start Proxy
               </button>
-              <button
-                id="tab-release"
-                type="button"
-                role="tab"
-                aria-selected="false"
-                tabindex="-1"
-                aria-controls="panel-release"
-                class="pack-btn"
-              >
-                GitHub Releases
-              </button>
             </div>
 
-            <div id="panel-cargo" role="tabpanel" aria-labelledby="tab-cargo" class="install-panel">
+            <div id="panel-release" role="tabpanel" aria-labelledby="tab-release" class="install-panel">
+              <div class="install-panel-head">
+                <p class="install-note">
+                  Prebuilt standalone binaries with embedded Web UI. Verify digests in
+                  <a
+                    class="release-checksum-link"
+                    href="https://github.com/ifnuu01/Vein/releases/download/v0.1.0/SHA256SUMS.txt"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >SHA256SUMS.txt</a>.
+                </p>
+              </div>
+              <div class="release-grid">
+                <a
+                  class="release-card"
+                  href="https://github.com/ifnuu01/Vein/releases/download/v0.1.0/vein-v0.1.0-x86_64-pc-windows-msvc.zip"
+                >
+                  <span class="release-card-top">
+                    <span class="release-os">Windows (x64)</span>
+                    <span class="release-meta">10.6 MB · .zip</span>
+                  </span>
+                  <span class="release-file">vein-v0.1.0-x86_64-pc-windows-msvc.zip</span>
+                </a>
+
+                <a
+                  class="release-card"
+                  href="https://github.com/ifnuu01/Vein/releases/download/v0.1.0/vein-v0.1.0-aarch64-apple-darwin.tar.gz"
+                >
+                  <span class="release-card-top">
+                    <span class="release-os">macOS (arm64)</span>
+                    <span class="release-meta">10.4 MB · .tar.gz</span>
+                  </span>
+                  <span class="release-file">vein-v0.1.0-aarch64-apple-darwin.tar.gz</span>
+                </a>
+
+                <a
+                  class="release-card"
+                  href="https://github.com/ifnuu01/Vein/releases/download/v0.1.0/vein-v0.1.0-x86_64-unknown-linux-gnu.tar.gz"
+                >
+                  <span class="release-card-top">
+                    <span class="release-os">Linux (x64)</span>
+                    <span class="release-meta">11.3 MB · .tar.gz</span>
+                  </span>
+                  <span class="release-file">vein-v0.1.0-x86_64-unknown-linux-gnu.tar.gz</span>
+                </a>
+              </div>
+            </div>
+
+            <div id="panel-cargo" role="tabpanel" aria-labelledby="tab-cargo" class="install-panel" hidden>
               <div class="install-panel-head">
                 <p class="install-note">Requires Rust toolchain and Node.js (to bundle the embedded UI once during build).</p>
                 <button
@@ -664,29 +712,22 @@
 vein status</code></pre>
             </div>
 
-            <div id="panel-release" role="tabpanel" aria-labelledby="tab-release" class="install-panel" hidden>
-              <div class="install-panel-head">
-                <p class="install-note">Prebuilt archives target x86_64 Windows, aarch64 macOS, and x86_64 Linux via GitHub Releases.</p>
-              </div>
-              <pre class="cli-pre"><code>https://github.com/ifnuu01/Vein/releases</code></pre>
-            </div>
-
             <div class="install-actions">
               <a
                 class="btn btn-primary"
+                href="https://github.com/ifnuu01/Vein/releases/latest"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Download v0.1.0
+              </a>
+              <a
+                class="btn btn-secondary"
                 href="https://github.com/ifnuu01/Vein"
                 target="_blank"
                 rel="noopener noreferrer"
               >
                 View repository on GitHub
-              </a>
-              <a
-                class="btn btn-secondary"
-                href="https://github.com/ifnuu01/Vein/releases"
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Open GitHub Releases
               </a>
             </div>
           </div>
