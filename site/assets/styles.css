@@ -1003,11 +1003,11 @@ a[href] {
 .release-card {
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
-  padding: 0.9rem 1rem;
+  justify-content: space-between;
+  padding: 0.95rem 1rem;
   background-color: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 5px;
+  border-radius: 6px;
   text-decoration: none;
   color: inherit;
   transition: background-color 150ms ease, border-color 150ms ease;
@@ -1018,36 +1018,95 @@ a[href] {
   border-color: var(--accent);
 }
 
-.release-card-top {
+.release-card-head {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.5rem;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.release-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 6px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--bg);
+  border: 1px solid var(--border-strong);
+  color: var(--ink);
+  transition: border-color 150ms ease;
+}
+
+.release-card:hover .release-icon {
+  border-color: var(--ink-subtle);
+}
+
+.release-identity {
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+  min-width: 0;
+  flex: 1;
 }
 
 .release-os {
   font-family: var(--font-display);
   font-size: 0.95rem;
   font-weight: 600;
+  line-height: 1.2;
   color: var(--ink);
   letter-spacing: -0.015em;
 }
 
-.release-meta {
-  font-family: var(--font-mono);
-  font-size: 0.72rem;
+.release-arch {
+  font-size: 0.78rem;
+  line-height: 1.3;
+  color: var(--ink-muted);
+}
+
+.release-dl-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   color: var(--ink-subtle);
-  white-space: nowrap;
+  flex-shrink: 0;
+  transition: color 150ms ease, transform 150ms ease;
+}
+
+.release-card:hover .release-dl-icon {
+  color: var(--accent-ink);
+  transform: translateY(1px);
+}
+
+.release-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: 0.85rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--border);
 }
 
 .release-file {
   font-family: var(--font-mono);
-  font-size: 0.75rem;
+  font-size: 0.73rem;
   color: var(--ink-muted);
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-@media (max-width: 720px) {
+.release-size {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--ink-subtle);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+@media (max-width: 780px) {
   .release-grid {
     grid-template-columns: minmax(0, 1fr);
   }
