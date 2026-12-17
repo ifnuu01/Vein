@@ -17,7 +17,7 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadBuf};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::watch;
 use tokio_rustls::{TlsAcceptor, TlsConnector, server::TlsStream as ServerTlsStream};
-use vein_core::config::TlsMode;
+use vein_core::config::{PgStripChannelBinding, TlsMode};
 use vein_core::event::{
     ConnectionStateEvent, EventSink, HttpEvent, QueryEvent, SinkError, TxState,
 };
@@ -619,6 +619,23 @@ async fn start_test_proxy(
     upstream_verify: UpstreamTlsVerification,
     ca: &TestCa,
 ) -> (PgProxyHandle, Arc<RecordingSink>, watch::Sender<bool>) {
+    start_test_proxy_with_policy(
+        upstream_url,
+        tls_mode,
+        upstream_verify,
+        PgStripChannelBinding::Auto,
+        ca,
+    )
+    .await
+}
+
+async fn start_test_proxy_with_policy(
+    upstream_url: Option<String>,
+    tls_mode: TlsMode,
+    upstream_verify: UpstreamTlsVerification,
+    strip_channel_binding: PgStripChannelBinding,
+    ca: &TestCa,
+) -> (PgProxyHandle, Arc<RecordingSink>, watch::Sender<bool>) {
     let Ok(listener) = TcpListener::bind("127.0.0.1:0").await else {
         panic!("bind test proxy listener");
     };
@@ -637,6 +654,7 @@ async fn start_test_proxy(
             event_channel_capacity: DEFAULT_EVENT_CHANNEL_CAPACITY,
             redaction_mode: RedactionMode::RedactOnEmit,
             capture_id: None,
+            strip_channel_binding,
         },
         Arc::clone(&sink) as Arc<dyn EventSink>,
         shutdown_rx,
@@ -1137,6 +1155,18 @@ async fn scram_sha_256_plus_rejected_and_channel_binding_disable_allowed() {
             panic!("expected ErrorResponse when server offers only SCRAM-SHA-256-PLUS");
         };
         assert_eq!(fields.message.as_deref(), Some(SCRAM_PLUS_ERROR_MESSAGE));
+        assert!(
+            fields
+                .detail
+                .as_deref()
+                .is_some_and(|d| d.contains("SCRAM-SHA-256-PLUS"))
+        );
+        assert!(
+            fields
+                .hint
+                .as_deref()
+                .is_some_and(|h| h.contains("strip_channel_binding"))
+        );
     }
     shutdown_proxy(proxy_a, shut_a).await;
     plus_only_upstream.stop().await;
@@ -1184,6 +1214,18 @@ async fn scram_sha_256_plus_rejected_and_channel_binding_disable_allowed() {
             panic!("expected ErrorResponse when client chooses SCRAM-SHA-256-PLUS");
         };
         assert_eq!(fields.message.as_deref(), Some(SCRAM_PLUS_ERROR_MESSAGE));
+        assert!(
+            fields
+                .detail
+                .as_deref()
+                .is_some_and(|d| d.contains("SCRAM-SHA-256-PLUS"))
+        );
+        assert!(
+            fields
+                .hint
+                .as_deref()
+                .is_some_and(|h| h.contains("strip_channel_binding"))
+        );
         assert!(
             dual_upstream
                 .sasl_responses_received
@@ -1498,4 +1540,171 @@ async fn proxy_restarts_emit_distinct_query_and_connection_ids() {
         first_queries[0].id, second_queries[0].id,
         "query id must not collide across proxy restarts"
     );
+}
+
+#[tokio::test]
+async fn tls_auto_strips_scram_plus_and_completes_scram_query_end_to_end() {
+    let ca = generate_test_ca();
+    let (up_acceptor, up_cert) = generate_upstream_tls_identity(vec!["localhost".to_owned()]);
+    let upstream = MockPgServer::start(MockPgBehavior {
+        tls_acceptor: Some(up_acceptor),
+        sasl_mechanisms: vec!["SCRAM-SHA-256-PLUS".to_owned(), "SCRAM-SHA-256".to_owned()],
+        ..MockPgBehavior::default()
+    })
+    .await;
+
+    let (proxy, sink, shut) = start_test_proxy_with_policy(
+        Some(format!(
+            "postgres://app@localhost:{}/db",
+            upstream.addr.port()
+        )),
+        TlsMode::Require,
+        UpstreamTlsVerification::CustomRoots(vec![up_cert]),
+        PgStripChannelBinding::Auto,
+        &ca,
+    )
+    .await;
+
+    let mut tcp = TcpStream::connect(proxy.local_addr).await.unwrap();
+    tcp.set_nodelay(true).unwrap();
+    tcp.write_all(&frame_code_packet(SSL_REQUEST_CODE))
+        .await
+        .unwrap();
+    let mut reply = [0_u8; 1];
+    tcp.read_exact(&mut reply).await.unwrap();
+    assert_eq!(reply[0], b'S');
+
+    let connector = build_client_tls_connector(&ca.ca_der, None);
+    let mut tls = connector
+        .connect(server_name_for_host("localhost").unwrap(), tcp)
+        .await
+        .unwrap();
+    tls.write_all(&frame_startup(&[("user", "app")]))
+        .await
+        .unwrap();
+    tls.flush().await.unwrap();
+
+    let mut dec = BackendDecoder::new();
+    let BackendMessage::Authentication(AuthMessage::Sasl { mechanisms }) =
+        read_next_backend_msg(&mut tls, &mut dec).await
+    else {
+        panic!("expected AuthenticationSASL");
+    };
+    assert_eq!(mechanisms, vec!["SCRAM-SHA-256".to_owned()]);
+
+    let sasl_init = frame_sasl_initial_response("SCRAM-SHA-256", b"n,,n=app,r=clientnonce");
+    tls.write_all(&sasl_init).await.unwrap();
+    tls.flush().await.unwrap();
+
+    assert!(matches!(
+        read_next_backend_msg(&mut tls, &mut dec).await,
+        BackendMessage::Authentication(AuthMessage::Ok)
+    ));
+    while !matches!(
+        read_next_backend_msg(&mut tls, &mut dec).await,
+        BackendMessage::ReadyForQuery { .. }
+    ) {}
+
+    tls.write_all(&frame_simple_query("SELECT 42"))
+        .await
+        .unwrap();
+    tls.flush().await.unwrap();
+    while !matches!(
+        read_next_backend_msg(&mut tls, &mut dec).await,
+        BackendMessage::ReadyForQuery { .. }
+    ) {}
+
+    drop(tls);
+    shutdown_proxy(proxy, shut).await;
+    upstream.stop().await;
+    assert_eq!(sink.queries().len(), 1);
+}
+
+#[tokio::test]
+async fn plain_always_strips_and_tls_never_preserves_scram_plus_mechanisms() {
+    let ca = generate_test_ca();
+    let plain_upstream = MockPgServer::start(MockPgBehavior {
+        sasl_mechanisms: vec!["SCRAM-SHA-256".to_owned(), "SCRAM-SHA-256-PLUS".to_owned()],
+        ..MockPgBehavior::default()
+    })
+    .await;
+
+    let (proxy_always, _s1, shut_always) = start_test_proxy_with_policy(
+        Some(format!(
+            "postgres://app@127.0.0.1:{}/db",
+            plain_upstream.addr.port()
+        )),
+        TlsMode::Disable,
+        UpstreamTlsVerification::WebpkiRoots,
+        PgStripChannelBinding::Always,
+        &ca,
+    )
+    .await;
+
+    {
+        let mut tcp = TcpStream::connect(proxy_always.local_addr).await.unwrap();
+        tcp.write_all(&frame_startup(&[("user", "app")]))
+            .await
+            .unwrap();
+        let mut dec = BackendDecoder::new();
+        let BackendMessage::Authentication(AuthMessage::Sasl { mechanisms }) =
+            read_next_backend_msg(&mut tcp, &mut dec).await
+        else {
+            panic!("expected AuthenticationSASL");
+        };
+        assert_eq!(mechanisms, vec!["SCRAM-SHA-256".to_owned()]);
+    }
+    shutdown_proxy(proxy_always, shut_always).await;
+    plain_upstream.stop().await;
+
+    // Never mode preserves SCRAM-SHA-256-PLUS even over TLS.
+    let (up_acceptor, up_cert) = generate_upstream_tls_identity(vec!["localhost".to_owned()]);
+    let tls_upstream = MockPgServer::start(MockPgBehavior {
+        tls_acceptor: Some(up_acceptor),
+        sasl_mechanisms: vec!["SCRAM-SHA-256-PLUS".to_owned(), "SCRAM-SHA-256".to_owned()],
+        ..MockPgBehavior::default()
+    })
+    .await;
+
+    let (proxy_never, _s2, shut_never) = start_test_proxy_with_policy(
+        Some(format!(
+            "postgres://app@localhost:{}/db",
+            tls_upstream.addr.port()
+        )),
+        TlsMode::Require,
+        UpstreamTlsVerification::CustomRoots(vec![up_cert]),
+        PgStripChannelBinding::Never,
+        &ca,
+    )
+    .await;
+
+    {
+        let mut tcp = TcpStream::connect(proxy_never.local_addr).await.unwrap();
+        tcp.write_all(&frame_code_packet(SSL_REQUEST_CODE))
+            .await
+            .unwrap();
+        let mut reply = [0_u8; 1];
+        tcp.read_exact(&mut reply).await.unwrap();
+        assert_eq!(reply[0], b'S');
+        let connector = build_client_tls_connector(&ca.ca_der, None);
+        let mut tls = connector
+            .connect(server_name_for_host("localhost").unwrap(), tcp)
+            .await
+            .unwrap();
+        tls.write_all(&frame_startup(&[("user", "app")]))
+            .await
+            .unwrap();
+        let mut dec = BackendDecoder::new();
+        let BackendMessage::Authentication(AuthMessage::Sasl { mechanisms }) =
+            read_next_backend_msg(&mut tls, &mut dec).await
+        else {
+            panic!("expected AuthenticationSASL");
+        };
+        assert_eq!(
+            mechanisms,
+            vec!["SCRAM-SHA-256-PLUS".to_owned(), "SCRAM-SHA-256".to_owned()]
+        );
+    }
+    shutdown_proxy(proxy_never, shut_never).await;
+    tls_upstream.stop().await;
 }

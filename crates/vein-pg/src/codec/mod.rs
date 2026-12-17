@@ -6,9 +6,11 @@
 
 mod backend;
 mod frontend;
+pub mod sasl;
 
 pub use backend::BackendDecoder;
 pub use frontend::FrontendDecoder;
+pub use sasl::{AuthFrameDecision, BackendAuthRewriter, SaslRewriteError, encode_auth_sasl_frame};
 
 use thiserror::Error;
 use vein_core::event::TxState;

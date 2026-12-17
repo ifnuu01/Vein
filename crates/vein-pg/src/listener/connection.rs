@@ -7,7 +7,7 @@ use super::handshake::{
     ClientStream, StartupHandshake, perform_client_handshake, send_pg_error_and_shutdown,
     write_all_flush_timeout,
 };
-use crate::codec::{AuthMessage, BackendDecoder, BackendMessage};
+use crate::codec::{AuthFrameDecision, BackendAuthRewriter};
 use crate::session::{PgSession, SessionOutput};
 use crate::upstream::{UpstreamEndpoint, connect_upstream_session, send_cancel_request};
 use chrono::Utc;
@@ -15,11 +15,16 @@ use std::sync::Arc;
 use tokio::io::{AsyncReadExt, AsyncWriteExt, ReadHalf, WriteHalf};
 use tokio::net::TcpStream;
 use tokio::sync::watch;
-use tracing::{debug, warn};
+use tracing::{debug, info, warn};
+use vein_core::config::PgStripChannelBinding;
 
 /// Required Postgres `ErrorResponse` message when `SCRAM-SHA-256-PLUS` is used.
 pub const SCRAM_PLUS_ERROR_MESSAGE: &str =
     "set channel_binding=disable for connections through Vein";
+
+const SCRAM_PLUS_EXCLUSIVE_DETAIL: &str = "Upstream PostgreSQL server advertised SCRAM-SHA-256-PLUS exclusively without a non-PLUS mechanism; TLS channel binding fails across a MITM proxy.";
+const SCRAM_PLUS_CLIENT_DETAIL: &str = "Client selected SCRAM-SHA-256-PLUS TLS channel binding, whose server certificate digest differs across Vein's local TLS proxy.";
+const SCRAM_PLUS_ACTIONABLE_HINT: &str = "Set `channel_binding=prefer` or `channel_binding=disable` in your client connection string for local Vein proxying, or set `pg.strip_channel_binding: never` in vein.yml if connecting without proxy intervention.";
 
 const IO_BUF_BYTES: usize = 16 * 1024;
 const MAX_SASL_SNIFF_BYTES: usize = 128;
@@ -29,11 +34,6 @@ enum AuthPhase {
     Negotiating,
     AwaitingSaslInitial,
     Authenticated,
-}
-
-enum BackendAuthOutcome {
-    Forward,
-    RejectScramPlus,
 }
 
 struct SaslInitialSniffer {
@@ -165,6 +165,7 @@ pub(super) async fn handle_client_connection(
         );
     }
 
+    let client_uses_tls = matches!(client, ClientStream::Tls(_));
     let (client_read, client_write) = tokio::io::split(client);
     let (upstream_read, upstream_write) = tokio::io::split(upstream);
 
@@ -172,6 +173,7 @@ pub(super) async fn handle_client_connection(
         conn_id: &conn_id,
         state: &state,
         endpoint: &endpoint,
+        client_uses_tls,
         upstream_uses_tls,
         session: &mut session,
         registered_key: &mut registered_key,
@@ -180,7 +182,7 @@ pub(super) async fn handle_client_connection(
         upstream_read,
         upstream_write,
         auth_phase: AuthPhase::Negotiating,
-        auth_decoder: Some(BackendDecoder::new()),
+        auth_rewriter: Some(BackendAuthRewriter::new()),
         sasl_sniffer: None,
     };
 
@@ -204,6 +206,7 @@ struct RelayContext<'a> {
     conn_id: &'a str,
     state: &'a Arc<ProxySharedState>,
     endpoint: &'a UpstreamEndpoint,
+    client_uses_tls: bool,
     upstream_uses_tls: bool,
     session: &'a mut PgSession,
     registered_key: &'a mut Option<(i32, Vec<u8>)>,
@@ -212,7 +215,7 @@ struct RelayContext<'a> {
     upstream_read: ReadHalf<crate::upstream::UpstreamStream>,
     upstream_write: WriteHalf<crate::upstream::UpstreamStream>,
     auth_phase: AuthPhase,
-    auth_decoder: Option<BackendDecoder>,
+    auth_rewriter: Option<BackendAuthRewriter>,
     sasl_sniffer: Option<SaslInitialSniffer>,
 }
 
@@ -267,8 +270,8 @@ impl RelayContext<'_> {
                             &mut self.client_write,
                             "0A000",
                             SCRAM_PLUS_ERROR_MESSAGE,
-                            None,
-                            None,
+                            Some(SCRAM_PLUS_CLIENT_DETAIL),
+                            Some(SCRAM_PLUS_ACTIONABLE_HINT),
                         )
                         .await;
                         let _ = self.upstream_write.shutdown().await;
@@ -312,22 +315,95 @@ impl RelayContext<'_> {
     }
 
     async fn handle_upstream_bytes(&mut self, bytes: &[u8]) -> bool {
-        if self.auth_phase != AuthPhase::Authenticated
-            && let BackendAuthOutcome::RejectScramPlus = self.inspect_backend_auth(bytes)
-        {
-            self.state.metrics.inc_scram_plus_rejections();
-            send_pg_error_and_shutdown(
-                &mut self.client_write,
-                "0A000",
-                SCRAM_PLUS_ERROR_MESSAGE,
-                None,
-                None,
-            )
-            .await;
-            let _ = self.upstream_write.shutdown().await;
-            return false;
+        if self.auth_phase == AuthPhase::Authenticated {
+            return self.forward_backend_chunk(bytes).await;
         }
 
+        let Some(rewriter) = self.auth_rewriter.as_mut() else {
+            return self.forward_backend_chunk(bytes).await;
+        };
+
+        let policy = self.state.strip_channel_binding;
+        let strip_active = match policy {
+            PgStripChannelBinding::Always => true,
+            PgStripChannelBinding::Never => false,
+            PgStripChannelBinding::Auto => self.client_uses_tls || self.upstream_uses_tls,
+        };
+
+        rewriter.feed(bytes);
+        let mut to_forward: Vec<Vec<u8>> = Vec::new();
+        let mut transitioned_authenticated = false;
+
+        while let Some(rewriter) = self.auth_rewriter.as_mut() {
+            match rewriter.next_frame(policy, strip_active) {
+                Ok(None) => break,
+                Ok(Some(AuthFrameDecision::ExclusiveScramPlus)) => {
+                    self.state.metrics.inc_scram_plus_rejections();
+                    send_pg_error_and_shutdown(
+                        &mut self.client_write,
+                        "0A000",
+                        SCRAM_PLUS_ERROR_MESSAGE,
+                        Some(SCRAM_PLUS_EXCLUSIVE_DETAIL),
+                        Some(SCRAM_PLUS_ACTIONABLE_HINT),
+                    )
+                    .await;
+                    let _ = self.upstream_write.shutdown().await;
+                    return false;
+                }
+                Ok(Some(AuthFrameDecision::RewrittenSasl {
+                    bytes: rewritten,
+                    remaining_mechanisms,
+                    ..
+                })) => {
+                    info!(
+                        connection_id = %self.conn_id,
+                        remaining = ?remaining_mechanisms,
+                        "stripped SCRAM-SHA-256-PLUS from AuthenticationSASL for TLS proxy"
+                    );
+                    self.auth_phase = AuthPhase::AwaitingSaslInitial;
+                    to_forward.push(rewritten);
+                }
+                Ok(Some(AuthFrameDecision::Forward {
+                    bytes: frame,
+                    authenticated,
+                    sasl_had_plus,
+                })) => {
+                    if sasl_had_plus && policy != PgStripChannelBinding::Never {
+                        self.auth_phase = AuthPhase::AwaitingSaslInitial;
+                    }
+                    to_forward.push(frame);
+                    if authenticated {
+                        transitioned_authenticated = true;
+                        self.auth_phase = AuthPhase::Authenticated;
+                        if let Some(mut rw) = self.auth_rewriter.take() {
+                            let tail = rw.take_remaining();
+                            if !tail.is_empty() {
+                                to_forward.push(tail);
+                            }
+                        }
+                        break;
+                    }
+                }
+                Err(err) => {
+                    warn!(connection_id = %self.conn_id, error = %err, "backend PG auth frame error");
+                    return false;
+                }
+            }
+        }
+
+        if transitioned_authenticated {
+            self.sasl_sniffer = None;
+        }
+
+        for chunk in to_forward {
+            if !self.forward_backend_chunk(&chunk).await {
+                return false;
+            }
+        }
+        true
+    }
+
+    async fn forward_backend_chunk(&mut self, bytes: &[u8]) -> bool {
         if write_all_flush_timeout(&mut self.client_write, bytes)
             .await
             .is_err()
@@ -350,37 +426,6 @@ impl RelayContext<'_> {
             Err(err) => {
                 warn!(connection_id = %self.conn_id, error = %err, "backend PG wire decode error");
                 false
-            }
-        }
-    }
-
-    fn inspect_backend_auth(&mut self, bytes: &[u8]) -> BackendAuthOutcome {
-        let Some(decoder) = self.auth_decoder.as_mut() else {
-            return BackendAuthOutcome::Forward;
-        };
-        decoder.feed(bytes);
-        loop {
-            match decoder.next_message() {
-                Ok(Some(BackendMessage::Authentication(AuthMessage::Sasl { mechanisms }))) => {
-                    let has_plus = mechanisms.iter().any(|m| m == "SCRAM-SHA-256-PLUS");
-                    let has_non_plus = mechanisms.iter().any(|m| m != "SCRAM-SHA-256-PLUS");
-                    if has_plus && !has_non_plus {
-                        return BackendAuthOutcome::RejectScramPlus;
-                    }
-                    if has_plus {
-                        self.auth_phase = AuthPhase::AwaitingSaslInitial;
-                    }
-                }
-                Ok(Some(
-                    BackendMessage::Authentication(AuthMessage::Ok)
-                    | BackendMessage::ReadyForQuery { .. },
-                )) => {
-                    self.auth_phase = AuthPhase::Authenticated;
-                    self.auth_decoder = None;
-                    return BackendAuthOutcome::Forward;
-                }
-                Ok(Some(_)) => {}
-                Ok(None) | Err(_) => return BackendAuthOutcome::Forward,
             }
         }
     }

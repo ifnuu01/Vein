@@ -47,6 +47,8 @@ pub struct VeinConfig {
     #[serde(default)]
     pub upstream: UpstreamConfig,
     #[serde(default)]
+    pub pg: PgConfig,
+    #[serde(default)]
     pub routes: RoutesConfig,
     #[serde(default)]
     pub client_facing: ClientFacingConfig,
@@ -73,6 +75,7 @@ impl Default for VeinConfig {
         Self {
             ports: PortsConfig::default(),
             upstream: UpstreamConfig::default(),
+            pg: PgConfig::default(),
             routes: RoutesConfig::default(),
             client_facing: ClientFacingConfig::default(),
             ignore_tables: default_ignore_tables(),
@@ -125,6 +128,38 @@ impl TlsMode {
             Self::Disable => "disable",
         }
     }
+}
+
+/// PostgreSQL `SCRAM-SHA-256-PLUS` channel-binding stripping policy for TLS MITM proxying.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PgStripChannelBinding {
+    /// Strip `SCRAM-SHA-256-PLUS` automatically when proxying TLS and `SCRAM-SHA-256` is offered.
+    #[default]
+    Auto,
+    /// Always strip `SCRAM-SHA-256-PLUS` whenever a non-PLUS mechanism is offered.
+    Always,
+    /// Never rewrite `AuthenticationSASL` mechanisms from upstream.
+    Never,
+}
+
+impl PgStripChannelBinding {
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::Always => "always",
+            Self::Never => "never",
+        }
+    }
+}
+
+/// PostgreSQL wire-proxy behavior overrides (`vein.yml` `pg:` section).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PgConfig {
+    #[serde(default)]
+    pub strip_channel_binding: PgStripChannelBinding,
 }
 
 /// Route normalization overrides.

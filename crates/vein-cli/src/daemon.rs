@@ -368,6 +368,7 @@ pub async fn start_daemon_with_overrides(
         event_channel_capacity: vein_pg::DEFAULT_EVENT_CHANNEL_CAPACITY,
         redaction_mode: vein_pg::RedactionMode::DelegatedToSink,
         capture_id: None,
+        strip_channel_binding: workspace.config.pg.strip_channel_binding,
     };
     let pg_sink: Arc<dyn EventSink> = Arc::clone(&sink) as Arc<dyn EventSink>;
     let pg_handle =

@@ -26,7 +26,7 @@ use tokio::sync::watch;
 use tokio::task::{JoinHandle, JoinSet};
 use tokio_rustls::TlsConnector;
 use tracing::{debug, warn};
-use vein_core::config::TlsMode;
+use vein_core::config::{PgStripChannelBinding, TlsMode};
 use vein_core::event::EventSink;
 use vein_core::sql::SqlAnalyzer;
 
@@ -60,6 +60,8 @@ pub struct PgProxyConfig {
     pub redaction_mode: RedactionMode,
     /// Optional initial capture ID stamped on recorded events.
     pub capture_id: Option<String>,
+    /// Policy for stripping `SCRAM-SHA-256-PLUS` when proxying TLS.
+    pub strip_channel_binding: PgStripChannelBinding,
 }
 
 /// Handle returned by [`spawn_proxy`], exposing metrics, SQL analyzer, and task lifecycle.
@@ -74,6 +76,7 @@ pub struct PgProxyHandle {
 struct ProxySharedState {
     endpoint: Option<UpstreamEndpoint>,
     tls_mode: TlsMode,
+    strip_channel_binding: PgStripChannelBinding,
     client_identity: LocalCaIdentity,
     upstream_connector: TlsConnector,
     probe_cache: Arc<UpstreamProbeCache>,
@@ -118,6 +121,7 @@ pub async fn spawn_proxy(
     let state = Arc::new(ProxySharedState {
         endpoint,
         tls_mode: config.tls_mode,
+        strip_channel_binding: config.strip_channel_binding,
         client_identity,
         upstream_connector,
         probe_cache: Arc::clone(&probe_cache),

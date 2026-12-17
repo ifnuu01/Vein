@@ -52,7 +52,33 @@ fn applies_default_ignore_tables_and_defaults() {
     assert_eq!(cfg.mass_write.max_rows, 50);
     assert_eq!(cfg.limits.max_body_bytes, 64 * 1024);
     assert_eq!(cfg.upstream.tls, TlsMode::Auto);
+    assert_eq!(cfg.pg.strip_channel_binding, PgStripChannelBinding::Auto);
     assert_eq!(cfg.client_facing.match_mode, FieldMatchMode::Normalized);
+}
+
+#[test]
+fn parses_pg_strip_channel_binding_modes_and_rejects_invalid() {
+    for (raw, expected) in [
+        (
+            "pg:\n  strip_channel_binding: auto\n",
+            PgStripChannelBinding::Auto,
+        ),
+        (
+            "pg:\n  strip_channel_binding: always\n",
+            PgStripChannelBinding::Always,
+        ),
+        (
+            "pg:\n  strip_channel_binding: never\n",
+            PgStripChannelBinding::Never,
+        ),
+    ] {
+        let cfg = VeinConfig::from_yaml_str(raw).unwrap();
+        assert_eq!(cfg.pg.strip_channel_binding, expected);
+        assert_eq!(cfg.pg.strip_channel_binding.as_str(), expected.as_str());
+    }
+
+    let err = VeinConfig::from_yaml_str("pg:\n  strip_channel_binding: invalid\n").unwrap_err();
+    assert!(err.to_string().contains("strip_channel_binding"));
 }
 
 #[test]
