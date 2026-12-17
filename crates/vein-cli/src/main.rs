@@ -9,6 +9,7 @@ use vein_cli::check::run_check_command;
 use vein_cli::compare::run_compare_command;
 use vein_cli::daemon::{DaemonOptions, StartOutcome, StopOutcome, start_daemon, stop_daemon};
 use vein_cli::demo::{DemoOptions, run_demo_command};
+use vein_cli::dev_wrapper::{DevOptions, run_dev_command};
 use vein_cli::explain::run_explain_command;
 use vein_cli::export_otlp::run_export_otlp_command;
 use vein_cli::findings::{PackArg, SeverityArg, run_findings_command};
@@ -149,6 +150,33 @@ enum Command {
         /// Preferred UI port (`127.0.0.1:<PORT>`). Fails if already in use.
         #[arg(long)]
         port: Option<u16>,
+    },
+    /// Run a dev command wrapped with auto-wired local HTTP + PG proxies and UI server.
+    Dev {
+        /// Preferred local HTTP reverse-proxy port (127.0.0.1).
+        #[arg(long)]
+        http_port: Option<u16>,
+        /// Preferred local PostgreSQL wire-proxy port (127.0.0.1).
+        #[arg(long)]
+        pg_port: Option<u16>,
+        /// Preferred local UI/API port (127.0.0.1).
+        #[arg(long)]
+        ui_port: Option<u16>,
+        /// Target upstream HTTP app URL (e.g. `http://127.0.0.1:3000`).
+        #[arg(long)]
+        target_http: Option<String>,
+        /// Override upstream PostgreSQL `DATABASE_URL` instead of env/`.env` discovery.
+        #[arg(long)]
+        database_url: Option<String>,
+        /// Suppress automatic browser launch (UI URL is still printed and exported as `VEIN_UI_URL`).
+        #[arg(long)]
+        no_open: bool,
+        /// Disable TLS certificate verification for upstream PostgreSQL (unsafe).
+        #[arg(long)]
+        insecure_upstream: bool,
+        /// Command and arguments to execute (after `--`), e.g. `vein dev -- npm run dev`.
+        #[arg(required = true, trailing_var_arg = true, allow_hyphen_values = true)]
+        command: Vec<String>,
     },
 }
 
@@ -325,6 +353,32 @@ async fn run(cli: Cli) -> Result<ExitCode, String> {
         Command::Demo { no_open, port } => {
             run_demo_command(DemoOptions { no_open, port }).await?;
             Ok(ExitCode::SUCCESS)
+        }
+        Command::Dev {
+            http_port,
+            pg_port,
+            ui_port,
+            target_http,
+            database_url,
+            no_open,
+            insecure_upstream,
+            command,
+        } => {
+            let code = run_dev_command(DevOptions {
+                start_dir: cwd,
+                command,
+                http_port,
+                pg_port,
+                ui_port,
+                target_http,
+                database_url,
+                no_open,
+                insecure_upstream,
+                global_vein_dir: None,
+                home_dir_override: None,
+            })
+            .await?;
+            Ok(code)
         }
     }
 }

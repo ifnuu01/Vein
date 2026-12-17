@@ -195,6 +195,15 @@ pub(crate) struct ApiState {
 
 /// Starts a per-workspace Vein daemon or reports that one is already running.
 pub async fn start_daemon(options: DaemonOptions) -> Result<StartOutcome, DaemonError> {
+    start_daemon_with_overrides(options, None, None).await
+}
+
+/// Starts a per-workspace Vein daemon with optional runtime overrides for HTTP and PostgreSQL upstreams.
+pub async fn start_daemon_with_overrides(
+    options: DaemonOptions,
+    upstream_app: Option<String>,
+    upstream_postgres: Option<String>,
+) -> Result<StartOutcome, DaemonError> {
     let start_dir_for_err = options.start_dir.clone();
     let prep = tokio::task::spawn_blocking(move || {
         prepare_startup_sync(
@@ -209,7 +218,7 @@ pub async fn start_daemon(options: DaemonOptions) -> Result<StartOutcome, Daemon
         source: std::io::Error::other(err.to_string()),
     })??;
 
-    let (workspace, stale_notice, global_dir) = match prep {
+    let (mut workspace, stale_notice, global_dir) = match prep {
         StartupPrep::AlreadyRunning(existing) => {
             return Ok(StartOutcome::AlreadyRunning(existing));
         }
@@ -219,6 +228,13 @@ pub async fn start_daemon(options: DaemonOptions) -> Result<StartOutcome, Daemon
             global_dir,
         } => (*workspace, stale_notice, global_dir),
     };
+
+    if let Some(app_url) = upstream_app {
+        workspace.config.upstream.app = Some(app_url);
+    }
+    if let Some(pg_url) = upstream_postgres {
+        workspace.config.upstream.postgres = Some(pg_url);
+    }
 
     let daemon_json_path = workspace.daemon_json_path();
 

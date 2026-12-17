@@ -8,6 +8,7 @@ pub mod check;
 pub mod compare;
 pub mod daemon;
 pub mod demo;
+pub mod dev_wrapper;
 pub mod explain;
 pub mod export_otlp;
 pub mod findings;
