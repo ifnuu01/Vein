@@ -6,10 +6,13 @@ pub mod ai_guardrails;
 pub mod app_overhead;
 pub mod chatty_endpoint;
 pub mod client_field_leak;
+pub mod client_polling_storm;
 mod common;
 pub mod conn_fanout;
+pub mod cookie_mutation_missing_csrf;
 pub mod cors_misconfig;
 pub mod cross_conn_tx;
+pub mod db_constraint_unhandled_500;
 pub mod db_error_leak;
 mod dedup;
 pub mod deep_offset;
@@ -23,19 +26,26 @@ pub mod idle_in_tx;
 pub mod insecure_cookie;
 pub mod large_in_params;
 pub mod leading_wildcard_like;
+pub mod lost_update_missing_lock;
 pub mod mass_assignment;
 pub mod mass_write;
 pub mod meta;
 pub mod mutation_on_get;
 pub mod n_plus_one;
+pub mod open_redirect_unvalidated;
+pub mod overfetch_row_discard;
 pub mod oversized_body;
 pub mod payload_bloat;
+pub mod pooler_incompatible_session_state;
 pub mod rollback_storm;
 pub mod runtime_ddl;
 pub mod select_star;
 pub mod sensitive_leak;
+pub mod sequential_api_waterfall;
 pub mod side_effect_then_fail;
+pub mod silent_noop_mutation;
 pub mod slow_db;
+pub mod soft_delete_filter_missing;
 pub mod status_body_mismatch;
 pub mod swallowed_error;
 pub mod sync_webhook;
@@ -57,7 +67,7 @@ use crate::event::{Attribution, Finding, RuleClass};
 use crate::view::{RequestView, WindowView};
 use dedup::{deduplicate_findings, enrich_ambiguous_finding};
 
-/// All known Vein rule IDs (17 v0.1 + 21 Tier-1 + 9 Tier-2 = 47) ordered Critical -> High -> Performance.
+/// All known Vein rule IDs (17 v0.1 + 21 Tier-1 + 9 Tier-2 + 10 Expansion = 57) ordered Critical -> High -> Performance.
 pub const KNOWN_RULE_IDS: &[&str] = &[
     // Critical
     mass_write::RULE_ID,
@@ -67,6 +77,7 @@ pub const KNOWN_RULE_IDS: &[&str] = &[
     mass_assignment::RULE_ID,
     unauthenticated_admin::RULE_ID,
     idempotency::RULE_ID_CACHED_5XX,
+    soft_delete_filter_missing::RULE_ID,
     ai_guardrails::RULE_ID_EXCESSIVE_AGENCY,
     ai_guardrails::RULE_ID_AGENT_PII_EXFIL,
     ai_guardrails::RULE_ID_RAW_SQL_RISK,
@@ -94,6 +105,13 @@ pub const KNOWN_RULE_IDS: &[&str] = &[
     http_security_headers::MISSING_RATE_LIMIT_AUTH_RULE_ID,
     http_security_headers::MISSING_CACHE_CONTROL_RULE_ID,
     http_security_headers::MISSING_SECURITY_HEADERS_RULE_ID,
+    client_polling_storm::RULE_ID,
+    lost_update_missing_lock::RULE_ID,
+    silent_noop_mutation::RULE_ID,
+    db_constraint_unhandled_500::RULE_ID,
+    pooler_incompatible_session_state::RULE_ID,
+    open_redirect_unvalidated::RULE_ID,
+    cookie_mutation_missing_csrf::RULE_ID,
     // Performance
     n_plus_one::RULE_ID,
     duplicate_fetch::RULE_ID,
@@ -109,6 +127,8 @@ pub const KNOWN_RULE_IDS: &[&str] = &[
     deep_offset::RULE_ID,
     leading_wildcard_like::RULE_ID,
     unindexed_jsonb::RULE_ID,
+    sequential_api_waterfall::RULE_ID,
+    overfetch_row_discard::RULE_ID,
 ];
 
 /// Returns `true` if `rule_id` is a valid registered rule identifier.
@@ -213,7 +233,7 @@ impl Default for RuleEngine {
 }
 
 impl RuleEngine {
-    /// Builds a [`RuleEngine`] with all 38 Critical, High, and Performance rules registered.
+    /// Builds a [`RuleEngine`] with all 57 Critical, High, and Performance rules registered.
     #[must_use]
     pub fn new() -> Self {
         let request_rules: Vec<Box<dyn RequestRule>> = vec![
@@ -262,6 +282,14 @@ impl RuleEngine {
             Box::new(deep_offset::DeepOffsetRule),
             Box::new(leading_wildcard_like::LeadingWildcardLikeRule),
             Box::new(unindexed_jsonb::UnindexedJsonbRule),
+            // Expansion (TKT-VEIN-21)
+            Box::new(overfetch_row_discard::OverfetchRowDiscardRule),
+            Box::new(lost_update_missing_lock::LostUpdateMissingLockRule),
+            Box::new(silent_noop_mutation::SilentNoopMutationRule),
+            Box::new(db_constraint_unhandled_500::DbConstraintUnhandled500Rule),
+            Box::new(pooler_incompatible_session_state::PoolerIncompatibleSessionStateRule),
+            Box::new(open_redirect_unvalidated::OpenRedirectUnvalidatedRule),
+            Box::new(cookie_mutation_missing_csrf::CookieMutationMissingCsrfRule),
         ];
 
         let window_rules: Vec<Box<dyn WindowRule>> = vec![
@@ -286,6 +314,11 @@ impl RuleEngine {
             Box::new(deep_offset::DeepOffsetRule),
             Box::new(leading_wildcard_like::LeadingWildcardLikeRule),
             Box::new(unindexed_jsonb::UnindexedJsonbRule),
+            // Expansion (TKT-VEIN-21)
+            Box::new(client_polling_storm::ClientPollingStormRule),
+            Box::new(sequential_api_waterfall::SequentialApiWaterfallRule),
+            Box::new(soft_delete_filter_missing::SoftDeleteFilterMissingRule),
+            Box::new(pooler_incompatible_session_state::PoolerIncompatibleSessionStateRule),
         ];
 
         Self {

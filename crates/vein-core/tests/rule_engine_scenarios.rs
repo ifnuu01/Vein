@@ -576,7 +576,7 @@ allow:
     };
 
     let engine = RuleEngine::new();
-    assert_eq!(KNOWN_RULE_IDS.len(), 47);
+    assert_eq!(KNOWN_RULE_IDS.len(), 57);
 
     let iterations = 50_u32;
     for rule in engine.request_rules() {
@@ -595,7 +595,317 @@ allow:
         );
     }
 
-    // Verify all 47 rule IDs produce valid findings JSON serialization
+    // Verify all 57 rule IDs produce valid findings JSON serialization
     let sample = json!(KNOWN_RULE_IDS);
-    assert_eq!(sample.as_array().unwrap().len(), 47);
+    assert_eq!(sample.as_array().unwrap().len(), 57);
+}
+
+#[test]
+fn tkt_vein_21_all_ten_new_rules_fire_end_to_end_via_rule_engine() {
+    let cfg = VeinConfig::default();
+    let engine = RuleEngine::new();
+    let corr_cfg = CorrelationConfig::default();
+
+    // 1. client-polling-storm (>= 10 identical requests in <= 5s)
+    let polling_http: Vec<HttpEvent> = (0..10)
+        .map(|i| {
+            mk_http(
+                &format!("poll-{i}"),
+                "GET",
+                "/api/feed",
+                "/api/feed",
+                200,
+                (1_000 + i * 250, 1_020 + i * 250),
+            )
+        })
+        .collect();
+    let polling_findings =
+        engine.evaluate(&correlate(&polling_http, &[], &[], &corr_cfg).window, &cfg);
+    assert!(
+        polling_findings
+            .iter()
+            .any(|f| f.rule_id == "client-polling-storm"),
+        "expected client-polling-storm"
+    );
+
+    // 2. sequential-api-waterfall (>= 4 distinct serial GETs >= 200ms)
+    let waterfall_http = vec![
+        mk_http("wf-1", "GET", "/api/me", "/api/me", 200, (1_000, 1_070)),
+        mk_http("wf-2", "GET", "/api/org", "/api/org", 200, (1_075, 1_145)),
+        mk_http(
+            "wf-3",
+            "GET",
+            "/api/projects",
+            "/api/projects",
+            200,
+            (1_150, 1_220),
+        ),
+        mk_http(
+            "wf-4",
+            "GET",
+            "/api/alerts",
+            "/api/alerts",
+            200,
+            (1_225, 1_300),
+        ),
+    ];
+    let wf_findings = engine.evaluate(
+        &correlate(&waterfall_http, &[], &[], &corr_cfg).window,
+        &cfg,
+    );
+    assert!(
+        wf_findings
+            .iter()
+            .any(|f| f.rule_id == "sequential-api-waterfall"),
+        "expected sequential-api-waterfall"
+    );
+
+    // 3. overfetch-row-discard (SELECT >= 500 rows with < 8KB HTTP body)
+    let mut overfetch_http = mk_http(
+        "ov-1",
+        "GET",
+        "/api/reports",
+        "/api/reports",
+        200,
+        (2_000, 2_100),
+    );
+    overfetch_http.response_meta.body_bytes = 256;
+    let overfetch_q = mk_query(
+        "ov-q1",
+        "c1",
+        "SELECT id, total FROM orders WHERE status = $1",
+        "fp-ov",
+        Some(("SELECT 800", 800)),
+        TxState::Idle,
+        (2_010, 2_050),
+    );
+    let ov_findings = engine.evaluate(
+        &correlate(&[overfetch_http], &[overfetch_q], &[], &corr_cfg).window,
+        &cfg,
+    );
+    assert!(
+        ov_findings
+            .iter()
+            .any(|f| f.rule_id == "overfetch-row-discard"),
+        "expected overfetch-row-discard"
+    );
+
+    // 4. soft-delete-filter-missing
+    let sd_http = vec![
+        mk_http(
+            "sd-1",
+            "GET",
+            "/api/users",
+            "/api/users",
+            200,
+            (3_000, 3_050),
+        ),
+        mk_http(
+            "sd-2",
+            "GET",
+            "/api/users/export",
+            "/api/users/export",
+            200,
+            (3_100, 3_150),
+        ),
+    ];
+    let sd_q = vec![
+        mk_query(
+            "sd-q1",
+            "c1",
+            "SELECT id FROM users WHERE deleted_at IS NULL",
+            "fp-sd1",
+            Some(("SELECT 3", 3)),
+            TxState::Idle,
+            (3_010, 3_030),
+        ),
+        mk_query(
+            "sd-q2",
+            "c1",
+            "SELECT id FROM users WHERE org_id = $1",
+            "fp-sd2",
+            Some(("SELECT 4", 4)),
+            TxState::Idle,
+            (3_110, 3_130),
+        ),
+    ];
+    let sd_findings = engine.evaluate(&correlate(&sd_http, &sd_q, &[], &corr_cfg).window, &cfg);
+    assert!(
+        sd_findings
+            .iter()
+            .any(|f| f.rule_id == "soft-delete-filter-missing"),
+        "expected soft-delete-filter-missing"
+    );
+
+    // 5. lost-update-missing-lock
+    let lu_http = mk_http(
+        "lu-1",
+        "POST",
+        "/api/wallets/debit",
+        "/api/wallets/debit",
+        200,
+        (4_000, 4_100),
+    );
+    let lu_q = vec![
+        mk_query(
+            "lu-q1",
+            "c1",
+            "SELECT balance FROM wallets WHERE id = $1",
+            "fp-lu1",
+            Some(("SELECT 1", 1)),
+            TxState::InTransaction,
+            (4_010, 4_025),
+        ),
+        mk_query(
+            "lu-q2",
+            "c1",
+            "UPDATE wallets SET balance = $1 WHERE id = $2",
+            "fp-lu2",
+            Some(("UPDATE 1", 1)),
+            TxState::InTransaction,
+            (4_030, 4_050),
+        ),
+    ];
+    let lu_findings = engine.evaluate(&correlate(&[lu_http], &lu_q, &[], &corr_cfg).window, &cfg);
+    assert!(
+        lu_findings
+            .iter()
+            .any(|f| f.rule_id == "lost-update-missing-lock"),
+        "expected lost-update-missing-lock"
+    );
+
+    // 6. silent-noop-mutation
+    let noop_http = mk_http(
+        "np-1",
+        "PATCH",
+        "/api/orders/123",
+        "/api/orders/:id",
+        200,
+        (5_000, 5_050),
+    );
+    let noop_q = mk_query(
+        "np-q1",
+        "c1",
+        "UPDATE orders SET status = $1 WHERE id = $2",
+        "fp-np1",
+        Some(("UPDATE 0", 0)),
+        TxState::Idle,
+        (5_010, 5_030),
+    );
+    let np_findings = engine.evaluate(
+        &correlate(&[noop_http], &[noop_q], &[], &corr_cfg).window,
+        &cfg,
+    );
+    assert!(
+        np_findings
+            .iter()
+            .any(|f| f.rule_id == "silent-noop-mutation"),
+        "expected silent-noop-mutation"
+    );
+
+    // 7. db-constraint-unhandled-500
+    let c500_http = mk_http(
+        "db-1",
+        "POST",
+        "/api/users",
+        "/api/users",
+        500,
+        (6_000, 6_060),
+    );
+    let mut c500_q = mk_query(
+        "db-q1",
+        "c1",
+        "INSERT INTO users (email) VALUES ($1)",
+        "fp-db1",
+        None,
+        TxState::Failed,
+        (6_010, 6_030),
+    );
+    c500_q.error_message =
+        Some("ERROR: duplicate key value violates unique constraint (23505)".to_owned());
+    let db_findings = engine.evaluate(
+        &correlate(&[c500_http], &[c500_q], &[], &corr_cfg).window,
+        &cfg,
+    );
+    assert!(
+        db_findings
+            .iter()
+            .any(|f| f.rule_id == "db-constraint-unhandled-500"),
+        "expected db-constraint-unhandled-500"
+    );
+
+    // 8. pooler-incompatible-session-state
+    let pl_http = mk_http(
+        "pl-1",
+        "POST",
+        "/api/tenant-job",
+        "/api/tenant-job",
+        200,
+        (7_000, 7_050),
+    );
+    let pl_q = mk_query(
+        "pl-q1",
+        "c1",
+        "SET search_path TO tenant_a",
+        "fp-pl1",
+        Some(("SET", 0)),
+        TxState::Idle,
+        (7_010, 7_020),
+    );
+    let pl_findings = engine.evaluate(&correlate(&[pl_http], &[pl_q], &[], &corr_cfg).window, &cfg);
+    assert!(
+        pl_findings
+            .iter()
+            .any(|f| f.rule_id == "pooler-incompatible-session-state"),
+        "expected pooler-incompatible-session-state"
+    );
+
+    // 9. open-redirect-unvalidated
+    let mut redir_http = mk_http(
+        "rd-1",
+        "GET",
+        "/auth/callback",
+        "/auth/callback",
+        302,
+        (8_000, 8_020),
+    );
+    redir_http.query_string = Some("next=https://evil.example".to_owned());
+    redir_http
+        .request_headers
+        .push(("Host".to_owned(), "app.local".to_owned()));
+    redir_http.response_headers.push((
+        "Location".to_owned(),
+        "https://evil.example/login".to_owned(),
+    ));
+    let rd_findings = engine.evaluate(&correlate(&[redir_http], &[], &[], &corr_cfg).window, &cfg);
+    assert!(
+        rd_findings
+            .iter()
+            .any(|f| f.rule_id == "open-redirect-unvalidated"),
+        "expected open-redirect-unvalidated"
+    );
+
+    // 10. cookie-mutation-missing-csrf
+    let mut csrf_http = mk_http(
+        "cs-1",
+        "POST",
+        "/api/profile",
+        "/api/profile",
+        200,
+        (9_000, 9_040),
+    );
+    csrf_http.request_headers = vec![
+        ("Cookie".to_owned(), "session=redacted".to_owned()),
+        (
+            "Content-Type".to_owned(),
+            "application/x-www-form-urlencoded".to_owned(),
+        ),
+    ];
+    let cs_findings = engine.evaluate(&correlate(&[csrf_http], &[], &[], &corr_cfg).window, &cfg);
+    assert!(
+        cs_findings
+            .iter()
+            .any(|f| f.rule_id == "cookie-mutation-missing-csrf"),
+        "expected cookie-mutation-missing-csrf"
+    );
 }

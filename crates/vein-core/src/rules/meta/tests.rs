@@ -4,8 +4,8 @@ use std::collections::HashSet;
 
 #[test]
 fn all_rule_meta_matches_known_rule_ids_one_to_one() {
-    assert_eq!(ALL_RULE_META.len(), 47);
-    assert_eq!(KNOWN_RULE_IDS.len(), 47);
+    assert_eq!(ALL_RULE_META.len(), 57);
+    assert_eq!(KNOWN_RULE_IDS.len(), 57);
 
     let meta_ids: HashSet<&str> = ALL_RULE_META.iter().map(|m| m.id).collect();
     assert_eq!(meta_ids.len(), ALL_RULE_META.len());

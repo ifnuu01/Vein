@@ -1,4 +1,4 @@
-//! Static metadata registry (`RuleMeta` and `AuditPack`) for all 38 Vein rules.
+//! Static metadata registry (`RuleMeta` and `AuditPack`) for all 57 Vein rules.
 
 use crate::event::RuleClass;
 use serde::{Deserialize, Serialize};
@@ -82,7 +82,7 @@ const fn r(
 use AuditPack::{AiAgentic, Hygiene, Integrity, Performance, Security};
 use RuleClass::{Critical, High, Performance as Perf};
 
-/// Complete metadata table for all 47 Vein rules (17 v0.1 + 21 Tier-1 + 9 Tier-2).
+/// Complete metadata table for all 57 Vein rules (17 v0.1 + 21 Tier-1 + 9 Tier-2 + 10 Expansion).
 pub const ALL_RULE_META: &[RuleMeta] = &[
     // --- Critical (v0.1 + Tier-1) ---
     r(
@@ -415,6 +415,77 @@ pub const ALL_RULE_META: &[RuleMeta] = &[
         Perf,
         Performance,
         &["PG & ORM", "GIN Index"],
+        true,
+    ),
+    // --- Expansion (TKT-VEIN-21) ---
+    r(
+        super::soft_delete_filter_missing::RULE_ID,
+        Critical,
+        Integrity,
+        &["Data Integrity", "A01:2025", "CWE-200"],
+        true,
+    ),
+    r(
+        super::client_polling_storm::RULE_ID,
+        High,
+        Performance,
+        &["OWASP API4:2023", "Frontend Hygiene", "CWE-400"],
+        true,
+    ),
+    r(
+        super::lost_update_missing_lock::RULE_ID,
+        High,
+        Integrity,
+        &["ACID", "PG MVCC", "CWE-362"],
+        true,
+    ),
+    r(
+        super::silent_noop_mutation::RULE_ID,
+        High,
+        Integrity,
+        &["API Reliability", "A10:2025"],
+        true,
+    ),
+    r(
+        super::db_constraint_unhandled_500::RULE_ID,
+        High,
+        Hygiene,
+        &["A10:2025", "API Hygiene", "CWE-755"],
+        true,
+    ),
+    r(
+        super::pooler_incompatible_session_state::RULE_ID,
+        High,
+        Performance,
+        &["PG Pool", "PgBouncer", "Supabase/Neon"],
+        true,
+    ),
+    r(
+        super::open_redirect_unvalidated::RULE_ID,
+        High,
+        Security,
+        &["A01:2025", "CWE-601"],
+        true,
+    ),
+    r(
+        super::cookie_mutation_missing_csrf::RULE_ID,
+        High,
+        Security,
+        &["A01:2025", "CWE-352"],
+        true,
+    ),
+    r(
+        super::sequential_api_waterfall::RULE_ID,
+        Perf,
+        Performance,
+        &["Web Performance", "API Waterfall"],
+        true,
+    ),
+    r(
+        super::overfetch_row_discard::RULE_ID,
+        Perf,
+        Performance,
+        &["PG & ORM", "OWASP API4:2023"],
         true,
     ),
 ];
