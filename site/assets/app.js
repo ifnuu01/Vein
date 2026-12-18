@@ -366,3 +366,91 @@ if (treeStage && treeWires) {
     document.fonts.ready.then(drawTreeWires).catch(() => {});
   }
 }
+
+// 5. Mobile Slide-Over Sidebar Drawer
+const mobileMenuBtn = document.getElementById('mobile-menu-btn');
+const mobileDrawer = document.getElementById('mobile-drawer');
+const mobileBackdrop = document.getElementById('mobile-drawer-backdrop');
+const mobileCloseBtn = document.getElementById('mobile-drawer-close');
+let drawerOpen = false;
+
+function setDrawerOpen(nextOpen) {
+  if (!mobileDrawer || !mobileBackdrop || !mobileMenuBtn) return;
+  if (drawerOpen === nextOpen) return;
+  drawerOpen = nextOpen;
+
+  mobileDrawer.classList.toggle('is-open', nextOpen);
+  mobileBackdrop.classList.toggle('is-open', nextOpen);
+  mobileMenuBtn.setAttribute('aria-expanded', nextOpen ? 'true' : 'false');
+  mobileDrawer.setAttribute('aria-hidden', nextOpen ? 'false' : 'true');
+
+  if (nextOpen) {
+    mobileDrawer.removeAttribute('inert');
+    document.body.style.overflow = 'hidden';
+    if (lenis) lenis.stop();
+    announce('Navigation menu opened.');
+  } else {
+    mobileDrawer.setAttribute('inert', '');
+    document.body.style.overflow = '';
+    if (lenis) lenis.start();
+    announce('Navigation menu closed.');
+  }
+}
+
+if (mobileMenuBtn && mobileDrawer && mobileBackdrop) {
+  mobileMenuBtn.addEventListener('click', () => {
+    setDrawerOpen(!drawerOpen);
+  });
+
+  if (mobileCloseBtn) {
+    mobileCloseBtn.addEventListener('click', () => {
+      setDrawerOpen(false);
+      mobileMenuBtn.focus();
+    });
+  }
+
+  mobileBackdrop.addEventListener('click', () => {
+    setDrawerOpen(false);
+  });
+
+  mobileDrawer.querySelectorAll('[data-drawer-link]').forEach((link) => {
+    link.addEventListener('click', (ev) => {
+      const href = link.getAttribute('href') || '';
+      if (href.startsWith('#')) {
+        ev.preventDefault();
+        setDrawerOpen(false);
+        const targetEl = href === '#top' ? document.body : document.querySelector(href);
+        if (targetEl) {
+          requestAnimationFrame(() => {
+            if (lenis && href !== '#top') {
+              lenis.scrollTo(targetEl, { offset: -64 });
+            } else if (lenis && href === '#top') {
+              lenis.scrollTo(0);
+            } else {
+              const top =
+                href === '#top'
+                  ? 0
+                  : Math.max(0, targetEl.getBoundingClientRect().top + window.scrollY - 64);
+              window.scrollTo({ top, behavior: prefersReducedMotion.matches ? 'auto' : 'smooth' });
+            }
+          });
+        }
+        return;
+      }
+      setDrawerOpen(false);
+    });
+  });
+
+  window.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape' && drawerOpen) {
+      setDrawerOpen(false);
+      mobileMenuBtn.focus();
+    }
+  });
+
+  window.addEventListener('resize', () => {
+    if (drawerOpen && window.innerWidth > 768) {
+      setDrawerOpen(false);
+    }
+  });
+}
