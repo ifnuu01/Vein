@@ -995,12 +995,15 @@ a[href] {
 }
 
 .release-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 0.75rem;
 }
 
 .release-card {
+  flex: 0 1 calc((100% - 1.5rem) / 3);
+  min-width: 240px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -1107,8 +1110,9 @@ a[href] {
 }
 
 @media (max-width: 780px) {
-  .release-grid {
-    grid-template-columns: minmax(0, 1fr);
+  .release-card {
+    flex: 1 1 100%;
+    min-width: 0;
   }
 }
 

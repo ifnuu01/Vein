@@ -163,6 +163,10 @@ jobs:
             npm install -g npm@latest
           fi
           VERSION="${TAG#v}"
+          if npm view "vein-cli@$VERSION" version >/dev/null 2>&1; then
+            echo "vein-cli@$VERSION is already published on npm; skipping duplicate publish."
+            exit 0
+          fi
           VERSION="$VERSION" node -e "
             const fs = require('node:fs');
             const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
