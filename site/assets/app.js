@@ -298,10 +298,7 @@ let activeNodeSet = computeActiveSet('browser');
 
 function drawTreeWires() {
   if (!treeStage || !treeWires) return;
-  if (window.innerWidth <= 960) {
-    treeWires.innerHTML = '';
-    return;
-  }
+  const isVertical = window.innerWidth <= 960;
 
   const stageRect = treeStage.getBoundingClientRect();
   if (stageRect.width === 0 || stageRect.height === 0) return;
@@ -319,12 +316,22 @@ function drawTreeWires() {
 
     const fRect = fromEl.getBoundingClientRect();
     const tRect = toEl.getBoundingClientRect();
-    const x1 = fRect.right - stageRect.left;
-    const y1 = fRect.top - stageRect.top + fRect.height / 2;
-    const x2 = tRect.left - stageRect.left;
-    const y2 = tRect.top - stageRect.top + tRect.height / 2;
-    const dx = Math.max(24, (x2 - x1) * 0.5);
-    const d = `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${(x1 + dx).toFixed(1)} ${y1.toFixed(1)}, ${(x2 - dx).toFixed(1)} ${y2.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+    let d;
+    if (isVertical) {
+      const x1 = fRect.left - stageRect.left + fRect.width / 2;
+      const y1 = fRect.bottom - stageRect.top;
+      const x2 = tRect.left - stageRect.left + tRect.width / 2;
+      const y2 = tRect.top - stageRect.top;
+      const dy = Math.max(18, Math.abs(y2 - y1) * 0.52);
+      d = `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${x1.toFixed(1)} ${(y1 + dy).toFixed(1)}, ${x2.toFixed(1)} ${(y2 - dy).toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+    } else {
+      const x1 = fRect.right - stageRect.left;
+      const y1 = fRect.top - stageRect.top + fRect.height / 2;
+      const x2 = tRect.left - stageRect.left;
+      const y2 = tRect.top - stageRect.top + tRect.height / 2;
+      const dx = Math.max(24, (x2 - x1) * 0.5);
+      d = `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${(x1 + dx).toFixed(1)} ${y1.toFixed(1)}, ${(x2 - dx).toFixed(1)} ${y2.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+    }
     const isActive = activeNodeSet.has(fromId) && activeNodeSet.has(toId);
     if (isActive) {
       activeMarkup.push(`<path class="tree-wire is-active" d="${d}" />`);
