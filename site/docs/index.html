@@ -1,13 +1,14 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Vein Documentation | Quick Start, Stack Guides, vein.yml &amp; CLI</title>
+    <title>Vein Docs | Local Runtime Flow Inspector &amp; Wire Proxies</title>
     <meta
       name="description"
-      content="Official documentation for Vein: zero-config runtime HTTP and PostgreSQL wire proxy, Flow Canvas, 60 runtime audit rules, vein.yml reference, CI gates, and MCP tools."
+      content="Official documentation for Vein: zero-config HTTP, PostgreSQL, MySQL/MariaDB, and Redis wire proxies, Flow Canvas, 64 runtime audit rules, vein.yml reference, CI gates, and MCP tools."
     />
+    <link rel="canonical" href="https://ifnuu01.github.io/Vein/docs/" />
     <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -16,22 +17,26 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="./docs.css" />
-    <script type="module" src="./docs.js"></script>
   </head>
   <body>
     <header class="docs-header">
       <div class="docs-header-inner">
-        <div class="brand-group">
+        <div class="docs-header-left">
           <button
             type="button"
-            id="drawer-toggle"
-            class="drawer-toggle"
-            aria-controls="docs-sidebar"
+            class="docs-mobile-nav-btn"
+            data-docs-mobile-nav-btn
+            aria-label="Open documentation menu"
             aria-expanded="false"
           >
-            <span>Menu</span>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <line x1="4" y1="7" x2="20" y2="7" />
+              <line x1="4" y1="12" x2="20" y2="12" />
+              <line x1="4" y1="17" x2="20" y2="17" />
+            </svg>
           </button>
-          <a class="brand-link" href="../" aria-label="Back to Vein home">
+
+          <a class="docs-brand" href="../" aria-label="Vein overview">
             <svg width="24" height="24" viewBox="0 0 32 32" fill="none" aria-hidden="true">
               <path d="M6.5 6.5L15 24.5" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" />
               <path d="M15 24.5L23 6.5" stroke="#EA4B3E" stroke-width="2.5" stroke-linecap="round" />
@@ -42,541 +47,176 @@
             </svg>
             <span>Vein</span>
           </a>
-          <span class="docs-badge">Docs</span>
+          <span class="docs-brand-sep" aria-hidden="true">/</span>
+          <a class="docs-header-link is-active" href="./">Docs</a>
+          <a class="docs-header-link desktop-only" href="../">Overview</a>
         </div>
 
-        <nav class="header-actions" aria-label="Documentation navigation">
-          <a class="nav-link" href="../">Home</a>
+        <div class="docs-header-right">
+          <button
+            type="button"
+            class="docs-search-trigger"
+            data-search-open
+            aria-label="Search documentation"
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8" />
+              <line x1="21" y1="21" x2="16.65" y2="16.65" />
+            </svg>
+            <span class="docs-search-placeholder">Search documentation...</span>
+            <kbd class="docs-kbd">Ctrl K</kbd>
+          </button>
+
           <a
-            class="nav-link"
+            class="docs-header-link desktop-only"
             href="https://www.npmjs.com/package/vein-cli"
             target="_blank"
             rel="noopener noreferrer"
           >
             npm
           </a>
+
           <a
-            class="nav-link"
+            class="docs-icon-btn desktop-only"
             href="https://github.com/ifnuu01/Vein"
             target="_blank"
             rel="noopener noreferrer"
+            aria-label="GitHub repository"
+            title="GitHub repository"
           >
-            GitHub
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path
+                d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z"
+              />
+            </svg>
           </a>
-        </nav>
+        </div>
       </div>
     </header>
 
-    <div id="sidebar-backdrop" class="sidebar-backdrop" aria-hidden="true"></div>
+    <div class="docs-sidebar-backdrop" data-docs-backdrop></div>
 
     <div class="docs-shell">
-      <aside id="docs-sidebar" class="docs-sidebar" aria-label="Documentation sidebar">
-        <div class="sidebar-group">
-          <h2 class="sidebar-heading">Getting Started</h2>
-          <ul class="sidebar-list">
-            <li><a class="sidebar-link is-active" href="#quick-start">Quick Start</a></li>
-            <li><a class="sidebar-link" href="#demo-and-dev">vein demo &amp; vein dev</a></li>
-            <li><a class="sidebar-link" href="#platforms">Supported Platforms</a></li>
-          </ul>
-        </div>
-
-        <div class="sidebar-group">
-          <h2 class="sidebar-heading">Stack Guides</h2>
-          <ul class="sidebar-list">
-            <li><a class="sidebar-link" href="#guide-nextjs">Next.js + Prisma</a></li>
-            <li><a class="sidebar-link" href="#guide-express">Express / Fastify + Drizzle</a></li>
-            <li><a class="sidebar-link" href="#guide-fastapi">FastAPI + SQLAlchemy</a></li>
-            <li><a class="sidebar-link" href="#guide-go">Go + pgx</a></li>
-            <li><a class="sidebar-link" href="#browser-bridge">Browser Bridge (/bridge.js)</a></li>
-          </ul>
-        </div>
-
-        <div class="sidebar-group">
-          <h2 class="sidebar-heading">Reference</h2>
-          <ul class="sidebar-list">
-            <li><a class="sidebar-link" href="#vein-yml">vein.yml Configuration</a></li>
-            <li><a class="sidebar-link" href="#runtime-rules">60 Runtime Rules</a></li>
-            <li><a class="sidebar-link" href="#mcp-and-ci">MCP Bridge &amp; CI Gate</a></li>
-            <li><a class="sidebar-link" href="#cli-reference">CLI Reference</a></li>
-          </ul>
-        </div>
-      </aside>
-
-      <main class="docs-main">
-        <article class="docs-content">
-          <section id="quick-start" class="docs-section">
-            <p class="docs-kicker">Documentation</p>
-            <h1 class="docs-h1">Local Runtime Visibility for Full-Stack Backends</h1>
-            <p class="docs-lead">
-              Vein sits as two local loopback proxies (HTTP reverse proxy on <code>127.0.0.1:4710</code> and PostgreSQL wire proxy on <code>127.0.0.1:5433</code>) with a local Web UI (<code>127.0.0.1:4711</code>) and 60 deterministic runtime audit checks. Secrets are redacted in-memory before anything touches disk.
-            </p>
-
-            <h2 class="docs-h2">Install via npm or Cargo</h2>
-            <div class="code-block">
-              <div class="code-head">
-                <span class="code-lang">bash</span>
-                <button type="button" class="copy-btn">Copy</button>
+      <div class="docs-layout">
+        <aside class="docs-sidebar" data-docs-sidebar aria-label="Documentation sections">
+          <div class="docs-sidebar-meta">
+            <a class="docs-meta-pill" href="../" title="Back to Vein overview">
+              <svg width="16" height="16" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+                <path d="M6.5 6.5L15 24.5" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" />
+                <path d="M15 24.5L23 6.5" stroke="#EA4B3E" stroke-width="2.5" stroke-linecap="round" />
+                <path d="M17.5 18.8C19.5 15.6 22.8 13.8 27 10.5" stroke="#EA4B3E" stroke-width="2.1" stroke-linecap="round" />
+                <circle cx="15" cy="24.5" r="2.1" fill="#EA4B3E" />
+              </svg>
+              <div>
+                <div class="docs-meta-title">Vein Local Runtime</div>
+                <div class="docs-meta-sub">HTTP · PG · MySQL · Redis</div>
               </div>
-              <pre class="code-pre"><code>npm install -g vein-cli
-vein --version</code></pre>
-            </div>
-            <p>Or build from source with Rust + Node.js (required once during compile to bundle the Web UI):</p>
-            <div class="code-block">
-              <div class="code-head">
-                <span class="code-lang">bash</span>
-                <button type="button" class="copy-btn">Copy</button>
+            </a>
+            <a
+              class="docs-meta-pill is-quiet"
+              href="https://github.com/ifnuu01/Vein/releases/latest"
+              target="_blank"
+              rel="noopener noreferrer"
+              title="View latest release on GitHub"
+            >
+              <span class="docs-ver-dot" aria-hidden="true"></span>
+              <div>
+                <div class="docs-meta-title">Release v0.1.0</div>
+                <div class="docs-meta-sub">vein-cli · Multi-Arch</div>
               </div>
-              <pre class="code-pre"><code>cargo install --git https://github.com/ifnuu01/Vein vein-cli</code></pre>
+              <svg
+                width="13"
+                height="13"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+                style="margin-left: auto; color: var(--text-muted); flex-shrink: 0"
+              >
+                <path d="M7 17L17 7" />
+                <path d="M7 7h10v10" />
+              </svg>
+            </a>
+          </div>
+
+          <nav class="docs-nav" data-docs-nav></nav>
+        </aside>
+
+        <main class="docs-main" id="docs-main">
+          <div class="docs-article-top">
+            <span class="docs-breadcrumb" data-docs-breadcrumb>Getting Started</span>
+            <button type="button" class="docs-copy-page" data-copy-page>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+              </svg>
+              <span data-copy-page-label>Copy page</span>
+            </button>
+          </div>
+
+          <article class="docs-article" data-docs-article></article>
+
+          <footer class="docs-pager" data-docs-pager></footer>
+        </main>
+
+        <aside class="docs-toc" aria-label="On this page">
+          <div class="docs-toc-sticky">
+            <div class="docs-toc-heading">On this page</div>
+            <nav class="docs-toc-list" data-docs-toc></nav>
+
+            <div class="docs-toc-links">
+              <a
+                href="https://github.com/ifnuu01/Vein/issues/new"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Report an issue
+              </a>
+              <a
+                href="https://github.com/ifnuu01/Vein"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                View on GitHub
+              </a>
             </div>
-
-            <div id="demo-and-dev">
-              <h3 class="docs-h3">1. Try Vein in 10 seconds with <code>vein demo</code></h3>
-              <p>
-                No local app or PostgreSQL needed. <code>vein demo</code> starts an isolated temporary workspace pre-seeded with realistic <code>before</code> vs <code>after</code> captures (N+1 queries, client field leaks, leading-wildcard LIKE, unparameterized SQL, and frontend click traces) and cleans up the temp directory when stopped.
-              </p>
-              <div class="code-block">
-                <div class="code-head">
-                  <span class="code-lang">bash</span>
-                  <button type="button" class="copy-btn">Copy</button>
-                </div>
-                <pre class="code-pre"><code>vein demo</code></pre>
-              </div>
-
-              <h3 class="docs-h3">2. Wrap your existing dev server with <code>vein dev</code></h3>
-              <p>
-                <code>vein dev -- &lt;command&gt;</code> reads <code>DATABASE_URL</code> from your environment or <code>.env</code> read-only (never modifying files on disk), starts both proxies, injects the rewritten <code>DATABASE_URL</code> and <code>VEIN_UI_URL</code> into the child process, and shuts down cleanly on exit or Ctrl+C.
-              </p>
-              <div class="code-block">
-                <div class="code-head">
-                  <span class="code-lang">bash</span>
-                  <button type="button" class="copy-btn">Copy</button>
-                </div>
-                <pre class="code-pre"><code>vein dev --target-http http://127.0.0.1:3000 -- npm run dev</code></pre>
-              </div>
-            </div>
-
-            <div id="platforms">
-              <h3 class="docs-h3">Supported Platforms</h3>
-              <div class="table-wrap">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>OS / Architecture</th>
-                      <th>Release Target</th>
-                      <th>npm Wrapper</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr><td>Windows (x64)</td><td><code>x86_64-pc-windows-msvc</code></td><td>Supported</td></tr>
-                    <tr><td>macOS (Apple Silicon / arm64)</td><td><code>aarch64-apple-darwin</code></td><td>Supported</td></tr>
-                    <tr><td>macOS (Intel / x64)</td><td><code>x86_64-apple-darwin</code></td><td>Supported</td></tr>
-                    <tr><td>Linux (x64 GNU)</td><td><code>x86_64-unknown-linux-gnu</code></td><td>Supported</td></tr>
-                    <tr><td>Linux (arm64 GNU)</td><td><code>aarch64-unknown-linux-gnu</code></td><td>Supported</td></tr>
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </section>
-
-          <section id="guide-nextjs" class="docs-section">
-            <p class="docs-kicker">Stack Guides</p>
-            <h2 class="docs-h2">Framework &amp; ORM Integration</h2>
-            <p>
-              Start your backend and point it at Vein's PostgreSQL proxy (<code>127.0.0.1:5433</code>), or wrap the process directly using <code>vein dev</code>. Route browser requests through <code>http://127.0.0.1:4710</code> so HTTP and SQL spans correlate automatically.
-            </p>
-
-            <h3 class="docs-h3">Next.js + Prisma</h3>
-            <div class="code-block">
-              <div class="code-head">
-                <span class="code-lang">yaml</span>
-                <button type="button" class="copy-btn">Copy</button>
-              </div>
-              <pre class="code-pre"><code># vein.yml
-upstream:
-  app: "http://127.0.0.1:3000"
-  postgres: "postgresql://postgres:postgres@127.0.0.1:5432/app"
-  tls: auto</code></pre>
-            </div>
-            <div class="code-block">
-              <div class="code-head">
-                <span class="code-lang">bash</span>
-                <button type="button" class="copy-btn">Copy</button>
-              </div>
-              <pre class="code-pre"><code>vein dev --target-http http://127.0.0.1:3000 -- npm run dev</code></pre>
-            </div>
-
-            <div id="guide-express">
-              <h3 class="docs-h3">Express / Fastify + Drizzle or node-postgres</h3>
-              <div class="code-block">
-                <div class="code-head">
-                  <span class="code-lang">bash</span>
-                  <button type="button" class="copy-btn">Copy</button>
-                </div>
-                <pre class="code-pre"><code># Terminal 1: Start Vein daemon using vein.yml
-vein start
-
-# Terminal 2: Point DATABASE_URL to Vein's PG proxy port (5433)
-DATABASE_URL="postgresql://postgres:postgres@127.0.0.1:5433/app" npm run dev</code></pre>
-              </div>
-            </div>
-
-            <div id="guide-fastapi">
-              <h3 class="docs-h3">FastAPI + SQLAlchemy</h3>
-              <div class="code-block">
-                <div class="code-head">
-                  <span class="code-lang">bash</span>
-                  <button type="button" class="copy-btn">Copy</button>
-                </div>
-                <pre class="code-pre"><code>vein dev --target-http http://127.0.0.1:8000 \
-  --database-url postgresql://postgres:postgres@127.0.0.1:5432/app \
-  -- uvicorn app.main:app --reload --port 8000</code></pre>
-              </div>
-            </div>
-
-            <div id="guide-go">
-              <h3 class="docs-h3">Go + pgx</h3>
-              <div class="code-block">
-                <div class="code-head">
-                  <span class="code-lang">bash</span>
-                  <button type="button" class="copy-btn">Copy</button>
-                </div>
-                <pre class="code-pre"><code>vein dev --target-http http://127.0.0.1:8080 -- go run ./cmd/server</code></pre>
-              </div>
-              <div class="callout">
-                <p>
-                  For 100% deterministic attribution when one route fires parallel queries across pooled connections, append W3C <code>traceparent</code> or SQL comments via <code>sqlcommenter</code> (e.g. <code>/*traceparent='...'*/</code>). Vein parses trailing <code>sqlcommenter</code> attributes prior to normalization.
-                </p>
-              </div>
-            </div>
-
-            <div id="browser-bridge">
-              <h3 class="docs-h3">Browser Bridge (<code>GET /bridge.js</code>)</h3>
-              <p>
-                Load the authenticated bridge script from your local dev page (using your workspace daemon UI token) to capture frontend click, submit, and component origin metadata tied to every trace via <code>traceparent</code>.
-              </p>
-              <div class="code-block">
-                <div class="code-head">
-                  <span class="code-lang">html</span>
-                  <button type="button" class="copy-btn">Copy</button>
-                </div>
-                <pre class="code-pre"><code>&lt;script src="http://127.0.0.1:4711/bridge.js?token=YOUR_WORKSPACE_TOKEN" async&gt;&lt;/script&gt;</code></pre>
-              </div>
-            </div>
-          </section>
-
-          <section id="vein-yml" class="docs-section">
-            <p class="docs-kicker">Configuration</p>
-            <h2 class="docs-h2"><code>vein.yml</code> Schema Reference</h2>
-            <p>
-              Vein validates <code>vein.yml</code> strictly with <code>deny_unknown_fields</code> and reports exact line numbers on errors. Empty files fall back cleanly to built-in defaults.
-            </p>
-            <div class="code-block">
-              <div class="code-head">
-                <span class="code-lang">yaml</span>
-                <button type="button" class="copy-btn">Copy</button>
-              </div>
-              <pre class="code-pre"><code>ports:
-  http: 4710
-  pg: 5433
-  ui: 4711
-
-upstream:
-  app: "http://127.0.0.1:3000"
-  postgres: "postgresql://postgres:postgres@127.0.0.1:5432/app"
-  tls: auto # auto | require | disable
-
-routes:
-  normalize:
-    - "/api/users/:id"
-    - "/api/orders/:id/items"
-
-client_facing:
-  routes:
-    - "/api/portal/**"
-  forbidden_fields:
-    - "passwordHash"
-    - "vendorCost"
-    - "internalMargin"
-  match: normalized # normalized | exact
-
-ignore_tables:
-  - "session"
-  - "sessions"
-  - "_prisma_migrations"
-  - "__drizzle_migrations"
-  - "drizzle.__drizzle_migrations"
-
-tenancy:
-  column: "tenant_id"
-  tables:
-    - "orders"
-    - "invoices"
-
-mass_write:
-  max_rows: 50
-
-allow:
-  unauthenticated_mutation:
-    - "POST /api/webhooks/stripe"
-  unauthenticated_admin: []
-  missing_idempotency: []
-
-rules:
-  disable: []
-  enable:
-    - "select-star"
-  packs: [] # security | integrity | performance | hygiene | ai-agentic | all
-  strict: false
-  duplicate_fetch:
-    ignore_strict_mode_pairs: false
-
-limits:
-  max_body_bytes: 65536
-
-noise:
-  hmr: true
-  static_assets: true
-  next_static: true
-
-budgets:
-  fail_on: high # critical | high | performance
-  routes:
-    "/api/orders":
-      max_sql: 5
-      max_db_ms: 80
-      max_duration_ms: 250</code></pre>
-            </div>
-          </section>
-
-          <section id="runtime-rules" class="docs-section">
-            <p class="docs-kicker">Rule Engine</p>
-            <h2 class="docs-h2">All 60 Runtime Audit Rules</h2>
-            <p>
-              Filter the active rule registry across Vein's 5 audit packs (17 Security, 18 Integrity, 15 PG &amp; ORM, 4 Hygiene, and 6 AI Agentic rules).
-            </p>
-
-            <div class="filter-bar" role="region" aria-label="Rule filters">
-              <button type="button" class="filter-btn is-active" data-pack-filter="all">All (60)</button>
-              <button type="button" class="filter-btn" data-pack-filter="security">Security (17)</button>
-              <button type="button" class="filter-btn" data-pack-filter="integrity">Integrity (18)</button>
-              <button type="button" class="filter-btn" data-pack-filter="performance">PG &amp; ORM (15)</button>
-              <button type="button" class="filter-btn" data-pack-filter="hygiene">Hygiene (4)</button>
-              <button type="button" class="filter-btn" data-pack-filter="ai_agentic">AI Agentic (6)</button>
-              <input id="rule-search" class="rule-search" type="search" placeholder="Filter by rule ID or standard..." aria-label="Filter rules by ID or standard" />
-            </div>
-            <p id="rules-visible-count" class="code-lang" style="margin-bottom: 0.65rem">Showing 60 of 60 rules</p>
-
-            <div class="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Rule ID</th>
-                    <th>Severity</th>
-                    <th>Pack</th>
-                    <th>Standards &amp; Default</th>
-                  </tr>
-                </thead>
-                <tbody id="rules-table-body">
-                  <!-- Security (17) -->
-                  <tr data-pack="security"><td><code>client-field-leak</code></td><td><span class="sev-tag sev-critical">critical</span></td><td>Security</td><td>OWASP API3:2023, CWE-200 (on)</td></tr>
-                  <tr data-pack="security"><td><code>mass-assignment-candidate</code></td><td><span class="sev-tag sev-critical">critical</span></td><td>Security</td><td>OWASP API3:2023, CWE-915 (on)</td></tr>
-                  <tr data-pack="security"><td><code>unauthenticated-admin-route</code></td><td><span class="sev-tag sev-critical">critical</span></td><td>Security</td><td>OWASP API5:2023, CWE-306 (on)</td></tr>
-                  <tr data-pack="security"><td><code>tenant-filter-missing</code></td><td><span class="sev-tag sev-high">high</span></td><td>Security</td><td>OWASP API1:2023, CWE-639 (on)</td></tr>
-                  <tr data-pack="security"><td><code>unauthenticated-mutation</code></td><td><span class="sev-tag sev-high">high</span></td><td>Security</td><td>OWASP API2:2023, CWE-306 (on)</td></tr>
-                  <tr data-pack="security"><td><code>sensitive-leak</code></td><td><span class="sev-tag sev-high">high</span></td><td>Security</td><td>A02:2025, CWE-200 (on)</td></tr>
-                  <tr data-pack="security"><td><code>db-error-leak-in-response</code></td><td><span class="sev-tag sev-high">high</span></td><td>Security</td><td>A10:2025, CWE-209 (on)</td></tr>
-                  <tr data-pack="security"><td><code>cors-wildcard-misconfig</code></td><td><span class="sev-tag sev-high">high</span></td><td>Security</td><td>A02:2025, CWE-942 (on)</td></tr>
-                  <tr data-pack="security"><td><code>insecure-cookie-flags</code></td><td><span class="sev-tag sev-high">high</span></td><td>Security</td><td>CWE-614, CWE-1004 (on)</td></tr>
-                  <tr data-pack="security"><td><code>mutation-on-get</code></td><td><span class="sev-tag sev-high">high</span></td><td>Security</td><td>RFC 9110, CWE-352 (on)</td></tr>
-                  <tr data-pack="security"><td><code>response-status-body-mismatch</code></td><td><span class="sev-tag sev-high">high</span></td><td>Security</td><td>A10:2025, CWE-390 (on)</td></tr>
-                  <tr data-pack="security"><td><code>unparameterized-sql</code></td><td><span class="sev-tag sev-high">high</span></td><td>Security</td><td>OWASP API8:2023, CWE-89 (on)</td></tr>
-                  <tr data-pack="security"><td><code>missing-rate-limit-auth</code></td><td><span class="sev-tag sev-high">high</span></td><td>Security</td><td>OWASP API4:2023, CWE-307 (on)</td></tr>
-                  <tr data-pack="security"><td><code>missing-cache-control-sensitive</code></td><td><span class="sev-tag sev-high">high</span></td><td>Security</td><td>A02:2025, CWE-524 (opt-in)</td></tr>
-                  <tr data-pack="security"><td><code>missing-security-headers</code></td><td><span class="sev-tag sev-high">high</span></td><td>Security</td><td>A02:2025, CWE-693 (opt-in)</td></tr>
-                  <tr data-pack="security"><td><code>open-redirect-unvalidated</code></td><td><span class="sev-tag sev-high">high</span></td><td>Security</td><td>A01:2025, CWE-601 (on)</td></tr>
-                  <tr data-pack="security"><td><code>cookie-mutation-missing-csrf</code></td><td><span class="sev-tag sev-high">high</span></td><td>Security</td><td>A01:2025, CWE-352 (on)</td></tr>
-
-                  <!-- Integrity (18) -->
-                  <tr data-pack="integrity"><td><code>mass-write</code></td><td><span class="sev-tag sev-critical">critical</span></td><td>Integrity</td><td>CWE-89, PG Safety (on)</td></tr>
-                  <tr data-pack="integrity"><td><code>side-effect-then-fail</code></td><td><span class="sev-tag sev-critical">critical</span></td><td>Integrity</td><td>ACID, Reliability (on)</td></tr>
-                  <tr data-pack="integrity"><td><code>swallowed-error</code></td><td><span class="sev-tag sev-critical">critical</span></td><td>Integrity</td><td>A10:2025, CWE-390 (on)</td></tr>
-                  <tr data-pack="integrity"><td><code>cached-5xx-on-idempotent-retry</code></td><td><span class="sev-tag sev-critical">critical</span></td><td>Integrity</td><td>Idempotency, A10:2025 (on)</td></tr>
-                  <tr data-pack="integrity"><td><code>soft-delete-filter-missing</code></td><td><span class="sev-tag sev-critical">critical</span></td><td>Integrity</td><td>Data Integrity, CWE-200 (on)</td></tr>
-                  <tr data-pack="integrity"><td><code>write-without-tx</code></td><td><span class="sev-tag sev-high">high</span></td><td>Integrity</td><td>ACID, PG MVCC (on)</td></tr>
-                  <tr data-pack="integrity"><td><code>double-submit</code></td><td><span class="sev-tag sev-high">high</span></td><td>Integrity</td><td>Idempotency, CWE-362 (on)</td></tr>
-                  <tr data-pack="integrity"><td><code>tx-left-open</code></td><td><span class="sev-tag sev-high">high</span></td><td>Integrity</td><td>PG MVCC, CWE-404 (on)</td></tr>
-                  <tr data-pack="integrity"><td><code>runtime-ddl</code></td><td><span class="sev-tag sev-high">high</span></td><td>Integrity</td><td>PG DDL, Schema Safety (on)</td></tr>
-                  <tr data-pack="integrity"><td><code>idle-in-transaction-gap</code></td><td><span class="sev-tag sev-high">high</span></td><td>Integrity</td><td>PG MVCC, CWE-404 (on)</td></tr>
-                  <tr data-pack="integrity"><td><code>cross-connection-tx-split</code></td><td><span class="sev-tag sev-high">high</span></td><td>Integrity</td><td>PG MVCC, ACID, CWE-362 (on)</td></tr>
-                  <tr data-pack="integrity"><td><code>connection-fanout-per-request</code></td><td><span class="sev-tag sev-high">high</span></td><td>Integrity</td><td>PG Pool, CWE-400 (on)</td></tr>
-                  <tr data-pack="integrity"><td><code>missing-idempotency-key</code></td><td><span class="sev-tag sev-high">high</span></td><td>Integrity</td><td>Idempotency (opt-in)</td></tr>
-                  <tr data-pack="integrity"><td><code>sync-heavy-webhook-handler</code></td><td><span class="sev-tag sev-high">high</span></td><td>Integrity</td><td>Webhook Reliability (on)</td></tr>
-                  <tr data-pack="integrity"><td><code>rollback-storm</code></td><td><span class="sev-tag sev-high">high</span></td><td>Integrity</td><td>PG MVCC, Reliability (on)</td></tr>
-                  <tr data-pack="integrity"><td><code>select-for-update-contention</code></td><td><span class="sev-tag sev-high">high</span></td><td>Integrity</td><td>PG MVCC, Lock Contention (on)</td></tr>
-                  <tr data-pack="integrity"><td><code>lost-update-missing-lock</code></td><td><span class="sev-tag sev-high">high</span></td><td>Integrity</td><td>ACID, PG MVCC, CWE-362 (on)</td></tr>
-                  <tr data-pack="integrity"><td><code>silent-noop-mutation</code></td><td><span class="sev-tag sev-high">high</span></td><td>Integrity</td><td>API Reliability, A10:2025 (on)</td></tr>
-
-                  <!-- Performance / PG & ORM (15) -->
-                  <tr data-pack="performance"><td><code>client-polling-storm</code></td><td><span class="sev-tag sev-high">high</span></td><td>PG &amp; ORM</td><td>OWASP API4:2023, CWE-400 (on)</td></tr>
-                  <tr data-pack="performance"><td><code>pooler-incompatible-session-state</code></td><td><span class="sev-tag sev-high">high</span></td><td>PG &amp; ORM</td><td>PgBouncer, Supabase/Neon (on)</td></tr>
-                  <tr data-pack="performance"><td><code>n-plus-one</code></td><td><span class="sev-tag sev-perf">performance</span></td><td>PG &amp; ORM</td><td>ORM N+1 (on)</td></tr>
-                  <tr data-pack="performance"><td><code>duplicate-fetch</code></td><td><span class="sev-tag sev-perf">performance</span></td><td>PG &amp; ORM</td><td>Query Hygiene (on)</td></tr>
-                  <tr data-pack="performance"><td><code>slow-db</code></td><td><span class="sev-tag sev-perf">performance</span></td><td>PG &amp; ORM</td><td>PG Performance (on)</td></tr>
-                  <tr data-pack="performance"><td><code>app-overhead</code></td><td><span class="sev-tag sev-perf">performance</span></td><td>PG &amp; ORM</td><td>App Latency (on)</td></tr>
-                  <tr data-pack="performance"><td><code>unbounded-select</code></td><td><span class="sev-tag sev-perf">performance</span></td><td>PG &amp; ORM</td><td>OWASP API4:2023 (on)</td></tr>
-                  <tr data-pack="performance"><td><code>chatty-endpoint</code></td><td><span class="sev-tag sev-perf">performance</span></td><td>PG &amp; ORM</td><td>Round-Trip Latency (on)</td></tr>
-                  <tr data-pack="performance"><td><code>large-in-clause-params</code></td><td><span class="sev-tag sev-perf">performance</span></td><td>PG &amp; ORM</td><td>Query Plan Cache (on)</td></tr>
-                  <tr data-pack="performance"><td><code>select-star</code></td><td><span class="sev-tag sev-perf">performance</span></td><td>PG &amp; ORM</td><td>Query Hygiene (opt-in)</td></tr>
-                  <tr data-pack="performance"><td><code>deep-offset-pagination</code></td><td><span class="sev-tag sev-perf">performance</span></td><td>PG &amp; ORM</td><td>Keyset Pagination (on)</td></tr>
-                  <tr data-pack="performance"><td><code>leading-wildcard-like</code></td><td><span class="sev-tag sev-perf">performance</span></td><td>PG &amp; ORM</td><td>Indexability (on)</td></tr>
-                  <tr data-pack="performance"><td><code>unindexed-jsonb-filter</code></td><td><span class="sev-tag sev-perf">performance</span></td><td>PG &amp; ORM</td><td>GIN Index (on)</td></tr>
-                  <tr data-pack="performance"><td><code>sequential-api-waterfall</code></td><td><span class="sev-tag sev-perf">performance</span></td><td>PG &amp; ORM</td><td>Web Performance (on)</td></tr>
-                  <tr data-pack="performance"><td><code>overfetch-row-discard</code></td><td><span class="sev-tag sev-perf">performance</span></td><td>PG &amp; ORM</td><td>OWASP API4:2023 (on)</td></tr>
-
-                  <!-- Hygiene (4) -->
-                  <tr data-pack="hygiene"><td><code>db-constraint-unhandled-500</code></td><td><span class="sev-tag sev-high">high</span></td><td>Hygiene</td><td>A10:2025, CWE-755 (on)</td></tr>
-                  <tr data-pack="hygiene"><td><code>payload-bloat</code></td><td><span class="sev-tag sev-perf">performance</span></td><td>Hygiene</td><td>OWASP API4:2023 (on)</td></tr>
-                  <tr data-pack="hygiene"><td><code>empty-transaction-noop</code></td><td><span class="sev-tag sev-perf">performance</span></td><td>Hygiene</td><td>Tx Hygiene (on)</td></tr>
-                  <tr data-pack="hygiene"><td><code>oversized-request-body</code></td><td><span class="sev-tag sev-perf">performance</span></td><td>Hygiene</td><td>OWASP API4:2023, CWE-770 (on)</td></tr>
-
-                  <!-- AI Agentic (6) -->
-                  <tr data-pack="ai_agentic"><td><code>excessive-agency-unscoped-write</code></td><td><span class="sev-tag sev-critical">critical</span></td><td>AI Agentic</td><td>OWASP LLM06:2025 (on)</td></tr>
-                  <tr data-pack="ai_agentic"><td><code>agent-pii-context-exfiltration</code></td><td><span class="sev-tag sev-critical">critical</span></td><td>AI Agentic</td><td>OWASP LLM02:2025, CWE-200 (on)</td></tr>
-                  <tr data-pack="ai_agentic"><td><code>ai-generated-raw-sql-risk</code></td><td><span class="sev-tag sev-critical">critical</span></td><td>AI Agentic</td><td>OWASP LLM05:2025, CWE-89 (on)</td></tr>
-                  <tr data-pack="ai_agentic"><td><code>agent-tool-loop-runaway</code></td><td><span class="sev-tag sev-critical">critical</span></td><td>AI Agentic</td><td>OWASP LLM10:2025 (on)</td></tr>
-                  <tr data-pack="ai_agentic"><td><code>unbounded-rag-retrieval</code></td><td><span class="sev-tag sev-high">high</span></td><td>AI Agentic</td><td>OWASP LLM10:2025, RAG Hygiene (on)</td></tr>
-                  <tr data-pack="ai_agentic"><td><code>unthrottled-llm-endpoint</code></td><td><span class="sev-tag sev-high">high</span></td><td>AI Agentic</td><td>OWASP LLM10:2025, CWE-770 (on)</td></tr>
-                </tbody>
-              </table>
-            </div>
-          </section>
-
-          <section id="mcp-and-ci" class="docs-section">
-            <p class="docs-kicker">Automation</p>
-            <h2 class="docs-h2">MCP Bridge &amp; CI Gate</h2>
-
-            <h3 class="docs-h3">Connect Claude Code, Cursor, or Antigravity via MCP</h3>
-            <p>
-              Print ready-to-paste stdio MCP configuration with <code>vein mcp --print-config</code>. Vein exposes 8 compact, strictly redacted tools capped at 4 KB per response:
-              <code>get_status</code>, <code>start_capture</code>, <code>stop_capture</code>, <code>get_findings</code>, <code>get_request</code>, <code>compare_captures</code>, <code>list_captures</code>, and <code>verify_fix</code>.
-            </p>
-            <div class="code-block">
-              <div class="code-head">
-                <span class="code-lang">json</span>
-                <button type="button" class="copy-btn">Copy</button>
-              </div>
-              <pre class="code-pre"><code>{
-  "mcpServers": {
-    "vein": {
-      "command": "vein",
-      "args": ["mcp"]
-    }
-  }
-}</code></pre>
-            </div>
-
-            <h3 class="docs-h3">CI Gate with <code>vein check</code></h3>
-            <p>
-              Enforce <code>vein.yml</code> severity thresholds and per-route query/latency budgets in automated test pipelines. Returns exit code <code>1</code> when gates or baseline comparisons regress.
-            </p>
-            <div class="code-block">
-              <div class="code-head">
-                <span class="code-lang">bash</span>
-                <button type="button" class="copy-btn">Copy</button>
-              </div>
-              <pre class="code-pre"><code>vein check --capture cap_after --baseline cap_before --fail-on high --markdown</code></pre>
-            </div>
-          </section>
-
-          <section id="cli-reference" class="docs-section">
-            <p class="docs-kicker">CLI</p>
-            <h2 class="docs-h2">CLI Subcommands Reference</h2>
-            <div class="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Command</th>
-                    <th>Key Flags</th>
-                    <th>Purpose</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td><code>vein demo</code></td>
-                    <td><code>--no-open</code>, <code>--port &lt;u16&gt;</code></td>
-                    <td>Boot isolated offline sandbox pre-seeded with before/after captures and cleanup on exit.</td>
-                  </tr>
-                  <tr>
-                    <td><code>vein dev -- &lt;cmd&gt;</code></td>
-                    <td><code>--http-port</code>, <code>--pg-port</code>, <code>--ui-port</code>, <code>--target-http</code>, <code>--database-url</code>, <code>--no-open</code>, <code>--insecure-upstream</code></td>
-                    <td>Start proxies and launch child dev command with auto-wired env vars.</td>
-                  </tr>
-                  <tr>
-                    <td><code>vein start</code></td>
-                    <td><code>--http-port</code>, <code>--pg-port</code>, <code>--ui-port</code>, <code>--insecure-upstream</code></td>
-                    <td>Start the per-workspace Vein daemon.</td>
-                  </tr>
-                  <tr>
-                    <td><code>vein stop</code></td>
-                    <td></td>
-                    <td>Stop the running Vein daemon in the workspace.</td>
-                  </tr>
-                  <tr>
-                    <td><code>vein status</code></td>
-                    <td></td>
-                    <td>Print active daemon ports, UI URL with auth token, redacted upstreams, and parse failure stats.</td>
-                  </tr>
-                  <tr>
-                    <td><code>vein capture</code></td>
-                    <td><code>start &lt;label&gt;</code>, <code>stop</code>, <code>list</code>, <code>pin &lt;id&gt;</code></td>
-                    <td>Manage capture windows from the shell.</td>
-                  </tr>
-                  <tr>
-                    <td><code>vein compare</code></td>
-                    <td><code>&lt;before&gt; &lt;after&gt;</code>, <code>--json</code></td>
-                    <td>Compare two capture windows with route and finding diffs.</td>
-                  </tr>
-                  <tr>
-                    <td><code>vein findings</code></td>
-                    <td><code>--capture</code>, <code>--min-severity</code>, <code>--pack</code>, <code>--json</code></td>
-                    <td>List findings ordered Critical -&gt; High -&gt; Performance.</td>
-                  </tr>
-                  <tr>
-                    <td><code>vein check</code></td>
-                    <td><code>--capture</code>, <code>--baseline</code>, <code>--fail-on</code>, <code>--json</code>, <code>--markdown</code></td>
-                    <td>Evaluate severity and budget gates for CI.</td>
-                  </tr>
-                  <tr>
-                    <td><code>vein mcp</code></td>
-                    <td><code>--print-config</code></td>
-                    <td>Run stdio MCP bridge or print client JSON configuration.</td>
-                  </tr>
-                  <tr>
-                    <td><code>vein report</code></td>
-                    <td><code>&lt;capture&gt;</code>, <code>--vs</code>, <code>--format markdown|html</code>, <code>--output</code></td>
-                    <td>Generate Markdown/Mermaid or self-contained HTML audit reports.</td>
-                  </tr>
-                  <tr>
-                    <td><code>vein export-otlp</code></td>
-                    <td><code>&lt;capture&gt;</code>, <code>--output</code></td>
-                    <td>Export OpenTelemetry OTLP/JSON <code>resourceSpans</code> traces.</td>
-                  </tr>
-                  <tr>
-                    <td><code>vein explain</code></td>
-                    <td><code>&lt;sql&gt;</code>, <code>--json</code></td>
-                    <td>Run opt-in read-only PostgreSQL <code>EXPLAIN (FORMAT JSON)</code> on a <code>SELECT</code>.</td>
-                  </tr>
-                  <tr>
-                    <td><code>vein catalog</code></td>
-                    <td><code>--capture</code>, <code>--format json|openapi|matrix</code></td>
-                    <td>Generate auto-discovered API catalog or Security Exposure Matrix.</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </section>
-        </article>
-      </main>
+          </div>
+        </aside>
+      </div>
     </div>
+
+    <div
+      class="search-modal"
+      data-search-modal
+      role="dialog"
+      aria-modal="true"
+      aria-label="Search documentation"
+      hidden
+    >
+      <div class="search-backdrop" data-search-close></div>
+      <div class="search-dialog">
+        <div class="search-input-row">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8" />
+            <line x1="21" y1="21" x2="16.65" y2="16.65" />
+          </svg>
+          <input
+            id="docs-search-input"
+            type="search"
+            class="search-input"
+            data-search-input
+            placeholder="Search docs or rules (e.g., vein dev, mysql, redis, n-plus-one)..."
+            autocomplete="off"
+          />
+          <kbd class="docs-kbd">Esc</kbd>
+        </div>
+        <div class="search-results" data-search-results role="listbox"></div>
+      </div>
+    </div>
+
+    <script type="module" src="./docs.js"></script>
   </body>
 </html>
